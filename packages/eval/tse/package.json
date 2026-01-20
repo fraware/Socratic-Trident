@@ -1,0 +1,11 @@
+{
+  "name": "@trident/eval-tse",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "eval": "python -m tse.runner",
+    "test": "python -m pytest tests/ -v"
+  },
+  "devDependencies": {}
+}

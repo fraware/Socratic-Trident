@@ -7,18 +7,7 @@ import {
   bundleHash
 } from "../src/merkle.js";
 import { formatHash } from "../src/sha256.js";
-// Import COMMITTED_LEAF_PATHS directly (inline for now since spec package doesn't export it yet)
-const COMMITTED_LEAF_PATHS = [
-  "/query",
-  "/inquiry/questions",
-  "/inquiry/answers",
-  "/debate/debate_config",
-  "/debate/debate_output",
-  "/evidence_context/pack",
-  "/display/what_user_saw",
-  "/revision",
-  "/privacy/redaction_manifest"
-] as const;
+import { COMMITTED_LEAF_PATHS_ORDERED } from "../../spec/invariants.js";
 
 /**
  * Golden test: recompute bundle merkle root + bundle hash from
@@ -47,7 +36,7 @@ describe("Golden test: conformance_bundle_rb_v1_minimal_0001", () => {
 
     // Verify we have all required paths
     const pathsInVector = requiredLeaves.map((l) => l.path);
-    for (const requiredPath of COMMITTED_LEAF_PATHS) {
+    for (const requiredPath of COMMITTED_LEAF_PATHS_ORDERED) {
       expect(pathsInVector).toContain(requiredPath);
     }
 
@@ -67,10 +56,15 @@ describe("Golden test: conformance_bundle_rb_v1_minimal_0001", () => {
       leafHashesByPath[leaf.path] = computedHash;
     }
 
-    // Use the exact order from the vector (already lexicographically sorted)
-    const sortedLeafHashes = requiredLeaves.map((leaf) => {
-      return leafHashesByPath[leaf.path];
-    });
+    // Use the exact order from COMMITTED_LEAF_PATHS_ORDERED (immutable order, matches vector)
+    const sortedLeafHashes: Buffer[] = [];
+    for (const path of COMMITTED_LEAF_PATHS_ORDERED) {
+      const hash = leafHashesByPath[path];
+      if (!hash) {
+        throw new Error(`Missing leaf hash for path: ${path}`);
+      }
+      sortedLeafHashes.push(hash);
+    }
 
     // Compute merkle root
     const computedMerkleRoot = bundleMerkleRoot(sortedLeafHashes);

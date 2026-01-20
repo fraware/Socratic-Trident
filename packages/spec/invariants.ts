@@ -3,19 +3,36 @@
  * These are treated as normative constants and must remain in sync with invariants.md.
  */
 
-export const COMMITTED_LEAF_PATHS = [
-  "/query",
-  "/inquiry/questions",
-  "/inquiry/answers",
+/**
+ * Committed leaf paths in explicit canonical order (as defined by conformance vectors).
+ * This order is IMMUTABLE and MUST be preserved - do not sort or reorder.
+ * The order matches conformance vector 0001 exactly:
+ * /debate/debate_config, /debate/debate_output, /display/what_user_saw,
+ * /evidence_context/pack, /inquiry/answers, /inquiry/questions, /privacy/redaction_manifest,
+ * /query, /revision
+ *
+ * This order is used for Merkle tree construction and must match the order
+ * in conformance_vector_tv_rb_v1_minimal_0001.json exactly.
+ */
+export const COMMITTED_LEAF_PATHS_ORDERED: readonly string[] = [
   "/debate/debate_config",
   "/debate/debate_output",
-  "/evidence_context/pack",
   "/display/what_user_saw",
-  "/revision",
-  "/privacy/redaction_manifest"
+  "/evidence_context/pack",
+  "/inquiry/answers",
+  "/inquiry/questions",
+  "/privacy/redaction_manifest",
+  "/query",
+  "/revision"
 ] as const;
 
-export type CommittedLeafPath = (typeof COMMITTED_LEAF_PATHS)[number];
+export type CommittedLeafPath = (typeof COMMITTED_LEAF_PATHS_ORDERED)[number];
+
+/**
+ * @deprecated Use COMMITTED_LEAF_PATHS_ORDERED instead
+ * Kept for backward compatibility during migration
+ */
+export const COMMITTED_LEAF_PATHS = COMMITTED_LEAF_PATHS_ORDERED;
 
 export const CANONICALIZATION_INVARIANTS = {
   description: "JCS(value) is RFC8785-style JSON Canonicalization (subset)",

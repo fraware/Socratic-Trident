@@ -11,7 +11,8 @@
         "dev": "turbo run dev --parallel",
         "lint": "turbo run lint",
         "test": "turbo run test",
-        "typecheck": "turbo run typecheck"
+        "typecheck": "turbo run typecheck",
+        "eval": "cd packages/eval/tse && python -m tse.runner"
     },
     "devDependencies": {
         "@types/node": "^22.10.2",

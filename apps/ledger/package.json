@@ -13,6 +13,8 @@
     "lint": "node -e \"console.log('ledger lint stub')\""
   },
   "dependencies": {
+    "@trident/canonical": "workspace:*",
+    "@trident/verifier": "workspace:*",
     "fastify": "^5.0.0"
   },
   "devDependencies": {
@@ -23,5 +25,3 @@
     "vitest": "^2.1.8"
   }
 }
-
-

@@ -1,0 +1,26 @@
+/**
+ * Prompt templates for the Debate Engine.
+ */
+
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+export function loadPrompt(name: string): string {
+  const path = join(__dirname, `${name}.txt`);
+  return readFileSync(path, "utf8");
+}
+
+export const PROMPTS = {
+  INQUIRY_QUESTION_GENERATOR: "inquiry-question-generator",
+  STANCE_PROPONENT: "stance-proponent",
+  STANCE_DEVILS_ADVOCATE: "stance-devils-advocate",
+  SYNTHESIS: "synthesis",
+  SCHEMA_REPAIR: "schema-repair"
+} as const;
+
+export function getPrompt(promptName: keyof typeof PROMPTS): string {
+  return loadPrompt(PROMPTS[promptName]);
+}

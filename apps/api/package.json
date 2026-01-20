@@ -13,6 +13,11 @@
     "lint": "node -e \"console.log('api lint stub')\""
   },
   "dependencies": {
+    "@trident/canonical": "workspace:*",
+    "@trident/debate-engine": "workspace:*",
+    "@trident/evidence-pack": "workspace:*",
+    "@trident/judge": "workspace:*",
+    "@trident/verifier": "workspace:*",
     "fastify": "^5.0.0"
   },
   "devDependencies": {

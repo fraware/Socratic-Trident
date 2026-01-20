@@ -54,7 +54,7 @@ export function verifyDisclosedLeaves(
 
     // Verify inclusion proof
     // Tree size is determined by the maximum leaf index + 1
-    // Since we have 9 committed leaves (COMMITTED_LEAF_PATHS.length), the tree size is 9
+    // Since we have 9 committed leaves (COMMITTED_LEAF_PATHS_ORDERED.length), the tree size is 9
     const treeSize = 9; // Fixed: we always have 9 committed leaves
 
     const isValid = verifyProof(

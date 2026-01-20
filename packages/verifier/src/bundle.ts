@@ -2,7 +2,7 @@
  * Bundle recomputation and verification utilities.
  */
 
-import { COMMITTED_LEAF_PATHS } from "@trident/spec/invariants.js";
+import { COMMITTED_LEAF_PATHS_ORDERED } from "@trident/spec/invariants.js";
 import {
   leafHash,
   bundleMerkleRoot,
@@ -51,12 +51,14 @@ export function recomputeBundleCommitment(bundle: Bundle): {
   const leafHashes: Buffer[] = [];
   const leafHashesByPath: Record<string, Buffer> = {};
 
-  // Extract and hash each committed leaf path
-  for (const path of COMMITTED_LEAF_PATHS) {
+  // Extract and hash each committed leaf path in the exact order defined by COMMITTED_LEAF_PATHS_ORDERED
+  // DO NOT SORT - the order is immutable and must match conformance vectors exactly
+  const leafHashesInOrder: Buffer[] = [];
+  for (const path of COMMITTED_LEAF_PATHS_ORDERED) {
     try {
       const value = getValueByPath(bundle, path);
       const hash = leafHash(path, value);
-      leafHashes.push(hash);
+      leafHashesInOrder.push(hash);
       leafHashesByPath[path] = hash;
     } catch (error) {
       throw new Error(
@@ -65,25 +67,14 @@ export function recomputeBundleCommitment(bundle: Bundle): {
     }
   }
 
-  // Sort leaf hashes by path lexicographically (as per spec)
-  const sortedPaths = [...COMMITTED_LEAF_PATHS].sort();
-  const sortedLeafHashes: Buffer[] = [];
-  for (const path of sortedPaths) {
-    const hash = leafHashesByPath[path];
-    if (!hash) {
-      throw new Error(`Missing leaf hash for path: ${path}`);
-    }
-    sortedLeafHashes.push(hash);
-  }
-
-  // Compute merkle root
-  const merkleRoot = bundleMerkleRoot(sortedLeafHashes);
+  // Compute merkle root using leaves in the exact immutable order from COMMITTED_LEAF_PATHS_ORDERED
+  const merkleRoot = bundleMerkleRoot(leafHashesInOrder);
 
   // Compute bundle hash
   const computedBundleHash = bundleHash(merkleRoot);
 
   return {
-    leafHashes: sortedLeafHashes,
+    leafHashes: leafHashesInOrder,
     merkleRoot,
     bundleHash: computedBundleHash,
     leafHashesByPath

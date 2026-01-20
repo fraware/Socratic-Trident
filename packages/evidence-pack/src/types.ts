@@ -1,0 +1,53 @@
+/**
+ * Type definitions for Evidence Pack.
+ */
+
+export interface EvidenceRef {
+  evidence_id: string; // Stable ID (can be hash-based or user-provided)
+  uri: string; // URL or identifier
+  title?: string | null;
+  snippet?: string | null; // Excerpt or full content snippet
+  retrieved_at?: string | null; // ISO 8601 timestamp
+  hash_of_content_or_snippet: string; // SHA-256 hash of snippet/content for integrity
+  provenance: {
+    source: "manual" | "search" | "decoy";
+    retrieved_by?: string | null; // Retriever identifier
+    retrieval_timestamp?: string | null; // ISO 8601
+    confidence?: number | null; // 0-1 if available
+  };
+}
+
+export interface EvidencePack {
+  provided: EvidenceRef[]; // Manually provided evidence
+  retrieved: EvidenceRef[]; // Retrieved via search/retrieval
+  decoy: EvidenceRef[]; // Decoy items for testing integrity
+}
+
+export interface BuildEvidencePackOptions {
+  query: string;
+  constraints?: {
+    max_provided?: number;
+    max_retrieved?: number;
+    max_decoy?: number;
+    domain_allowlist?: string[];
+    min_confidence?: number;
+  };
+  provided?: Array<{
+    uri: string;
+    title?: string;
+    snippet?: string;
+  }>;
+}
+
+export interface Retriever {
+  /**
+   * Retrieve evidence items for a given query.
+   * Returns array of EvidenceRef objects with content-addressed hashes.
+   */
+  retrieve(query: string, constraints?: BuildEvidencePackOptions["constraints"]): Promise<EvidenceRef[]>;
+
+  /**
+   * Retriever identifier/name.
+   */
+  readonly name: string;
+}
