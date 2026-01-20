@@ -1,0 +1,50 @@
+{
+  "child": {
+    "bundle_file": "conformance_bundle_child_rev_0005.json",
+    "bundle_hash": "sha256:f4ee28cb522ad9fbb828a2a4083aec02c3e6507299801480f02710d5d0b56c89",
+    "merkle_root": "sha256:c75fdf225f51f68216c88de5d835a7ccb3a8fee657f7ab788c9b8e8315a64059",
+    "parent_bundle_hash_field": "sha256:cf96cf78888cd4d6af80ef87dc715eca631d75405920ef159bad0b8b38cf8f8d",
+    "receipt_file": "conformance_receipt_child_rev_0005.json"
+  },
+  "id": "tv_revision_chain_rfc6902_0004_0005",
+  "ledger": {
+    "sth": {
+      "pubkey_ed25519": "btS9ZVmph_PJc6ORbM060X7gDO40lk-h3ORuYsjsS9E",
+      "root_hash": "sha256:bf494567b480b4bb027ed9417f6026882b861fffd7d587e7213129fbf6548793",
+      "signature": "DICElXe2Zac-wo-Mj6X6YqtbiuW96-0ZoVkw-M54C9fk--rhNFSNw3gSrXGD6dJM578uhR0qJH10cfxvzlCdCA",
+      "sth_version": "sth.v1",
+      "timestamp": "2026-01-15T00:31:30Z",
+      "tree_size": 2
+    },
+    "tree_size": 2
+  },
+  "parent": {
+    "bundle_file": "conformance_bundle_parent_rev_0004.json",
+    "bundle_hash": "sha256:cf96cf78888cd4d6af80ef87dc715eca631d75405920ef159bad0b8b38cf8f8d",
+    "merkle_root": "sha256:23007756dd38a7564655abdf864fc541971a29018efb45d4e29f07319c22b02f",
+    "receipt_file": "conformance_receipt_parent_rev_0004.json"
+  },
+  "patch": {
+    "expected_paths_after_patch": [
+      "/debate/debate_output/synthesis/minimal_answer",
+      "/display/what_user_saw/synthesis_minimal_answer"
+    ],
+    "format": "RFC6902",
+    "operations": [
+      {
+        "op": "replace",
+        "path": "/debate/debate_output/synthesis/minimal_answer",
+        "value": "Public funding is justified only if spillovers are credibly large and persistent; otherwise use targeted regulation and reversible pilots. Governance and competition safeguards are decisive."
+      },
+      {
+        "op": "replace",
+        "path": "/display/what_user_saw/synthesis_minimal_answer",
+        "value": "Public funding is justified only if spillovers are credibly large and persistent; otherwise use targeted regulation and reversible pilots. Governance and competition safeguards are decisive."
+      }
+    ]
+  },
+  "public_keys": {
+    "ledger_pubkey_ed25519": "btS9ZVmph_PJc6ORbM060X7gDO40lk-h3ORuYsjsS9E",
+    "publisher_pubkey_ed25519": "AEnyYNMx_X6ct_DdnnsCnXFDtDMfZtkrap6tigQ1ukQ"
+  }
+}

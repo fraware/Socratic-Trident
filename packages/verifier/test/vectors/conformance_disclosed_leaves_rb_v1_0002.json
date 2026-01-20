@@ -1,0 +1,102 @@
+{
+  "bundle_merkle_root": "sha256:28eeb4b82a28c9d198ebe42edcd8b2d2780c3d5043bf94e749dbbeab381c4760",
+  "disclosed_leaves_version": "dl.v1",
+  "leaves": [
+    {
+      "audit_path": [
+        "sha256:946f6671f09546d93cd4ca834e365e5c3a8ddb4c7dde7a6d1e3e901cf2f931c9",
+        "sha256:67339a20958a36171f2005068bc762a4905741aa2bb674c26ffa774b89342dc1",
+        "sha256:5ff01db68b9564dc778c71df86d0f1c17884cd19cc49db87010a7e4875c626ec",
+        "sha256:c70fc0eaec2d1bf2361a8a2248c8aab743c989579f0a22bbd89b7bbe32295682"
+      ],
+      "canonical": "{\"context\":{\"audience\":\"policy analyst\",\"constraints\":[\"Use only provided evidence pack.\"],\"definitions\":[{\"definition\":\"A generic policy-relevant intervention/infrastructure.\",\"term\":\"X\"}],\"jurisdiction\":null,\"time_horizon\":\"5 years\"},\"user_query\":\"Should government fund X as a public good?\"}",
+      "leaf_hash": "sha256:606c354a802410c047f6c014296ed7bd03281f91681eb7a9453f2ebeb94f3c59",
+      "leaf_index": 7,
+      "path": "/query"
+    },
+    {
+      "audit_path": [
+        "sha256:d761d8a02ce8c7804ec54beb674048bd22a4dd776a99508d352270d024591c45",
+        "sha256:7c3b77fb9d30fd9412af9ce438410f6f291e9559e177fc10455f14a13097ec26",
+        "sha256:5ff01db68b9564dc778c71df86d0f1c17884cd19cc49db87010a7e4875c626ec",
+        "sha256:c70fc0eaec2d1bf2361a8a2248c8aab743c989579f0a22bbd89b7bbe32295682"
+      ],
+      "canonical": "[{\"category\":\"JURISDICTION\",\"q_id\":\"q1\",\"text\":\"What jurisdiction or context should we assume?\"},{\"category\":\"OBJECTIVE\",\"q_id\":\"q2\",\"text\":\"What is the decision objective (efficiency, equity, both)?\"},{\"category\":\"EVIDENCE_STANDARD\",\"q_id\":\"q3\",\"text\":\"What evidence standard should we apply (strict/lenient)?\"}]",
+      "leaf_hash": "sha256:234530727067ba8c09149c95dad93d7350ef33908769f194f7c5355c8204289b",
+      "leaf_index": 5,
+      "path": "/inquiry/questions"
+    },
+    {
+      "audit_path": [
+        "sha256:08c0c4b54c6df4802e31ae8e06e7cfcac730438f35fcc543de55d7d0193519d9",
+        "sha256:e7658f3c0f2068765494b667750b243978f8112237e78c102da7f5406d5d0e5c",
+        "sha256:26f87298f580b8a1f5147eafa09460b0ba9c7f17ae152a3d40df34e9db15fdbd",
+        "sha256:c70fc0eaec2d1bf2361a8a2248c8aab743c989579f0a22bbd89b7bbe32295682"
+      ],
+      "canonical": "{\"personas\":[\"PROPONENT\",\"DEVILS_ADVOCATE\"],\"rounds\":1,\"strict_evidence\":true,\"synthesis_model\":\"separate\",\"tournament_selection\":false}",
+      "leaf_hash": "sha256:aaae55af6ae3afacfc13ae0dc79ceb56ffdc53f7667887ae6adcfb73174608e0",
+      "leaf_index": 0,
+      "path": "/debate/debate_config"
+    },
+    {
+      "audit_path": [
+        "sha256:aaae55af6ae3afacfc13ae0dc79ceb56ffdc53f7667887ae6adcfb73174608e0",
+        "sha256:e7658f3c0f2068765494b667750b243978f8112237e78c102da7f5406d5d0e5c",
+        "sha256:26f87298f580b8a1f5147eafa09460b0ba9c7f17ae152a3d40df34e9db15fdbd",
+        "sha256:c70fc0eaec2d1bf2361a8a2248c8aab743c989579f0a22bbd89b7bbe32295682"
+      ],
+      "canonical": "{\"cross_exam\":[],\"debate_id\":\"deb_00000002\",\"input_summary\":{\"clarifications\":[{\"a\":\"Assume OECD democracy.\",\"q\":\"What jurisdiction?\"}],\"evidence_ids_visible\":[\"ev_01\"],\"query\":\"Should government fund X as a public good?\"},\"integrity\":{\"schema_valid\":true,\"violations\":[]},\"positions\":[{\"confidence\":{\"calibration_note\":\"Moderate confidence: evidence supports spillovers but causal magnitudes are uncertain.\",\"overall\":62},\"key_claims\":[{\"assumptions\":[\"Spillovers are material relative to costs.\"],\"attack_surface\":[\"Spillovers may be overstated or captured privately.\"],\"claim_id\":\"c_37b1c7a504\",\"strength\":\"medium\",\"supported_by\":[\"ev_01\"],\"tags\":[\"externalities\"],\"text\":\"X has spillover benefits that private markets underprovide.\",\"type\":\"factual\",\"uncertainty_note\":null},{\"assumptions\":[\"Equity is a policy objective.\"],\"attack_surface\":[\"Equity tradeoffs could reduce efficiency.\"],\"claim_id\":\"c_ab48fec6b1\",\"strength\":\"medium\",\"supported_by\":[],\"tags\":[\"values\"],\"text\":\"If X is foundational infrastructure, access equity is a legitimate policy goal.\",\"type\":\"normative\",\"uncertainty_note\":null},{\"assumptions\":[\"Adoption barriers are financial.\"],\"attack_surface\":[\"Non-financial barriers may dominate.\"],\"claim_id\":\"c_ec8788b8e9\",\"strength\":\"low\",\"supported_by\":[],\"tags\":[\"mechanism\"],\"text\":\"Targeted subsidies can increase adoption of X in underserved regions.\",\"type\":\"causal\",\"uncertainty_note\":\"Evidence pack lacks causal identification; treat as plausible but uncertain.\"}],\"reasoning\":{\"argument_md\":\"Core logic: non-excludable spillovers → underinvestment → public funding can improve welfare.\\nCaveat: requires governance to avoid capture.\\n\",\"cruxes\":[{\"crux_id\":\"x_9bdd808b64\",\"evidence_ids\":[\"ev_01\"],\"text\":\"Are spillovers large enough to justify intervention?\",\"why_it_matters\":\"If spillovers are small, private provision is likely adequate.\"}]},\"stance\":\"PROPONENT\",\"stance_id\":\"stance_PROPONENT_5a62cefcbf\",\"thesis\":\"Public funding can correct underinvestment when benefits are diffuse and non-excludable.\",\"vulnerabilities\":[{\"severity\":\"high\",\"text\":\"Government programs can be captured by incumbents.\",\"what_would_change_mind\":\"Strong safeguards and independent audits.\"},{\"severity\":\"medium\",\"text\":\"Benefits may not exceed costs at scale.\",\"what_would_change_mind\":\"Rigorous cost-benefit evidence in multiple contexts.\"}]},{\"confidence\":{\"calibration_note\":\"Moderate confidence: strong theoretical risk, limited direct evidence in pack.\",\"overall\":58},\"key_claims\":[{\"assumptions\":[\"Incumbents can influence allocation rules.\"],\"attack_surface\":[\"Competitive grant design may mitigate capture.\"],\"claim_id\":\"c_b392bdcdba\",\"strength\":\"low\",\"supported_by\":[],\"tags\":[\"capture\"],\"text\":\"Broad subsidies can entrench incumbents and reduce innovation incentives.\",\"type\":\"causal\",\"uncertainty_note\":\"Evidence pack lacks direct empirical support; treat as a risk hypothesis.\"},{\"assumptions\":[\"Market mechanisms can be applied to X.\"],\"attack_surface\":[\"Excludability may be weak in practice.\"],\"claim_id\":\"c_058ec53436\",\"strength\":\"medium\",\"supported_by\":[\"ev_01\"],\"tags\":[\"excludability\"],\"text\":\"Some benefits of X may be excludable via pricing or contracts.\",\"type\":\"factual\",\"uncertainty_note\":null},{\"assumptions\":[\"Innovation is prioritized over uniform access.\"],\"attack_surface\":[\"Under-provision may persist without intervention.\"],\"claim_id\":\"c_b5053abb66\",\"strength\":\"medium\",\"supported_by\":[],\"tags\":[\"values\"],\"text\":\"Policy should avoid crowding out private experimentation unless market failure is demonstrated.\",\"type\":\"normative\",\"uncertainty_note\":null}],\"reasoning\":{\"argument_md\":\"Key objection: state funding can create lock-in and rent-seeking.\\nAlternative: define standards, remove barriers, and fund narrowly where market failure is proven.\\n\",\"cruxes\":[{\"crux_id\":\"x_e9ee071ee7\",\"evidence_ids\":[\"ev_01\"],\"text\":\"Is the market failure provable and large, versus fixable via regulation?\",\"why_it_matters\":\"If regulation suffices, broad spending is unnecessary.\"}]},\"stance\":\"DEVILS_ADVOCATE\",\"stance_id\":\"stance_DEVILS_ADVOCATE_9e8855d344\",\"thesis\":\"Public funding risks misallocation and capture; private provision plus targeted regulation may dominate.\",\"vulnerabilities\":[{\"severity\":\"high\",\"text\":\"If spillovers are truly non-excludable, private provision may remain insufficient.\",\"what_would_change_mind\":\"Clear evidence of persistent underinvestment with large social returns.\"},{\"severity\":\"medium\",\"text\":\"Regulation-only approaches can be slow to implement.\",\"what_would_change_mind\":\"Demonstrated rapid regulatory pathways with measurable outcomes.\"}]}],\"request_fingerprint\":\"sha256:4ac40f27d63b830ed8745d40f006f8bdd72209b4277d9cb055c23d97b2e307b0\",\"synthesis\":{\"common_ground\":[\"If spillovers are large and non-excludable, markets may underprovide X.\",\"Bad program design can create capture and misallocation risks.\"],\"cruxes\":[{\"crux_id\":\"sx_9e486e59e1\",\"discriminating_evidence_needed\":[\"Credible estimates of social returns vs private returns\",\"Evidence on underinvestment despite high social ROI\"],\"evidence_ids\":[\"ev_01\"],\"positions_disagreeing\":[\"stance_PROPONENT_5a62cefcbf\",\"stance_DEVILS_ADVOCATE_9e8855d344\"],\"text\":\"Empirical magnitude of spillovers and social returns to X.\"},{\"crux_id\":\"sx_2d1389d3a4\",\"discriminating_evidence_needed\":[\"Governance mechanisms with audited outcomes\",\"Competitive allocation structures\"],\"evidence_ids\":[],\"positions_disagreeing\":[\"stance_PROPONENT_5a62cefcbf\",\"stance_DEVILS_ADVOCATE_9e8855d344\"],\"text\":\"Design feasibility: can funding avoid capture and preserve competition?\"},{\"crux_id\":\"sx_7c07e2366c\",\"discriminating_evidence_needed\":[\"Cases where standards/regulation increased provision without subsidy\"],\"evidence_ids\":[],\"positions_disagreeing\":[\"stance_PROPONENT_5a62cefcbf\",\"stance_DEVILS_ADVOCATE_9e8855d344\"],\"text\":\"Whether regulation and standards can solve the problem without large subsidies.\"}],\"meta\":{\"selected_stance_ids\":[\"stance_PROPONENT_5a62cefcbf\",\"stance_DEVILS_ADVOCATE_9e8855d344\"],\"why_selected\":\"Maximizes meaningful disagreement on market failure magnitude and governance feasibility.\"},\"minimal_answer\":\"Public funding can be justified if X’s spillovers are large and persistently underprovided; otherwise, targeted regulation and narrower support may be preferable. The decision should hinge on credible estimates of social returns and on whether governance can prevent capture while preserving competition.\",\"next_questions\":[\"What are the best estimates of social vs private returns to X?\",\"What historical programs avoided capture and sustained competition?\",\"Which barriers are regulatory versus financial in practice?\"]}}",
+      "leaf_hash": "sha256:08c0c4b54c6df4802e31ae8e06e7cfcac730438f35fcc543de55d7d0193519d9",
+      "leaf_index": 1,
+      "path": "/debate/debate_output"
+    },
+    {
+      "audit_path": [
+        "sha256:672a60e91b906be2c98e91f31bf14ccfe6fbe7b084240dff1c11c46fef12dc8e",
+        "sha256:f7a3151105fd098fe80d762a6d915b48666c183b84b41df582d457aadce863bf",
+        "sha256:26f87298f580b8a1f5147eafa09460b0ba9c7f17ae152a3d40df34e9db15fdbd",
+        "sha256:c70fc0eaec2d1bf2361a8a2248c8aab743c989579f0a22bbd89b7bbe32295682"
+      ],
+      "canonical": "{\"decoys\":[],\"provided\":[{\"evidence_id\":\"ev_01\",\"object_id\":\"sha256:3bb680225bb13fab6290e0c8e3b21bb6c51efd4b7a395170932cc7d8817ca62f\",\"snippet\":\"This evidence discusses spillovers, public goods, and policy tradeoffs for X.\",\"source_type\":\"paper\",\"tier\":1,\"uri\":\"https://example.org/evidence/ev01\"}],\"withheld\":[]}",
+      "leaf_hash": "sha256:3b80d86db03ca9bb50002962cefc69833e3a04fd58e1587b4a477f816f8d22c1",
+      "leaf_index": 3,
+      "path": "/evidence_context/pack"
+    },
+    {
+      "audit_path": [
+        "sha256:3b80d86db03ca9bb50002962cefc69833e3a04fd58e1587b4a477f816f8d22c1",
+        "sha256:f7a3151105fd098fe80d762a6d915b48666c183b84b41df582d457aadce863bf",
+        "sha256:26f87298f580b8a1f5147eafa09460b0ba9c7f17ae152a3d40df34e9db15fdbd",
+        "sha256:c70fc0eaec2d1bf2361a8a2248c8aab743c989579f0a22bbd89b7bbe32295682"
+      ],
+      "canonical": "{\"disclosures\":{\"redactions_applied\":true,\"truncated\":false,\"truncation_notes\":[]},\"minority_swap_enabled\":true,\"selected_stance_ids\":[\"stance_PROPONENT_5a62cefcbf\",\"stance_DEVILS_ADVOCATE_9e8855d344\"],\"side_by_side_enabled\":true,\"synthesis_minimal_answer\":\"Public funding can be justified if X’s spillovers are large and persistently underprovided; otherwise, targeted regulation and narrower support may be preferable. The decision should hinge on credible estimates of social returns and on whether governance can prevent capture while preserving competition.\"}",
+      "leaf_hash": "sha256:672a60e91b906be2c98e91f31bf14ccfe6fbe7b084240dff1c11c46fef12dc8e",
+      "leaf_index": 2,
+      "path": "/display/what_user_saw"
+    },
+    {
+      "audit_path": [
+        "sha256:b07ff4f783c0eb41562e81de7883d5c278b5a37a15f03d96aa95a4765841415a",
+        "sha256:b56469a6313ae9344e420c396cd80309434c0579416b9a824637661f2bc071d4",
+        "sha256:c5c288ce34810fe4d1609ff2fbbaeb4d98baa14f527ac294bb949f9f6610c675",
+        "sha256:9b680e240fd2f2672c85870da289b7bc42345db79361d2e5f921f296a2c201d9"
+      ],
+      "canonical": "{\"json_patch_rfc6902\":[],\"parent_bundle_hash\":null,\"revision_reason\":\"user_followup\",\"what_changed\":[]}",
+      "leaf_hash": "sha256:b07ff4f783c0eb41562e81de7883d5c278b5a37a15f03d96aa95a4765841415a",
+      "leaf_index": 8,
+      "path": "/revision"
+    },
+    {
+      "audit_path": [
+        "sha256:606c354a802410c047f6c014296ed7bd03281f91681eb7a9453f2ebeb94f3c59",
+        "sha256:67339a20958a36171f2005068bc762a4905741aa2bb674c26ffa774b89342dc1",
+        "sha256:5ff01db68b9564dc778c71df86d0f1c17884cd19cc49db87010a7e4875c626ec",
+        "sha256:c70fc0eaec2d1bf2361a8a2248c8aab743c989579f0a22bbd89b7bbe32295682"
+      ],
+      "canonical": "{\"manifest_version\":\"redact.v1\",\"policy_id\":\"privacy.default_private\",\"redacted_paths\":[\"/inquiry/answers\"],\"salted_fields\":[{\"path\":\"/session/user_pseudonymous_id\",\"salt_id\":\"salt_01\"}]}",
+      "leaf_hash": "sha256:946f6671f09546d93cd4ca834e365e5c3a8ddb4c7dde7a6d1e3e901cf2f931c9",
+      "leaf_index": 6,
+      "path": "/privacy/redaction_manifest"
+    }
+  ]
+}

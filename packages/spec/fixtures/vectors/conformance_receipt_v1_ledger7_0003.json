@@ -1,0 +1,47 @@
+{
+  "bundle_hash": "sha256:e965904e141af8ac5e6a6c1f43c2fb26c60a71ecee7d895535f1ce51fb02d80b",
+  "commit_id": "cmt_7_07",
+  "commitment_record": {
+    "bundle_hash": "sha256:e965904e141af8ac5e6a6c1f43c2fb26c60a71ecee7d895535f1ce51fb02d80b",
+    "commit_id": "cmt_7_07",
+    "commit_version": "log.v1",
+    "dataset_tag": null,
+    "merkle_root": "sha256:d224798d7596ddfb0937d1e9b452591aad4b7f01619fc734ac92240860829b5d",
+    "prev_bundle_hash": null,
+    "publisher": {
+      "pubkey_ed25519": "AEnyYNMx_X6ct_DdnnsCnXFDtDMfZtkrap6tigQ1ukQ",
+      "publisher_id": "socratic-trident-demo",
+      "sig_ed25519": "5IBP5z3DS0Ns_SN3xrng4tTgadi3IBmCc7_ZGbCtG6KQCQ3hWWNkuVdyWHtYicmyRD49CiP_zf6aLqXdYGDLBg"
+    },
+    "submitted_at": "2026-01-15T00:20:16Z",
+    "visibility": "public_full"
+  },
+  "inclusion_proof": {
+    "audit_path": [
+      "sha256:7aac5ebefd7d47f6e0a48face812b7d0b5f8f8e247ba76c7cad57844a6caacbb",
+      "sha256:93c4be446800ff98ddc5e496ae6b7fb7e10964b604b7aa855264020cb5e3ca39",
+      "sha256:db053b3c84a5a874e2622872e61195b325d25b17b32e4e25540de94da3deac0b"
+    ],
+    "leaf_hash": "sha256:7aac5ebefd7d47f6e0a48face812b7d0b5f8f8e247ba76c7cad57844a6caacbb",
+    "leaf_index": 6,
+    "proof_version": "proof.v1",
+    "tree_size": 7
+  },
+  "merkle_root": "sha256:d224798d7596ddfb0937d1e9b452591aad4b7f01619fc734ac92240860829b5d",
+  "receipt_version": "receipt.v1",
+  "sth": {
+    "pubkey_ed25519": "btS9ZVmph_PJc6ORbM060X7gDO40lk-h3ORuYsjsS9E",
+    "root_hash": "sha256:be27afb26c5df26d723ee0f62aaa356a26018e2b7af92ccc65da38f1032a77ff",
+    "signature": "W3AE8tzjrrTL8bbQ83mS2Oo1JiePZSpZTgZnaTlqsl5x3qPgesNBD0W6dkiOf62SRAF2IVrIqLLvfk32qQIHAQ",
+    "sth_version": "sth.v1",
+    "timestamp": "2026-01-15T00:20:30Z",
+    "tree_size": 7
+  },
+  "verifier_hints": {
+    "canonicalization": "RFC8785_JCS",
+    "hash_alg": "SHA-256",
+    "ledger_log_hashing": "LOGLEAF_V1/LOGNODE_V1",
+    "merkle_alg": "MERKLE_V1",
+    "note": "tree_size=7 exercises duplicate-last-leaf rule; audit_path[0] equals leaf_hash."
+  }
+}

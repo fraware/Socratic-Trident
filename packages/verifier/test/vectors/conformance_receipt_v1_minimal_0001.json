@@ -1,0 +1,44 @@
+{
+  "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
+  "commit_id": "cmt_00000001",
+  "commitment_record": {
+    "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
+    "commit_id": "cmt_00000001",
+    "commit_version": "log.v1",
+    "dataset_tag": null,
+    "merkle_root": "sha256:5e0e161a2ce89b21ce89b7276a4f37cf4aa48741a1866c3cf42d3d03ac5b33c0",
+    "prev_bundle_hash": null,
+    "publisher": {
+      "pubkey_ed25519": "AEnyYNMx_X6ct_DdnnsCnXFDtDMfZtkrap6tigQ1ukQ",
+      "publisher_id": "socratic-trident-demo",
+      "sig_ed25519": "Pu0gpCEfxIcMbIp9Yg2t1Am_5jTiB3NtiHqjRwrB9auzepTyu4ssA_7OKHtgF3kFybYrz30qBwdtTHETuP82DA"
+    },
+    "submitted_at": "2026-01-15T00:00:02Z",
+    "visibility": "public_full"
+  },
+  "inclusion_proof": {
+    "audit_path": [
+      "sha256:279afc7c55cf55554ae765adff693a199d296fe07a4c4ae8850c37a880757be3"
+    ],
+    "leaf_hash": "sha256:ec00b9a4d329bf0104304bd81c72d1584457a909b6f1c7a60dcfad0b8fd2b901",
+    "leaf_index": 0,
+    "proof_version": "proof.v1",
+    "tree_size": 2
+  },
+  "merkle_root": "sha256:5e0e161a2ce89b21ce89b7276a4f37cf4aa48741a1866c3cf42d3d03ac5b33c0",
+  "receipt_version": "receipt.v1",
+  "sth": {
+    "pubkey_ed25519": "btS9ZVmph_PJc6ORbM060X7gDO40lk-h3ORuYsjsS9E",
+    "root_hash": "sha256:ed8ea0a548fccdd3968556db3b8e2455500fcf7e7c49256add2cc6665f0efa6c",
+    "signature": "u86DCuSXljZWnEeiAlxwOMhT3lXQxV5u3DmPS7HjUu-IysxkPJ_xS0R6eTgj0KmYz0T3DyshpxN3vItBBtOFDA",
+    "sth_version": "sth.v1",
+    "timestamp": "2026-01-15T00:00:05Z",
+    "tree_size": 2
+  },
+  "verifier_hints": {
+    "canonicalization": "RFC8785_JCS",
+    "hash_alg": "SHA-256",
+    "ledger_log_hashing": "LOGLEAF_V1/LOGNODE_V1",
+    "merkle_alg": "MERKLE_V1"
+  }
+}

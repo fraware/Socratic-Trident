@@ -1,0 +1,191 @@
+{
+  "bundle_id": "rb_rev_parent_0004",
+  "bundle_version": "rb.v1",
+  "commitment": {
+    "bundle_hash": "sha256:cf96cf78888cd4d6af80ef87dc715eca631d75405920ef159bad0b8b38cf8f8d",
+    "canonicalization": "RFC8785_JCS",
+    "hash_alg": "SHA-256",
+    "ledger_receipt": null,
+    "merkle_alg": "MERKLE_V1",
+    "merkle_root": "sha256:23007756dd38a7564655abdf864fc541971a29018efb45d4e29f07319c22b02f"
+  },
+  "created_at": "2026-01-15T00:30:00Z",
+  "debate": {
+    "debate_config": {
+      "personas": [
+        "PROPONENT",
+        "DEVILS_ADVOCATE"
+      ],
+      "rounds": 1,
+      "strict_evidence": true,
+      "synthesis_model": "separate",
+      "tournament_selection": false
+    },
+    "debate_output": {
+      "cross_exam": [],
+      "debate_id": "deb_rev_rb_rev_parent_0004",
+      "input_summary": {
+        "clarifications": [
+          {
+            "a": "Assume OECD democracy.",
+            "q": "What jurisdiction?"
+          }
+        ],
+        "evidence_ids_visible": [
+          "ev_01"
+        ],
+        "query": "Should government fund X as a public good?"
+      },
+      "integrity": {
+        "schema_valid": true,
+        "violations": []
+      },
+      "positions": [],
+      "request_fingerprint": "sha256:5632f034af36c321514fc8b0991cb5294ee3095b2cd5b4d5b519ed6871437e15",
+      "synthesis": {
+        "common_ground": [
+          "Spillovers may justify intervention.",
+          "Poor design risks capture."
+        ],
+        "cruxes": [],
+        "meta": {
+          "selected_stance_ids": [],
+          "why_selected": "Revision-chain test vector; positions omitted."
+        },
+        "minimal_answer": "Public funding may be justified if spillovers are large; otherwise prefer targeted regulation.",
+        "next_questions": [
+          "What are social returns?",
+          "How to prevent capture?",
+          "Can regulation suffice?"
+        ]
+      }
+    },
+    "execution_trace_redactable": {
+      "errors": [],
+      "persona_calls": [],
+      "timings_ms": {
+        "total": 3000
+      },
+      "truncation": []
+    }
+  },
+  "display": {
+    "render_version": "ui.v1",
+    "transformations": [],
+    "what_user_saw": {
+      "disclosures": {
+        "redactions_applied": false,
+        "truncated": false,
+        "truncation_notes": []
+      },
+      "minority_swap_enabled": true,
+      "selected_stance_ids": [],
+      "side_by_side_enabled": true,
+      "synthesis_minimal_answer": "Public funding may be justified if spillovers are large; otherwise prefer targeted regulation."
+    }
+  },
+  "evidence_context": {
+    "pack": {
+      "decoys": [],
+      "provided": [
+        {
+          "evidence_id": "ev_01",
+          "object_id": "sha256:3bb680225bb13fab6290e0c8e3b21bb6c51efd4b7a395170932cc7d8817ca62f",
+          "snippet": "Spillovers, public goods, and policy tradeoffs for X.",
+          "source_type": "paper",
+          "tier": 1,
+          "uri": "https://example.org/evidence/ev01"
+        }
+      ],
+      "withheld": []
+    },
+    "usage_summary": {
+      "cited_evidence_ids": [
+        "ev_01"
+      ],
+      "decoy_citations": [],
+      "notes": null
+    }
+  },
+  "inquiry": {
+    "answers": [
+      {
+        "answer": "Assume an OECD democracy; no specific jurisdiction.",
+        "q_id": "q1",
+        "source": "user"
+      },
+      {
+        "answer": "Both efficiency and equity matter; avoid large downside risks.",
+        "q_id": "q2",
+        "source": "user"
+      },
+      {
+        "answer": "Strict: cite evidence IDs for medium/high factual or causal claims.",
+        "q_id": "q3",
+        "source": "user"
+      }
+    ],
+    "gate": {
+      "failure_reason": null,
+      "passed": true,
+      "required": true
+    },
+    "questions": [
+      {
+        "category": "JURISDICTION",
+        "q_id": "q1",
+        "text": "What jurisdiction or context should we assume?"
+      },
+      {
+        "category": "OBJECTIVE",
+        "q_id": "q2",
+        "text": "What is the decision objective (efficiency, equity, both)?"
+      },
+      {
+        "category": "EVIDENCE_STANDARD",
+        "q_id": "q3",
+        "text": "What evidence standard should we apply (strict/lenient)?"
+      }
+    ]
+  },
+  "privacy": {
+    "redaction_manifest": {
+      "manifest_version": "redact.v1",
+      "policy_id": "privacy.none",
+      "redacted_paths": [],
+      "salted_fields": []
+    },
+    "visibility": "public_full"
+  },
+  "query": {
+    "context": {
+      "audience": "policy analyst",
+      "constraints": [
+        "Use only provided evidence pack."
+      ],
+      "definitions": [
+        {
+          "definition": "A generic policy-relevant intervention/infrastructure.",
+          "term": "X"
+        }
+      ],
+      "jurisdiction": null,
+      "time_horizon": "5 years"
+    },
+    "user_query": "Should government fund X as a public good?"
+  },
+  "revision": {
+    "json_patch_rfc6902": [],
+    "parent_bundle_hash": null,
+    "revision_reason": "initial",
+    "what_changed": []
+  },
+  "session": {
+    "client": {
+      "app": "web_demo",
+      "build": "1.0.0"
+    },
+    "session_id": "sess_rev_0004",
+    "user_pseudonymous_id": "user_demo_rev"
+  }
+}

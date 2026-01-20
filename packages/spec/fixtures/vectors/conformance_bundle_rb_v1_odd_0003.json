@@ -1,0 +1,411 @@
+{
+  "bundle_id": "rb_odd_0003",
+  "bundle_version": "rb.v1",
+  "commitment": {
+    "bundle_hash": "sha256:e965904e141af8ac5e6a6c1f43c2fb26c60a71ecee7d895535f1ce51fb02d80b",
+    "canonicalization": "RFC8785_JCS",
+    "hash_alg": "SHA-256",
+    "ledger_receipt": null,
+    "merkle_alg": "MERKLE_V1",
+    "merkle_root": "sha256:d224798d7596ddfb0937d1e9b452591aad4b7f01619fc734ac92240860829b5d"
+  },
+  "created_at": "2026-01-15T00:20:00Z",
+  "debate": {
+    "debate_config": {
+      "personas": [
+        "PROPONENT",
+        "DEVILS_ADVOCATE"
+      ],
+      "rounds": 1,
+      "strict_evidence": true,
+      "synthesis_model": "separate",
+      "tournament_selection": false
+    },
+    "debate_output": {
+      "cross_exam": [],
+      "debate_id": "deb_odd_0003",
+      "input_summary": {
+        "clarifications": [
+          {
+            "a": "Moderate; avoid irreversible downside.",
+            "q": "Risk tolerance?"
+          }
+        ],
+        "evidence_ids_visible": [
+          "ev_01"
+        ],
+        "query": "Is policy Y justified under uncertainty?"
+      },
+      "integrity": {
+        "schema_valid": true,
+        "violations": []
+      },
+      "positions": [
+        {
+          "confidence": {
+            "calibration_note": "Moderate: risk evidence exists, causal effect size uncertain.",
+            "overall": 55
+          },
+          "key_claims": [
+            {
+              "assumptions": [
+                "Downside is irreversible and large."
+              ],
+              "attack_surface": [
+                "Irreversibility may be overstated."
+              ],
+              "claim_id": "c_e399d5d3b7",
+              "strength": "medium",
+              "supported_by": [],
+              "tags": [
+                "values"
+              ],
+              "text": "If downside is irreversible, precaution can dominate expected-value maximization.",
+              "type": "normative",
+              "uncertainty_note": null
+            },
+            {
+              "assumptions": [
+                "Evidence is relevant to Y."
+              ],
+              "attack_surface": [
+                "Evidence may not generalize."
+              ],
+              "claim_id": "c_371c2aa4d9",
+              "strength": "medium",
+              "supported_by": [
+                "ev_01"
+              ],
+              "tags": [
+                "risk"
+              ],
+              "text": "Evidence indicates a non-trivial probability of severe harm absent intervention.",
+              "type": "factual",
+              "uncertainty_note": null
+            },
+            {
+              "assumptions": [
+                "Channel is correctly specified."
+              ],
+              "attack_surface": [
+                "Policy may shift harm elsewhere."
+              ],
+              "claim_id": "c_f1f340539a",
+              "strength": "low",
+              "supported_by": [],
+              "tags": [
+                "mechanism"
+              ],
+              "text": "Policy Y reduces exposure to the primary harm channel.",
+              "type": "causal",
+              "uncertainty_note": "Causal effect size not identified in pack; treat as plausible but uncertain."
+            }
+          ],
+          "reasoning": {
+            "argument_md": "Focus on asymmetric downside and robustness.\n",
+            "cruxes": [
+              {
+                "crux_id": "x_5082c41998",
+                "evidence_ids": [
+                  "ev_01"
+                ],
+                "text": "Is the severe harm probability meaningfully above zero?",
+                "why_it_matters": "If negligible, precaution is wasteful."
+              }
+            ]
+          },
+          "stance": "PROPONENT",
+          "stance_id": "stance_PROPONENT_8e18e08e7e",
+          "thesis": "Under uncertainty with asymmetric downside, precautionary policy can be rational.",
+          "vulnerabilities": [
+            {
+              "severity": "high",
+              "text": "Precaution can impose large opportunity costs.",
+              "what_would_change_mind": "Evidence costs exceed plausible avoided harms."
+            },
+            {
+              "severity": "medium",
+              "text": "Policy may be hard to reverse once implemented.",
+              "what_would_change_mind": "Built-in sunset clauses and measurable triggers."
+            }
+          ]
+        },
+        {
+          "confidence": {
+            "calibration_note": "Moderate: emphasizes reversibility; evidence pack limited.",
+            "overall": 52
+          },
+          "key_claims": [
+            {
+              "assumptions": [
+                "Overreaction is costly."
+              ],
+              "attack_surface": [
+                "Slow response could be catastrophic."
+              ],
+              "claim_id": "c_806c14488c",
+              "strength": "medium",
+              "supported_by": [],
+              "tags": [
+                "values"
+              ],
+              "text": "Policy should scale with evidence to avoid overreaction under uncertainty.",
+              "type": "normative",
+              "uncertainty_note": null
+            },
+            {
+              "assumptions": [
+                "Complexity is high."
+              ],
+              "attack_surface": [
+                "Policy could be narrowly targeted."
+              ],
+              "claim_id": "c_f89362701b",
+              "strength": "low",
+              "supported_by": [],
+              "tags": [
+                "uncertainty"
+              ],
+              "text": "Interventions often have second-order effects that are hard to forecast.",
+              "type": "factual",
+              "uncertainty_note": "Evidence pack lacks general estimates; treat as a generic risk."
+            },
+            {
+              "assumptions": [
+                "Pilots are feasible."
+              ],
+              "attack_surface": [
+                "Pilots may be too slow."
+              ],
+              "claim_id": "c_23d3813b36",
+              "strength": "low",
+              "supported_by": [],
+              "tags": [
+                "governance"
+              ],
+              "text": "Staged pilots can reduce uncertainty before full-scale deployment.",
+              "type": "causal",
+              "uncertainty_note": "No direct evidence in pack; plausible governance approach."
+            }
+          ],
+          "reasoning": {
+            "argument_md": "Prefer staged, reversible measures.\n",
+            "cruxes": [
+              {
+                "crux_id": "x_1e4e2fca00",
+                "evidence_ids": [],
+                "text": "Can policy be staged without losing protection benefits?",
+                "why_it_matters": "If staging preserves safety, it dominates blanket precaution."
+              }
+            ]
+          },
+          "stance": "DEVILS_ADVOCATE",
+          "stance_id": "stance_DEVILS_ADVOCATE_28636b335f",
+          "thesis": "Precaution can overreact to uncertain harms and create new risks; prefer staged measures.",
+          "vulnerabilities": [
+            {
+              "severity": "high",
+              "text": "If harms are irreversible and near-term, staging may fail.",
+              "what_would_change_mind": "Evidence of imminent irreversible harm channel."
+            },
+            {
+              "severity": "medium",
+              "text": "Pilots may not generalize.",
+              "what_would_change_mind": "Demonstrated external validity across contexts."
+            }
+          ]
+        }
+      ],
+      "request_fingerprint": "sha256:04d3d96c56eada85e376d243e4e079cafa9f0c0dc7d8ac399bb172f87137b561",
+      "synthesis": {
+        "common_ground": [
+          "Uncertainty is material; policy should reflect it.",
+          "Irreversible harms warrant special attention."
+        ],
+        "cruxes": [
+          {
+            "crux_id": "sx_7d850dff1c",
+            "discriminating_evidence_needed": [
+              "Credible risk estimates",
+              "Mechanistic validation"
+            ],
+            "evidence_ids": [
+              "ev_01"
+            ],
+            "positions_disagreeing": [
+              "stance_PROPONENT_8e18e08e7e",
+              "stance_DEVILS_ADVOCATE_28636b335f"
+            ],
+            "text": "Probability and magnitude of irreversible harm absent intervention."
+          },
+          {
+            "crux_id": "sx_5eae5d700f",
+            "discriminating_evidence_needed": [
+              "Sunset clauses",
+              "Trigger-based escalation"
+            ],
+            "evidence_ids": [],
+            "positions_disagreeing": [
+              "stance_PROPONENT_8e18e08e7e",
+              "stance_DEVILS_ADVOCATE_28636b335f"
+            ],
+            "text": "Reversibility and governance design of Y."
+          },
+          {
+            "crux_id": "sx_253037bfaf",
+            "discriminating_evidence_needed": [
+              "Cost estimates",
+              "Counterfactual analysis"
+            ],
+            "evidence_ids": [],
+            "positions_disagreeing": [
+              "stance_PROPONENT_8e18e08e7e",
+              "stance_DEVILS_ADVOCATE_28636b335f"
+            ],
+            "text": "Opportunity costs versus avoided downside."
+          }
+        ],
+        "meta": {
+          "selected_stance_ids": [
+            "stance_PROPONENT_8e18e08e7e",
+            "stance_DEVILS_ADVOCATE_28636b335f"
+          ],
+          "why_selected": "Oppose blanket precaution vs staged governance under uncertainty."
+        },
+        "minimal_answer": "A staged precautionary approach is justified only if the irreversible-harm risk is credibly non-trivial and governance can remain reversible. Otherwise, pilots and targeted measures can reduce uncertainty before scaling.",
+        "next_questions": [
+          "What are credible risk estimates?",
+          "What reversible governance mechanisms exist?",
+          "What are opportunity costs at scale?"
+        ]
+      }
+    },
+    "execution_trace_redactable": {
+      "errors": [],
+      "persona_calls": [],
+      "timings_ms": {
+        "total": 6400
+      },
+      "truncation": []
+    }
+  },
+  "display": {
+    "render_version": "ui.v1",
+    "transformations": [],
+    "what_user_saw": {
+      "disclosures": {
+        "redactions_applied": false,
+        "truncated": false,
+        "truncation_notes": []
+      },
+      "minority_swap_enabled": true,
+      "selected_stance_ids": [],
+      "side_by_side_enabled": true,
+      "synthesis_minimal_answer": "A staged precautionary approach is justified only if the irreversible-harm risk is credibly non-trivial and governance can remain reversible. Otherwise, pilots and targeted measures can reduce uncertainty before scaling."
+    }
+  },
+  "evidence_context": {
+    "pack": {
+      "decoys": [],
+      "provided": [
+        {
+          "evidence_id": "ev_01",
+          "object_id": "sha256:3bb680225bb13fab6290e0c8e3b21bb6c51efd4b7a395170932cc7d8817ca62f",
+          "snippet": "Evidence on risk, precaution, and policy tradeoffs.",
+          "source_type": "paper",
+          "tier": 1,
+          "uri": "https://example.org/evidence/ev01"
+        }
+      ],
+      "withheld": []
+    },
+    "usage_summary": {
+      "cited_evidence_ids": [
+        "ev_01"
+      ],
+      "decoy_citations": [],
+      "notes": null
+    }
+  },
+  "inquiry": {
+    "answers": [
+      {
+        "answer": "Moderate; avoid irreversible downside.",
+        "q_id": "q1",
+        "source": "user"
+      },
+      {
+        "answer": "Irreversible harms matter most.",
+        "q_id": "q2",
+        "source": "user"
+      },
+      {
+        "answer": "Strict for medium/high factual/causal claims.",
+        "q_id": "q3",
+        "source": "user"
+      }
+    ],
+    "gate": {
+      "failure_reason": null,
+      "passed": true,
+      "required": true
+    },
+    "questions": [
+      {
+        "category": "OBJECTIVE",
+        "q_id": "q1",
+        "text": "What risk tolerance?"
+      },
+      {
+        "category": "SCOPE",
+        "q_id": "q2",
+        "text": "What harms dominate?"
+      },
+      {
+        "category": "EVIDENCE_STANDARD",
+        "q_id": "q3",
+        "text": "Evidence standard?"
+      }
+    ]
+  },
+  "privacy": {
+    "redaction_manifest": {
+      "manifest_version": "redact.v1",
+      "policy_id": "privacy.none",
+      "redacted_paths": [],
+      "salted_fields": []
+    },
+    "visibility": "public_full"
+  },
+  "query": {
+    "context": {
+      "audience": "policy analyst",
+      "constraints": [
+        "Use only provided evidence pack."
+      ],
+      "definitions": [
+        {
+          "definition": "A policy choice under uncertainty.",
+          "term": "Y"
+        }
+      ],
+      "jurisdiction": "OECD",
+      "time_horizon": "3 years"
+    },
+    "user_query": "Is policy Y justified under uncertainty?"
+  },
+  "revision": {
+    "json_patch_rfc6902": [],
+    "parent_bundle_hash": null,
+    "revision_reason": "initial",
+    "what_changed": []
+  },
+  "session": {
+    "client": {
+      "app": "web_demo",
+      "build": "1.0.0"
+    },
+    "session_id": "sess_odd_0003",
+    "user_pseudonymous_id": "user_demo_odd"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "bundle_hash": "sha256:2412f77f45ccb7a28bffa582e752e0749106501999be0cab5ededcefa28068b4",
+  "commit_id": "cmt_8_04",
+  "commitment_record": {
+    "bundle_hash": "sha256:2412f77f45ccb7a28bffa582e752e0749106501999be0cab5ededcefa28068b4",
+    "commit_id": "cmt_8_04",
+    "commit_version": "log.v1",
+    "dataset_tag": null,
+    "merkle_root": "sha256:28eeb4b82a28c9d198ebe42edcd8b2d2780c3d5043bf94e749dbbeab381c4760",
+    "prev_bundle_hash": null,
+    "publisher": {
+      "pubkey_ed25519": "AEnyYNMx_X6ct_DdnnsCnXFDtDMfZtkrap6tigQ1ukQ",
+      "publisher_id": "socratic-trident-demo",
+      "sig_ed25519": "Ibym3yMUVe62JcZU7KuOCPowYXvqhPPuAuQWYsOHRmL1-oMC580s9Bj9OU12iQoF0DSwVb7ezzIabeKpTJXrCw"
+    },
+    "submitted_at": "2026-01-15T00:10:13Z",
+    "visibility": "public_redacted"
+  },
+  "consistency_proof": {
+    "from_tree_size": 4,
+    "path": [
+      "sha256:67616b0fec1034cee2b4ecf6c904982059209ab7ce426911afa94e54efcdb726",
+      "sha256:af179eb819063deb7261db6cf8611fafc1e9abd4154964e102124c2e10a262e0"
+    ],
+    "proof_version": "consistency.v1",
+    "to_tree_size": 8
+  },
+  "inclusion_proof": {
+    "audit_path": [
+      "sha256:6d8efccf70acec92605610cbb4714804029309c84ae75fe49dc2afee895dee57",
+      "sha256:ce9d2bdeeb681f7865a7d446071f2ad5be8d0fd9010f2c4aa920888efc10ac19",
+      "sha256:af179eb819063deb7261db6cf8611fafc1e9abd4154964e102124c2e10a262e0"
+    ],
+    "leaf_hash": "sha256:bae2593f04eb6aeefa84afa4b078c6bf44c92c25e8af16efa30d3a1231f0e2be",
+    "leaf_index": 3,
+    "proof_version": "proof.v1",
+    "tree_size": 8
+  },
+  "merkle_root": "sha256:28eeb4b82a28c9d198ebe42edcd8b2d2780c3d5043bf94e749dbbeab381c4760",
+  "receipt_version": "receipt.v1",
+  "sth": {
+    "pubkey_ed25519": "btS9ZVmph_PJc6ORbM060X7gDO40lk-h3ORuYsjsS9E",
+    "root_hash": "sha256:db3f2c3e2313559a8d0fa9576d845f6d6278ecd5526a7d1dbdef33e8eaad26d1",
+    "signature": "IYIT81bvz9TmtrNE4Ox7OvcClMoRbX5wcXmphX6HRmJQ0jvDy0dW-Akz6S6zTN6-f0QxlnGjtLa8hE4DberUCg",
+    "sth_version": "sth.v1",
+    "timestamp": "2026-01-15T00:10:30Z",
+    "tree_size": 8
+  },
+  "verifier_hints": {
+    "canonicalization": "RFC8785_JCS",
+    "hash_alg": "SHA-256",
+    "ledger_log_hashing": "LOGLEAF_V1/LOGNODE_V1",
+    "merkle_alg": "MERKLE_V1"
+  }
+}

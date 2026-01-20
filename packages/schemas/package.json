@@ -1,0 +1,17 @@
+{
+  "name": "@trident/schemas",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "echo \"schemas: nothing to build yet\"",
+    "typecheck": "echo \"schemas: no TS to typecheck\"",
+    "test": "echo \"schemas: no tests yet\"",
+    "lint": "node -e \"console.log('schemas lint stub')\""
+  },
+  "devDependencies": {
+    "eslint": "^9.18.0"
+  }
+}
+
+
