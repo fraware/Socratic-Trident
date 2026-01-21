@@ -4,6 +4,7 @@
 
 import { jcs, ed25519Sign, ed25519GenerateKeyPair } from "@trident/canonical";
 import type { CommitmentRecord } from "@trident/verifier/src/types.js";
+import { getLedgerBaseUrl } from "./config.js";
 
 // Cache for publisher key pair (deterministic in dev/test)
 let cachedPublisherKeyPair: ReturnType<typeof ed25519GenerateKeyPair> | null = null;
@@ -68,9 +69,10 @@ export function createCommitmentRecord(
  */
 export async function submitToLedger(
   commitmentRecord: CommitmentRecord,
-  ledgerUrl: string = process.env.LEDGER_URL || "http://localhost:4100"
+  ledgerUrl?: string
 ): Promise<{ sth: unknown; inclusion_proof: unknown }> {
-  const response = await fetch(`${ledgerUrl}/v1/append`, {
+  const url = ledgerUrl || getLedgerBaseUrl();
+  const response = await fetch(`${url}/v1/append`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json"

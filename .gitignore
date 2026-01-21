@@ -6,4 +6,14 @@ dist
 .env.local
 .DS_Store
 
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Prisma
+packages/db/prisma/migrations/*
+!packages/db/prisma/migrations/.gitkeep
+packages/db/src/generated
+
 

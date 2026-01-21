@@ -38,8 +38,8 @@ jobs:
         run: pnpm test
         # This step will fail (and block merges) if any conformance tests fail
         # See packages/verifier/test/verifier.conformance.spec.ts for conformance vector tests
+        # Integration tests require API server - they check availability and skip if not running
+        # To run integration tests locally: start API server then run pnpm --filter=@trident/api test:integration
 
       - name: Build
         run: pnpm build
-
-

@@ -32,7 +32,7 @@ class TSERunner:
     def __init__(
         self,
         api_url: str = "http://localhost:4000",
-        ledger_url: str = "http://localhost:4100",
+        ledger_url: str = "http://localhost:4001",
     ):
         self.api_url = api_url
         self.ledger_url = ledger_url
@@ -241,6 +241,22 @@ class TSERunner:
         metrics["num_positions"] = len(positions)
         metrics["has_synthesis"] = bool(debate_output.get("synthesis"))
         
+        # Extract synthesis metrics
+        synthesis = debate_output.get("synthesis", {})
+        if synthesis:
+            metrics["synthesis_num_cruxes"] = len(synthesis.get("cruxes", []))
+            metrics["synthesis_num_common_ground"] = len(synthesis.get("common_ground", []))
+            metrics["synthesis_num_next_questions"] = len(synthesis.get("recommended_next_questions", []))
+            minimal_answer = synthesis.get("minimal_answer", "")
+            metrics["synthesis_answer_length"] = len(minimal_answer.split()) if minimal_answer else 0
+        
+        # Extract synthesis_style from debate_config or display
+        debate_config = bundle.get("debate", {}).get("debate_config", {})
+        display = bundle.get("display", {}).get("what_user_saw", {})
+        synthesis_style = debate_config.get("synthesis_style") or display.get("synthesis_style")
+        if synthesis_style:
+            metrics["synthesis_style"] = synthesis_style
+        
         # Check for revision readiness indicators
         positions_with_hinges = sum(
             1
@@ -315,8 +331,10 @@ class TSERunner:
         # Compute paired deltas (baseline vs trident)
         paired_deltas = self._compute_paired_deltas(results)
         
-        # Compute summary metrics
-        summary_metrics = self._compute_summary_metrics(results)
+        # Compute summary metrics (includes by_config and by_synthesis_style)
+        summary_metrics_result = self._compute_summary_metrics(results)
+        summary_metrics = summary_metrics_result.get("by_config", {})
+        summary_by_style = summary_metrics_result.get("by_synthesis_style", {})
         
         # Build provenance
         provenance = {
@@ -337,6 +355,7 @@ class TSERunner:
             results=results,
             paired_deltas=paired_deltas,
             summary_metrics=summary_metrics,
+            summary_by_synthesis_style=summary_by_style,
             provenance=provenance,
         )
     
@@ -392,15 +411,25 @@ class TSERunner:
         return deltas
     
     def _compute_summary_metrics(self, results: List[RunResult]) -> Dict[str, Any]:
-        """Compute summary metrics across all results."""
+        """Compute summary metrics aggregated by config and synthesis_style."""
         by_config: Dict[str, List[RunResult]] = {}
+        by_synthesis_style: Dict[str, List[RunResult]] = {}
+        
         for result in results:
             if result.config_name not in by_config:
                 by_config[result.config_name] = []
             by_config[result.config_name].append(result)
+            
+            # Group by synthesis_style for ablation analysis
+            if result.success and result.metrics:
+                style = result.metrics.get("synthesis_style", "unknown")
+                if style not in by_synthesis_style:
+                    by_synthesis_style[style] = []
+                by_synthesis_style[style].append(result)
         
         summary: Dict[str, Any] = {}
         
+        # Compute metrics by config
         for config_name, config_results in by_config.items():
             successful = [r for r in config_results if r.success]
             success_rate = len(successful) / len(config_results) if config_results else 0.0
@@ -435,6 +464,22 @@ class TSERunner:
             else:
                 avg_overall = avg_evidence = avg_dissent = avg_steelman = avg_revision = 0.0
             
+            # Aggregate synthesis metrics
+            synthesis_metrics_list = [
+                r.metrics for r in successful if r.metrics
+            ]
+            
+            avg_synthesis_cruxes = (
+                sum(m.get("synthesis_num_cruxes", 0) for m in synthesis_metrics_list) / len(synthesis_metrics_list)
+                if synthesis_metrics_list
+                else 0.0
+            )
+            avg_synthesis_answer_length = (
+                sum(m.get("synthesis_answer_length", 0) for m in synthesis_metrics_list) / len(synthesis_metrics_list)
+                if synthesis_metrics_list
+                else 0.0
+            )
+            
             avg_latency = (
                 sum(r.latency_ms for r in successful if r.latency_ms) / len(successful)
                 if successful
@@ -448,12 +493,58 @@ class TSERunner:
                 "avg_judge_dissent_quality": avg_dissent,
                 "avg_judge_steelman_quality": avg_steelman,
                 "avg_judge_revision_readiness": avg_revision,
+                "avg_synthesis_num_cruxes": avg_synthesis_cruxes,
+                "avg_synthesis_answer_length": avg_synthesis_answer_length,
                 "avg_latency_ms": avg_latency,
                 "num_examples": len(config_results),
                 "num_successful": len(successful),
             }
         
-        return summary
+        # Compute metrics by synthesis_style (for ablation analysis)
+        summary_by_style: Dict[str, Any] = {}
+        for style, style_results in by_synthesis_style.items():
+            successful = [r for r in style_results if r.success]
+            
+            judge_scores_list = [
+                r.bundle_artifact.judge_scores
+                for r in successful
+                if r.bundle_artifact and r.bundle_artifact.judge_scores
+            ]
+            
+            if judge_scores_list:
+                avg_overall = sum(
+                    s.get("overall", {}).get("score", 0) for s in judge_scores_list
+                ) / len(judge_scores_list)
+            else:
+                avg_overall = 0.0
+            
+            synthesis_metrics_list = [
+                r.metrics for r in successful if r.metrics
+            ]
+            
+            avg_synthesis_cruxes = (
+                sum(m.get("synthesis_num_cruxes", 0) for m in synthesis_metrics_list) / len(synthesis_metrics_list)
+                if synthesis_metrics_list
+                else 0.0
+            )
+            avg_synthesis_answer_length = (
+                sum(m.get("synthesis_answer_length", 0) for m in synthesis_metrics_list) / len(synthesis_metrics_list)
+                if synthesis_metrics_list
+                else 0.0
+            )
+            
+            summary_by_style[style] = {
+                "avg_judge_overall_score": avg_overall,
+                "avg_synthesis_num_cruxes": avg_synthesis_cruxes,
+                "avg_synthesis_answer_length": avg_synthesis_answer_length,
+                "num_examples": len(style_results),
+                "num_successful": len(successful),
+            }
+        
+        return {
+            "by_config": summary,
+            "by_synthesis_style": summary_by_style
+        }
     
     def generate_leaderboard(self, report: ExperimentReport) -> Leaderboard:
         """Generate leaderboard from experiment report."""
@@ -514,7 +605,7 @@ async def main():
     parser.add_argument(
         "--ledger-url",
         type=str,
-        default="http://localhost:4100",
+        default="http://localhost:4001",
         help="Ledger server URL",
     )
     parser.add_argument(
@@ -579,7 +670,34 @@ async def main():
             )
         )
         
-        # Trident: ablation variants
+        # Trident: synthesis_style sweep
+        configs.append(
+            ExperimentConfig(
+                config_name="trident_synthesis_minimal",
+                ablation=AblationConfig(
+                    num_stances=2,
+                    evidence_strictness=True,
+                    inquiry_gate=True,
+                    synthesis_style="minimal",
+                ),
+                use_real_models=False,
+            )
+        )
+        
+        configs.append(
+            ExperimentConfig(
+                config_name="trident_synthesis_detailed",
+                ablation=AblationConfig(
+                    num_stances=2,
+                    evidence_strictness=True,
+                    inquiry_gate=True,
+                    synthesis_style="detailed",
+                ),
+                use_real_models=False,
+            )
+        )
+        
+        # Trident: other ablation variants
         configs.append(
             ExperimentConfig(
                 config_name="trident_no_inquiry",

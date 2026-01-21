@@ -66,7 +66,7 @@ make eval
 python -m tse.runner \
   --dataset data/example_dataset.jsonl \
   --api-url http://localhost:4000 \
-  --ledger-url http://localhost:4100 \
+  --ledger-url http://localhost:4001 \
   --output-dir ./eval_output
 ```
 

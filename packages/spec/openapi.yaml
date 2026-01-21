@@ -1,0 +1,1070 @@
+openapi: 3.1.0
+info:
+  title: Socratic Trident API
+  description: |
+    Truth-seeking system with three non-negotiable contracts:
+    1. Ask-before-answer inquiry gate
+    2. Default dissent (≥2 opposed positions)
+    3. Verifiable { bundle, receipt } artifacts committed to a transparency log
+    
+    API Version: 1.0.0
+    Bundle Schema Version: rb.v1
+    Receipt Schema Version: receipt.v1
+  version: 1.0.0
+  contact:
+    name: Socratic Trident Team
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:4000
+    description: Local development server
+  - url: https://api.socratic-trident.org
+    description: Production server
+
+tags:
+  - name: sessions
+    description: Session management
+  - name: inquiry
+    description: Inquiry gate (ask-before-answer)
+  - name: debate
+    description: Debate orchestration and bundle generation
+
+paths:
+  /v1/sessions:
+    post:
+      tags:
+        - sessions
+      summary: Create a new session
+      description: Creates a new session for a truth-seeking inquiry. Optionally accepts an initial query.
+      operationId: createSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  description: Optional initial user query
+                  example: "Should government fund X as a public good?"
+              additionalProperties: false
+      responses:
+        '201':
+          description: Session created successfully
+          headers:
+            X-API-Version:
+              schema:
+                type: string
+                example: "1.0.0"
+              description: API version
+            X-Schemas-Version:
+              schema:
+                type: string
+                example: "rb.v1,receipt.v1"
+              description: Comma-separated schema versions (bundle,receipt)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateSessionResponse'
+              example:
+                session_id: "sess_0000000001"
+                created_at: "2026-01-15T00:00:00Z"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /v1/sessions/{id}/inquiry/questions:
+    post:
+      tags:
+        - inquiry
+      summary: Generate clarifying questions
+      description: |
+        Generate 3-7 contextual clarifying questions for the inquiry gate.
+        Uses LLM when USE_REAL_MODELS=true, otherwise falls back to stub questions.
+      operationId: generateQuestions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Session ID
+          example: "sess_0000000001"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                constraints:
+                  type: object
+                  properties:
+                    min_questions:
+                      type: integer
+                      minimum: 1
+                      maximum: 10
+                      default: 3
+                    max_questions:
+                      type: integer
+                      minimum: 1
+                      maximum: 10
+                      default: 7
+                    focus_areas:
+                      type: array
+                      items:
+                        type: string
+                      description: Optional focus areas to guide question generation
+              additionalProperties: false
+      responses:
+        '200':
+          description: Questions generated successfully
+          headers:
+            X-API-Version:
+              schema:
+                type: string
+                example: "1.0.0"
+            X-Schemas-Version:
+              schema:
+                type: string
+                example: "rb.v1,receipt.v1"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionsResponse'
+              example:
+                questions:
+                  - q_id: "q1"
+                    text: "What jurisdiction or context should we assume?"
+                    category: "JURISDICTION"
+                    rationale: "Clarifies legal and regulatory context"
+                    answer_type: "text"
+                  - q_id: "q2"
+                    text: "What is the decision objective (efficiency, equity, both)?"
+                    category: "OBJECTIVE"
+                    answer_type: "text"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /v1/sessions/{id}/inquiry/answers:
+    post:
+      tags:
+        - inquiry
+      summary: Submit inquiry answers
+      description: |
+        Store answers to clarifying questions and mark the inquiry gate as passed.
+        The inquiry gate must be passed before running a debate (unless disabled via ablation config).
+      operationId: submitAnswers
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Session ID
+          example: "sess_0000000001"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - answers
+              properties:
+                answers:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required:
+                      - q_id
+                      - answer
+                    properties:
+                      q_id:
+                        type: string
+                        description: Question ID from the questions endpoint
+                      answer:
+                        type: string
+                        description: User's answer to the question
+              additionalProperties: false
+            example:
+              answers:
+                - q_id: "q1"
+                  answer: "OECD democracy"
+                - q_id: "q2"
+                  answer: "Both efficiency and equity"
+      responses:
+        '200':
+          description: Answers submitted and inquiry gate passed
+          headers:
+            X-API-Version:
+              schema:
+                type: string
+                example: "1.0.0"
+            X-Schemas-Version:
+              schema:
+                type: string
+                example: "rb.v1,receipt.v1"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GateResponse'
+              example:
+                gate:
+                  passed: true
+                  required: true
+                  failure_reason: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /v1/sessions/{id}/debate/run:
+    post:
+      tags:
+        - debate
+      summary: Run debate and generate bundle
+      description: |
+        Runs the debate engine and returns a verifiable bundle + receipt.
+        The bundle contains positions, synthesis, evidence pack, and all artifacts committed to the transparency log.
+        
+        Requires inquiry gate to be passed (unless disabled via ablation.inquiry_gate=false).
+      operationId: runDebate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Session ID
+          example: "sess_0000000001"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebateRunRequest'
+            example:
+              debate_config:
+                evidence_strictness: "warn"
+                synthesis_style: "crux_focused"
+                min_positions: 2
+                target_positions: 2
+                stance_provider_map:
+                  PROPONENT:
+                    provider: "openai"
+                    model: "gpt-4o-mini"
+                  DEVILS_ADVOCATE:
+                    provider: "anthropic"
+                    model: "claude-3-5-sonnet-20241022"
+              retrieval_config:
+                max_retrieved: 5
+                domain_allowlist: ["example.com", "wikipedia.org"]
+                min_confidence: 0.7
+                recency_days: 30
+              evidence_pack:
+                provided:
+                  - uri: "https://example.com/evidence1"
+                    title: "Evidence Title"
+                    snippet: "Evidence snippet"
+      responses:
+        '200':
+          description: Debate completed successfully. Returns bundle and receipt.
+          headers:
+            X-API-Version:
+              schema:
+                type: string
+                example: "1.0.0"
+            X-Schemas-Version:
+              schema:
+                type: string
+                example: "rb.v1,receipt.v1"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebateRunResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Evidence discipline violations (hard_fail mode)
+          headers:
+            X-API-Version:
+              schema:
+                type: string
+                example: "1.0.0"
+            X-Schemas-Version:
+              schema:
+                type: string
+                example: "rb.v1,receipt.v1"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceStrictFailError'
+              example:
+                code: "EVIDENCE_STRICT_FAIL"
+                violations:
+                  - type: "missing_citation"
+                    stance_id: "stance_PROPONENT_45c90c2568"
+                    claim_id: "c_f64551fcd6"
+                    claim_text: "X has large positive spillovers"
+                    message: "Claim lacks supporting evidence citation"
+                  - type: "unknown_evidence_id"
+                    stance_id: "stance_DEVILS_ADVOCATE_e65c8a620b"
+                    claim_id: "c_e788103ee1"
+                    claim_text: "Some benefits may be excludable"
+                    evidence_id: "ev_nonexistent"
+                    message: "Evidence ID not found in evidence pack"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          description: Ledger submission failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    CreateSessionResponse:
+      type: object
+      required:
+        - session_id
+        - created_at
+      properties:
+        session_id:
+          type: string
+          pattern: '^sess_\d+$'
+          description: Unique session identifier
+          example: "sess_0000000001"
+        created_at:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp of session creation
+          example: "2026-01-15T00:00:00Z"
+
+    QuestionsResponse:
+      type: object
+      required:
+        - questions
+      properties:
+        questions:
+          type: array
+          minItems: 3
+          maxItems: 7
+          items:
+            type: object
+            required:
+              - q_id
+              - text
+            properties:
+              q_id:
+                type: string
+                description: Unique question identifier
+                example: "q1"
+              text:
+                type: string
+                description: Question text
+                example: "What jurisdiction or context should we assume?"
+              category:
+                type: string
+                description: Question category
+                enum:
+                  - JURISDICTION
+                  - OBJECTIVE
+                  - EVIDENCE_STANDARD
+                  - TIME_HORIZON
+                  - CONSTRAINTS
+                  - GENERAL
+                example: "JURISDICTION"
+              rationale:
+                type: string
+                description: Optional rationale for why this question was generated
+              answer_type:
+                type: string
+                description: Expected answer type
+                example: "text"
+              allowed_values:
+                type: array
+                items:
+                  type: string
+                description: Optional allowed values for constrained answers
+
+    GateResponse:
+      type: object
+      required:
+        - gate
+      properties:
+        gate:
+          type: object
+          required:
+            - passed
+            - required
+          properties:
+            passed:
+              type: boolean
+              description: Whether the inquiry gate has been passed
+            required:
+              type: boolean
+              description: Whether the inquiry gate is required for this session
+            failure_reason:
+              type: string
+              nullable: true
+              description: Reason for gate failure, if any
+
+    DebateRunRequest:
+      type: object
+      properties:
+        debate_config:
+          type: object
+          description: |
+            User-configurable debate settings. These are recorded in bundle.debate.debate_config
+            and bundle.display.what_user_saw.settings for reproducibility.
+          properties:
+            evidence_strictness:
+              type: string
+              enum:
+                - log_only
+                - warn
+                - hard_fail
+              default: "warn"
+              description: |
+                Evidence discipline mode:
+                - log_only: Log violations but don't warn or fail
+                - warn: Log violations and include warnings in bundle.display.what_user_saw.warnings
+                - hard_fail: Return 422 error if violations detected (prevents bundle generation)
+            synthesis_style:
+              type: string
+              enum:
+                - minimal
+                - detailed
+                - crux_focused
+              default: "crux_focused"
+              description: Style of synthesis to generate
+            min_positions:
+              type: integer
+              minimum: 2
+              maximum: 5
+              default: 2
+              description: Minimum number of positions to generate (must be ≥2 for default dissent)
+            target_positions:
+              type: integer
+              minimum: 2
+              maximum: 5
+              default: 2
+              description: Target number of positions to generate
+            stance_provider_map:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  provider:
+                    type: string
+                    example: "openai"
+                  model:
+                    type: string
+                    example: "gpt-4o-mini"
+              description: |
+                Optional mapping of stance IDs to specific provider/model pairs.
+                Example: { "PROPONENT": { "provider": "openai", "model": "gpt-4o-mini" } }
+        retrieval_config:
+          type: object
+          description: |
+            Evidence retrieval configuration. These settings control how evidence is retrieved
+            from search providers.
+          properties:
+            max_retrieved:
+              type: integer
+              minimum: 0
+              default: 0
+              description: Maximum number of evidence items to retrieve via search (0 = disabled)
+            domain_allowlist:
+              type: array
+              items:
+                type: string
+              default: []
+              description: |
+                Optional list of allowed domains for retrieved evidence.
+                Example: ["example.com", "wikipedia.org"]
+            min_confidence:
+              type: number
+              minimum: 0.0
+              maximum: 1.0
+              default: 0.0
+              description: Minimum confidence score for retrieved evidence (0.0 = no filter)
+            recency_days:
+              type: integer
+              minimum: 0
+              default: 30
+              description: Filter retrieved evidence to last N days (0 = no filter)
+        evidence_pack:
+          type: object
+          description: |
+            Deprecated: Use retrieval_config instead. Kept for backward compatibility.
+          properties:
+            provided:
+              type: array
+              items:
+                type: object
+                properties:
+                  uri:
+                    type: string
+                    format: uri
+                    description: URI of the evidence source
+                  title:
+                    type: string
+                    description: Optional title of the evidence
+                  snippet:
+                    type: string
+                    description: Optional snippet or excerpt
+            constraints:
+              type: object
+              properties:
+                max_provided:
+                  type: integer
+                  minimum: 0
+                  default: 10
+                max_retrieved:
+                  type: integer
+                  minimum: 0
+                  default: 0
+                max_decoy:
+                  type: integer
+                  minimum: 0
+                  default: 0
+        ablation:
+          type: object
+          description: |
+            Deprecated: Use debate_config instead. Kept for backward compatibility.
+          properties:
+            num_stances:
+              type: integer
+              minimum: 2
+              maximum: 5
+              default: 2
+              description: Number of positions to generate (must be ≥2 for default dissent)
+            evidence_strictness:
+              type: boolean
+              default: false
+              description: |
+                Enable evidence strictness (true = warn mode, false = log_only).
+                When enabled via debate_config.evidence_strictness="hard_fail", violations return 422.
+            inquiry_gate:
+              type: boolean
+              default: true
+              description: Whether to require inquiry gate before running debate
+            synthesis_style:
+              type: string
+              enum:
+                - minimal
+                - detailed
+                - crux_focused
+              default: "crux_focused"
+              description: Style of synthesis to generate
+
+    DebateRunResponse:
+      type: object
+      required:
+        - bundle
+        - receipt
+      properties:
+        bundle:
+          $ref: '#/components/schemas/Bundle'
+        receipt:
+          $ref: '#/components/schemas/Receipt'
+
+    Bundle:
+      type: object
+      description: |
+        Response Bundle (rb.v1) containing all debate artifacts.
+        This is the canonical truth artifact committed to the transparency log.
+      required:
+        - bundle_id
+        - bundle_version
+        - debate
+        - evidence_context
+        - revision
+      properties:
+        bundle_id:
+          type: string
+          pattern: '^rb_\d+$'
+          description: Unique bundle identifier
+          example: "rb_00000001"
+        bundle_version:
+          type: string
+          enum:
+            - rb.v1
+          description: Bundle schema version
+          example: "rb.v1"
+        meta:
+          type: object
+          description: Metadata including version information
+          properties:
+            api_version:
+              type: string
+              description: API version that generated this bundle
+              example: "1.0.0"
+            schemas_version:
+              type: string
+              description: Schema versions (bundle,receipt)
+              example: "rb.v1,receipt.v1"
+        commitment:
+          type: object
+          description: Cryptographic commitment (merkle root and bundle hash)
+          properties:
+            bundle_hash:
+              type: string
+              pattern: '^sha256:[a-f0-9]{64}$'
+              description: SHA-256 hash of the canonicalized bundle
+            merkle_root:
+              type: string
+              pattern: '^sha256:[a-f0-9]{64}$'
+              description: Merkle root of committed bundle leaves
+            ledger_receipt:
+              $ref: '#/components/schemas/LedgerReceipt'
+        query:
+          type: object
+          description: Original user query
+          properties:
+            user_query:
+              type: string
+        inquiry:
+          type: object
+          description: Inquiry gate questions and answers
+          properties:
+            questions:
+              type: array
+              items:
+                type: object
+            answers:
+              type: array
+              items:
+                type: object
+        debate:
+          type: object
+          required:
+            - debate_output
+          properties:
+            debate_config:
+              type: object
+              description: Configuration used for debate generation
+            debate_output:
+              type: object
+              required:
+                - positions
+                - synthesis
+              description: Debate engine output
+              properties:
+                positions:
+                  type: array
+                  minItems: 2
+                  description: Array of positions (must have ≥2 for default dissent)
+                  items:
+                    type: object
+                    required:
+                      - stance_id
+                      - stance
+                      - thesis
+                    properties:
+                      stance_id:
+                        type: string
+                      stance:
+                        type: string
+                      thesis:
+                        type: string
+                synthesis:
+                  type: object
+                  required:
+                    - minimal_answer
+                    - cruxes
+                  description: Synthesis of positions
+                  properties:
+                    minimal_answer:
+                      type: string
+                      description: Minimal synthesis answer
+                    cruxes:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          crux_id:
+                            type: string
+                          text:
+                            type: string
+        evidence_context:
+          type: object
+          required:
+            - pack
+          properties:
+            pack:
+              type: object
+              required:
+                - provided
+                - retrieved
+                - decoy
+              properties:
+                provided:
+                  type: array
+                  items:
+                    type: object
+                retrieved:
+                  type: array
+                  items:
+                    type: object
+                decoy:
+                  type: array
+                  items:
+                    type: object
+        display:
+          type: object
+          description: Display metadata for UI
+          properties:
+            what_user_saw:
+              type: object
+              properties:
+                warnings:
+                  type: array
+                  description: Warnings array (present when evidence_strictness=warn and violations exist)
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        example: "evidence_violation"
+                      message:
+                        type: string
+                      severity:
+                        type: string
+                        example: "warning"
+                synthesis_style:
+                  type: string
+                  enum:
+                    - minimal
+                    - detailed
+                    - crux_focused
+                settings:
+                  type: object
+                  description: |
+                    Mirror of user-requested settings for reproducibility.
+                    Records what the user asked for (not necessarily what was applied after defaults).
+                  properties:
+                    debate_config:
+                      type: object
+                      description: User-requested debate_config (may be partial)
+                    retrieval_config:
+                      type: object
+                      description: User-requested retrieval_config (may be partial)
+        revision:
+          type: object
+          required:
+            - parent_bundle_hash
+            - revision_reason
+            - what_changed
+            - json_patch_rfc6902
+          properties:
+            parent_bundle_hash:
+              type: string
+              nullable: true
+              description: Hash of parent bundle (null for initial bundles)
+            revision_reason:
+              type: string
+              description: Reason for revision
+            what_changed:
+              type: array
+              items:
+                type: string
+            json_patch_rfc6902:
+              type: array
+              items:
+                type: object
+        eval:
+          type: object
+          description: |
+            Evaluation scores (non-committed: not part of Merkle tree, for analysis only).
+            This section is excluded from bundle commitment verification.
+          properties:
+            judge_scores:
+              type: object
+            judge_metadata:
+              type: object
+            evidence_violations:
+              type: array
+              items:
+                type: object
+
+    Receipt:
+      type: object
+      description: |
+        Commit Receipt (receipt.v1) proving bundle inclusion in the transparency log.
+      required:
+        - receipt_version
+        - bundle_hash
+        - commit_id
+        - commitment_record
+        - inclusion_proof
+        - merkle_root
+        - sth
+      properties:
+        receipt_version:
+          type: string
+          enum:
+            - receipt.v1
+          description: Receipt schema version
+          example: "receipt.v1"
+        bundle_hash:
+          type: string
+          pattern: '^sha256:[a-f0-9]{64}$'
+          description: SHA-256 hash of the bundle (matches bundle.commitment.bundle_hash)
+        commit_id:
+          type: string
+          pattern: '^cmt_\d+$'
+          description: Unique commit identifier in the ledger
+          example: "cmt_00000001"
+        commitment_record:
+          $ref: '#/components/schemas/CommitmentRecord'
+        inclusion_proof:
+          $ref: '#/components/schemas/InclusionProof'
+        merkle_root:
+          type: string
+          pattern: '^sha256:[a-f0-9]{64}$'
+          description: Merkle root (matches bundle.commitment.merkle_root)
+        sth:
+          $ref: '#/components/schemas/SignedTreeHead'
+        verifier_hints:
+          type: object
+          properties:
+            canonicalization:
+              type: string
+              example: "RFC8785_JCS"
+            hash_alg:
+              type: string
+              example: "SHA-256"
+            ledger_log_hashing:
+              type: string
+              example: "LOGLEAF_V1/LOGNODE_V1"
+            merkle_alg:
+              type: string
+              example: "MERKLE_V1"
+
+    LedgerReceipt:
+      type: object
+      required:
+        - commit_id
+        - inclusion_proof
+        - sth
+      properties:
+        commit_id:
+          type: string
+        inclusion_proof:
+          $ref: '#/components/schemas/InclusionProof'
+        sth:
+          $ref: '#/components/schemas/SignedTreeHead'
+
+    CommitmentRecord:
+      type: object
+      required:
+        - bundle_hash
+        - commit_id
+        - commit_version
+        - dataset_tag
+        - merkle_root
+        - prev_bundle_hash
+        - publisher
+        - submitted_at
+        - visibility
+      properties:
+        bundle_hash:
+          type: string
+        commit_id:
+          type: string
+        commit_version:
+          type: string
+        dataset_tag:
+          type: string
+          nullable: true
+        merkle_root:
+          type: string
+        prev_bundle_hash:
+          type: string
+          nullable: true
+        publisher:
+          type: object
+          required:
+            - pubkey_ed25519
+            - publisher_id
+            - sig_ed25519
+          properties:
+            pubkey_ed25519:
+              type: string
+            publisher_id:
+              type: string
+            sig_ed25519:
+              type: string
+        submitted_at:
+          type: string
+          format: date-time
+        visibility:
+          type: string
+
+    InclusionProof:
+      type: object
+      required:
+        - audit_path
+        - leaf_hash
+        - leaf_index
+        - proof_version
+        - tree_size
+      properties:
+        audit_path:
+          type: array
+          items:
+            type: string
+        leaf_hash:
+          type: string
+        leaf_index:
+          type: integer
+        proof_version:
+          type: string
+        tree_size:
+          type: integer
+
+    SignedTreeHead:
+      type: object
+      required:
+        - pubkey_ed25519
+        - root_hash
+        - signature
+        - sth_version
+        - timestamp
+        - tree_size
+      properties:
+        pubkey_ed25519:
+          type: string
+        root_hash:
+          type: string
+        signature:
+          type: string
+        sth_version:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        tree_size:
+          type: integer
+
+    EvidenceStrictFailError:
+      type: object
+      description: |
+        Error response when evidence_strictness="hard_fail" and violations are detected.
+        This is a strict failure (HTTP 422) that prevents bundle generation.
+      required:
+        - code
+        - violations
+      properties:
+        code:
+          type: string
+          enum:
+            - EVIDENCE_STRICT_FAIL
+          example: "EVIDENCE_STRICT_FAIL"
+        violations:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+              - type
+              - stance_id
+              - claim_id
+              - claim_text
+              - message
+            properties:
+              type:
+                type: string
+                enum:
+                  - missing_citation
+                  - unknown_evidence_id
+                  - decoy_citation
+              stance_id:
+                type: string
+              claim_id:
+                type: string
+              claim_text:
+                type: string
+              evidence_id:
+                type: string
+                description: Present for unknown_evidence_id and decoy_citation types
+              message:
+                type: string
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: array
+          items:
+            type: string
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: Error message
+        details:
+          type: string
+          description: Additional error details
+        session_id:
+          type: string
+          description: Session ID (for 404 errors)
+
+  responses:
+    BadRequest:
+      description: Bad request
+      headers:
+        X-API-Version:
+          schema:
+            type: string
+        X-Schemas-Version:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    NotFound:
+      description: Resource not found
+      headers:
+        X-API-Version:
+          schema:
+            type: string
+        X-Schemas-Version:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    InternalServerError:
+      description: Internal server error
+      headers:
+        X-API-Version:
+          schema:
+            type: string
+        X-Schemas-Version:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

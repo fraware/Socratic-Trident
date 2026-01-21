@@ -12,7 +12,13 @@
         "lint": "turbo run lint",
         "test": "turbo run test",
         "typecheck": "turbo run typecheck",
-        "eval": "cd packages/eval/tse && python -m tse.runner"
+        "eval": "cd packages/eval/tse && python -m tse.runner",
+        "smoke-e2e": "./scripts/smoke-e2e.sh",
+        "db:generate": "pnpm --filter=@trident/db db:generate",
+        "db:migrate": "pnpm --filter=@trident/db db:migrate",
+        "db:migrate:deploy": "pnpm --filter=@trident/db db:migrate:deploy",
+        "db:seed": "pnpm --filter=@trident/db db:seed",
+        "db:studio": "pnpm --filter=@trident/db db:studio"
     },
     "devDependencies": {
         "@types/node": "^22.10.2",

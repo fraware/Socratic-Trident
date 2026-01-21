@@ -50,13 +50,17 @@ export async function generateDebateOutput(
       max_provided?: number;
       max_retrieved?: number;
       max_decoy?: number;
+      domain_allowlist?: string[];
+      min_confidence?: number;
+      recency_days?: number;
     };
   },
   ablationConfig?: {
     num_stances?: number;
-    evidence_strictness?: boolean;
+    evidence_strictness?: boolean | "log_only" | "warn" | "hard_fail";
     inquiry_gate?: boolean;
     synthesis_style?: "minimal" | "detailed" | "crux_focused";
+    stance_provider_map?: Record<string, { provider: string; model: string }>;
   }
 ): Promise<DebateOutputWithConfig> {
   // Build evidence pack first (needed in both fixture and debate-engine modes)
@@ -96,10 +100,30 @@ export async function generateDebateOutput(
   }));
 
   // Determine personas based on num_stances from ablation config
+  // Default: 2 positions (PROPONENT, DEVILS_ADVOCATE) for default dissent
   const numStances = ablationConfig?.num_stances ?? 2;
   const defaultPersonas = ["PROPONENT", "DEVILS_ADVOCATE"];
   const extendedPersonas = ["PROPONENT", "DEVILS_ADVOCATE", "CAUSAL_ANALYST", "ALTERNATIVE_FRAMING", "RISK_ASSESSOR"];
   const personas = extendedPersonas.slice(0, Math.max(2, Math.min(5, numStances))) as DebateInput["debate_config"]["personas"];
+
+  // Set evidence_strictness from ablation config if provided
+  // Map boolean to strictness mode for backward compatibility
+  let evidenceStrictness: "log_only" | "warn" | "hard_fail" | undefined;
+  if (ablationConfig?.evidence_strictness !== undefined) {
+    if (typeof ablationConfig.evidence_strictness === "boolean") {
+      // Legacy boolean format: true = warn, false = log_only
+      evidenceStrictness = ablationConfig.evidence_strictness ? "warn" : "log_only";
+    } else if (typeof ablationConfig.evidence_strictness === "string") {
+      // New string format: "log_only" | "warn" | "hard_fail"
+      evidenceStrictness = ablationConfig.evidence_strictness;
+    }
+  }
+
+  // Default evidence_strictness: "warn" for non-stub mode, "log_only" for stub mode
+  const isStubMode = process.env.USE_REAL_MODELS !== "true";
+  if (evidenceStrictness === undefined) {
+    evidenceStrictness = isStubMode ? "log_only" : "warn";
+  }
 
   // Use debate-engine
   const debateInput: DebateInput = {
@@ -125,21 +149,36 @@ export async function generateDebateOutput(
           mode: "chat"
         }
       ],
-      // Example: assign different providers to different stances
-      // stance_provider_map: {
-      //   PROPONENT: { provider: "openai", model: "gpt-4o-mini" },
-      //   DEVILS_ADVOCATE: { provider: "anthropic", model: "claude-3-5-sonnet-20241022" }
-      // },
-      time_budget_ms: 8000
+      // Use stance_provider_map from config if provided
+      ...(ablationConfig?.stance_provider_map ? { stance_provider_map: ablationConfig.stance_provider_map } : {}),
+      time_budget_ms: 8000,
+      evidence_strictness: evidenceStrictness,
+      synthesis_style: ablationConfig?.synthesis_style
     },
     evidence_pack: [], // Legacy: kept empty, use evidence_pack_refs instead
-    evidence_pack_refs: evidencePackRefs
+    evidence_pack_refs: evidencePackRefs,
+    evidence_pack_full: evidencePack // Pass full EvidencePack structure for proper decoy detection
   };
 
   const result = await runDebate(debateInput);
 
-  if (!result.success || !result.output) {
-    throw new Error(`Debate engine failed: ${result.error?.error || "Unknown error"}`);
+  // Handle hard_fail mode: return error with stable error shape
+  if (!result.success) {
+    const error = result.error;
+    if (error?.evidence_violations) {
+      // This is an evidence discipline hard_fail error
+      throw {
+        code: "EVIDENCE_STRICT_FAIL",
+        violations: error.evidence_violations,
+        message: error.error,
+        details: error.details
+      };
+    }
+    throw new Error(`Debate engine failed: ${error?.error || "Unknown error"}`);
+  }
+
+  if (!result.output) {
+    throw new Error(`Debate engine failed: No output generated`);
   }
 
   // MODEL_RUN_LOCK is stored in debate_config.model_run_lock by runDebate
@@ -203,7 +242,8 @@ export async function assembleBundle(
   debateOutput: unknown,
   debateConfig?: DebateInput["debate_config"],
   evidencePack?: EvidencePack,
-  judgeResult?: JudgeResult
+  judgeResult?: JudgeResult,
+  userRequestedSettings?: Record<string, unknown>
 ): Promise<Bundle> {
   // Load fixture bundle as template
   const fixturePath = join(
@@ -233,7 +273,17 @@ export async function assembleBundle(
         // Include MODEL_RUN_LOCK from debateConfig if provided (set by debate-engine)
         ...(debateConfig && typeof debateConfig === "object" && "model_run_lock" in debateConfig && debateConfig.model_run_lock
           ? { model_run_lock: (debateConfig as Record<string, unknown>).model_run_lock }
-          : {})
+          : {}),
+        // Record effective config for reproducibility
+        synthesis_style: debateConfig?.synthesis_style,
+        evidence_strictness: debateConfig?.evidence_strictness,
+        min_positions: debateConfig?.min_positions,
+        target_positions: debateConfig?.target_positions,
+        personas: debateConfig?.personas,
+        rounds: debateConfig?.rounds,
+        stance_provider_map: debateConfig?.stance_provider_map,
+        model_pool: debateConfig?.model_pool,
+        time_budget_ms: debateConfig?.time_budget_ms
       },
       debate_output: debateOutput
     },
@@ -252,13 +302,47 @@ export async function assembleBundle(
     } as { pack: EvidencePack },
     // Evaluation scores (non-committed: not part of Merkle tree, for analysis only)
     // See packages/judge/README.md for rationale on why /eval/ is non-committed
-    eval: judgeResult
-      ? {
-          judge_scores: judgeResult.scores,
-          judge_metadata: judgeResult.judge_metadata
-        }
-      : undefined
-  } as Bundle & { eval?: { judge_scores: JudgeResult["scores"]; judge_metadata: JudgeResult["judge_metadata"] } };
+    eval: (() => {
+      const evalObj: {
+        judge_scores?: JudgeResult["scores"];
+        judge_metadata?: JudgeResult["judge_metadata"];
+        evidence_violations?: Array<{
+          type: string;
+          stance_id: string;
+          claim_id: string;
+          claim_text: string;
+          evidence_id?: string;
+          message: string;
+        }>;
+      } = {};
+
+      if (judgeResult) {
+        evalObj.judge_scores = judgeResult.scores;
+        evalObj.judge_metadata = judgeResult.judge_metadata;
+      }
+
+      // Attach evidence violations from debate output (for log_only and warn modes)
+      const debateOutputObj = debateOutput as { evidence_violations?: typeof evalObj.evidence_violations };
+      if (debateOutputObj?.evidence_violations && debateOutputObj.evidence_violations.length > 0) {
+        evalObj.evidence_violations = debateOutputObj.evidence_violations;
+      }
+
+      return Object.keys(evalObj).length > 0 ? evalObj : undefined;
+    })()
+  } as Bundle & {
+    eval?: {
+      judge_scores?: JudgeResult["scores"];
+      judge_metadata?: JudgeResult["judge_metadata"];
+      evidence_violations?: Array<{
+        type: string;
+        stance_id: string;
+        claim_id: string;
+        claim_text: string;
+        evidence_id?: string;
+        message: string;
+      }>;
+    };
+  };
 
   // Add additional fields that may exist in template but aren't in Bundle type
   if (template.created_at) {
@@ -283,6 +367,47 @@ export async function assembleBundle(
   }
   if (template.debate && typeof template.debate === "object" && "execution_trace_redactable" in template.debate) {
     (bundle.debate as Record<string, unknown>).execution_trace_redactable = template.debate.execution_trace_redactable;
+  }
+
+  // Initialize display.what_user_saw if needed
+  if (!bundle.display) {
+    bundle.display = {} as Bundle["display"];
+  }
+  const displayObj = bundle.display as Record<string, unknown>;
+  if (!displayObj.what_user_saw) {
+    displayObj.what_user_saw = {} as Record<string, unknown>;
+  }
+  const whatUserSaw = displayObj.what_user_saw as Record<string, unknown>;
+
+  // Add synthesis_style to display.what_user_saw
+  if (debateConfig?.synthesis_style) {
+    whatUserSaw.synthesis_style = debateConfig.synthesis_style;
+  }
+
+  // Record what user requested for reproducibility (mirror user settings)
+  if (userRequestedSettings) {
+    whatUserSaw.settings = userRequestedSettings;
+  }
+
+  // Add warnings to display.what_user_saw for warn mode
+  const debateOutputObj = debateOutput as { evidence_violations?: Array<{ message: string }> };
+  if (debateOutputObj?.evidence_violations && debateOutputObj.evidence_violations.length > 0) {
+    // Check if evidence_strictness is "warn" (violations would be attached but not fail)
+    const evidenceStrictness = debateConfig?.evidence_strictness;
+    // Default to "warn" if not specified and not stub mode
+    const isStubMode = debateConfig?.model_pool?.[0]?.provider === "stub" ||
+      process.env.USE_REAL_MODELS !== "true";
+    const effectiveStrictness = evidenceStrictness || (isStubMode ? "log_only" : "warn");
+
+    if (effectiveStrictness === "warn") {
+      // Add warnings array
+      const warnings = debateOutputObj.evidence_violations.map((v) => ({
+        type: "evidence_violation",
+        message: v.message,
+        severity: "warning"
+      }));
+      whatUserSaw.warnings = warnings;
+    }
   }
 
   return bundle;

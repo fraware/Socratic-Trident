@@ -14,6 +14,8 @@ export interface EvidenceRef {
     retrieved_by?: string | null; // Retriever identifier
     retrieval_timestamp?: string | null; // ISO 8601
     confidence?: number | null; // 0-1 if available
+    provider?: string | null; // Search provider name (e.g., "tavily")
+    request_id?: string | null; // Provider request ID if available
   };
 }
 
@@ -31,6 +33,7 @@ export interface BuildEvidencePackOptions {
     max_decoy?: number;
     domain_allowlist?: string[];
     min_confidence?: number;
+    recency_days?: number; // Filter results to last N days
   };
   provided?: Array<{
     uri: string;

@@ -185,6 +185,8 @@ export interface DebateInput {
       schema_mode?: "structured_outputs" | "repair_loop" | "none";
       timestamp: string;
     };
+    evidence_strictness?: "log_only" | "warn" | "hard_fail";
+    synthesis_style?: "minimal" | "detailed" | "crux_focused";
   };
   evidence_pack: EvidenceItem[]; // Legacy: kept for backward compatibility
   evidence_pack_refs?: Array<{
@@ -194,6 +196,7 @@ export interface DebateInput {
     snippet?: string | null;
     hash_of_content_or_snippet: string;
   }>; // EvidenceRef[] flattened for debate engine
+  evidence_pack_full?: import("@trident/evidence-pack").EvidencePack; // Full EvidencePack structure with provenance (preferred for evidence discipline checking)
 }
 
 export interface DebateOutput {
@@ -204,6 +207,14 @@ export interface DebateOutput {
   synthesis: Synthesis;
   argument_graph: ArgumentGraph;
   trace: DebateTrace;
+  evidence_violations?: Array<{
+    type: "missing_citation" | "unknown_evidence_id" | "decoy_citation";
+    stance_id: string;
+    claim_id: string;
+    claim_text: string;
+    evidence_id?: string;
+    message: string;
+  }>;
 }
 
 export interface DebateError {

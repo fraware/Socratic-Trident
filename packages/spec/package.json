@@ -6,12 +6,16 @@
   "scripts": {
     "build": "node ./scripts/validate-fixtures.js",
     "typecheck": "node ./scripts/validate-fixtures.js",
-    "test": "node ./scripts/validate-fixtures.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "lint": "node -e \"console.log('spec lint stub')\""
   },
   "devDependencies": {
+    "@trident/verifier": "workspace:*",
     "@types/node": "^22.10.2",
-    "eslint": "^9.18.0"
+    "eslint": "^9.18.0",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
   }
 }
 

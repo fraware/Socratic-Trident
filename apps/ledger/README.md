@@ -107,7 +107,7 @@ Get a consistency proof for power-of-two case.
 
 ### Environment Variables
 
-- `PORT`: Server port (default: 4100)
+- `PORT` or `LEDGER_PORT`: Server port (default: 4001)
 - `LEDGER_LOG_PATH`: Path to log file (default: `data/log.jsonl`)
 - `LEDGER_PUBKEY_ED25519`: Ledger public key (required in production)
 - `LEDGER_SECRETKEY_ED25519`: Ledger secret key (required in production)

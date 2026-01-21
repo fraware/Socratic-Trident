@@ -3,6 +3,7 @@
  */
 
 import Fastify, { type FastifyRequest, type FastifyReply } from "fastify";
+import cors from "@fastify/cors";
 import { createStorage, type LogStorage } from "./storage.js";
 import {
   generateSTH,
@@ -13,9 +14,26 @@ import {
 import { validateCommitmentRecord } from "./validation.js";
 import type { CommitmentRecord, SignedTreeHead, InclusionProof } from "@trident/verifier/src/types.js";
 import type { ConsistencyProof } from "./ledger.js";
+import { getAllowedOrigins } from "./config.js";
+import { requestIdHook, logRequestStart, logRequestEnd } from "./logging.js";
 
 const fastify = Fastify({
   logger: true
+});
+
+// Add request ID hook for structured logging
+fastify.addHook("onRequest", requestIdHook);
+fastify.addHook("onRequest", async (request) => {
+  const startTime = Date.now();
+  (request as Record<string, unknown>).startTime = startTime;
+  logRequestStart(fastify.log, request);
+});
+
+fastify.addHook("onResponse", async (request, reply) => {
+  const startTime = (request as Record<string, unknown>).startTime as number | undefined;
+  if (startTime) {
+    logRequestEnd(fastify.log, request, reply, startTime);
+  }
 });
 
 // Initialize storage
@@ -157,7 +175,16 @@ fastify.get("/health", async () => {
 
 export async function start() {
   try {
-    const port = Number(process.env.PORT ?? 4100);
+    // Register CORS plugin
+    await fastify.register(cors, {
+      origin: getAllowedOrigins(),
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Request-ID"],
+      exposedHeaders: ["X-Request-ID"]
+    });
+
+    const port = Number(process.env.PORT ?? process.env.LEDGER_PORT ?? 4001);
     await fastify.listen({ port, host: "0.0.0.0" });
     // eslint-disable-next-line no-console
     console.log(`Ledger listening on http://localhost:${port}`);

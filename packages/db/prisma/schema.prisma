@@ -1,0 +1,60 @@
+// Prisma schema for Socratic Trident database
+// Supports 100+ user pilot with persistent session storage
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id              String   @id @default(uuid())
+  query           Json?    // { user_query: string, context?: object }
+  created_at      DateTime @default(now())
+  inquiry_questions Json?  // Array<{ q_id: string, text: string, category?: string }>
+  inquiry_answers Json?   // Array<{ q_id: string, answer: string, source: string }>
+  status          String   @default("active") // "active" | "completed" | "archived"
+  
+  artifacts       Artifact[]
+  revisions       Revision[]
+  
+  @@index([created_at])
+  @@index([status])
+  @@map("sessions")
+}
+
+model Artifact {
+  id                  String   @id @default(uuid())
+  session_id          String
+  latest_bundle       Json?    // Bundle object (rb.v1)
+  latest_receipt      Json?    // Receipt object (receipt.v1)
+  latest_bundle_hash  String?  @db.VarChar(255)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+  
+  session             Session  @relation(fields: [session_id], references: [id], onDelete: Cascade)
+  
+  @@unique([session_id])
+  @@index([session_id])
+  @@index([latest_bundle_hash])
+  @@map("artifacts")
+}
+
+model Revision {
+  id                  String   @id @default(uuid())
+  session_id          String
+  parent_bundle_hash  String?  @db.VarChar(255)
+  child_bundle_hash   String   @db.VarChar(255)
+  json_patch          Json     // RFC 6902 JSON Patch array
+  created_at          DateTime @default(now())
+  
+  session             Session  @relation(fields: [session_id], references: [id], onDelete: Cascade)
+  
+  @@index([session_id])
+  @@index([parent_bundle_hash])
+  @@index([child_bundle_hash])
+  @@map("revisions")
+}

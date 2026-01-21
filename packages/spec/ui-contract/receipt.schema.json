@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://socratic-trident.org/schemas/receipt.v1.schema.json",
+  "title": "Socratic Trident Commit Receipt (receipt.v1)",
+  "description": "Commit Receipt proving bundle inclusion in the transparency log",
+  "type": "object",
+  "required": [
+    "receipt_version",
+    "bundle_hash",
+    "commit_id",
+    "commitment_record",
+    "inclusion_proof",
+    "merkle_root",
+    "sth"
+  ],
+  "properties": {
+    "receipt_version": {
+      "type": "string",
+      "enum": ["receipt.v1"],
+      "description": "Receipt schema version"
+    },
+    "bundle_hash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "description": "SHA-256 hash of the bundle (matches bundle.commitment.bundle_hash)"
+    },
+    "commit_id": {
+      "type": "string",
+      "pattern": "^cmt_\\d+$",
+      "description": "Unique commit identifier in the ledger"
+    },
+    "commitment_record": {
+      "type": "object",
+      "required": [
+        "bundle_hash",
+        "commit_id",
+        "commit_version",
+        "dataset_tag",
+        "merkle_root",
+        "prev_bundle_hash",
+        "publisher",
+        "submitted_at",
+        "visibility"
+      ],
+      "properties": {
+        "bundle_hash": {
+          "type": "string"
+        },
+        "commit_id": {
+          "type": "string"
+        },
+        "commit_version": {
+          "type": "string"
+        },
+        "dataset_tag": {
+          "type": ["string", "null"]
+        },
+        "merkle_root": {
+          "type": "string"
+        },
+        "prev_bundle_hash": {
+          "type": ["string", "null"]
+        },
+        "publisher": {
+          "type": "object",
+          "required": ["pubkey_ed25519", "publisher_id", "sig_ed25519"],
+          "properties": {
+            "pubkey_ed25519": {
+              "type": "string"
+            },
+            "publisher_id": {
+              "type": "string"
+            },
+            "sig_ed25519": {
+              "type": "string"
+            }
+          }
+        },
+        "submitted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "visibility": {
+          "type": "string"
+        }
+      }
+    },
+    "inclusion_proof": {
+      "type": "object",
+      "required": [
+        "audit_path",
+        "leaf_hash",
+        "leaf_index",
+        "proof_version",
+        "tree_size"
+      ],
+      "properties": {
+        "audit_path": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "leaf_hash": {
+          "type": "string"
+        },
+        "leaf_index": {
+          "type": "integer"
+        },
+        "proof_version": {
+          "type": "string"
+        },
+        "tree_size": {
+          "type": "integer"
+        }
+      }
+    },
+    "merkle_root": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "description": "Merkle root (matches bundle.commitment.merkle_root)"
+    },
+    "sth": {
+      "type": "object",
+      "required": [
+        "pubkey_ed25519",
+        "root_hash",
+        "signature",
+        "sth_version",
+        "timestamp",
+        "tree_size"
+      ],
+      "properties": {
+        "pubkey_ed25519": {
+          "type": "string"
+        },
+        "root_hash": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "sth_version": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "tree_size": {
+          "type": "integer"
+        }
+      }
+    },
+    "verifier_hints": {
+      "type": "object",
+      "properties": {
+        "canonicalization": {
+          "type": "string",
+          "example": "RFC8785_JCS"
+        },
+        "hash_alg": {
+          "type": "string",
+          "example": "SHA-256"
+        },
+        "ledger_log_hashing": {
+          "type": "string",
+          "example": "LOGLEAF_V1/LOGNODE_V1"
+        },
+        "merkle_alg": {
+          "type": "string",
+          "example": "MERKLE_V1"
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

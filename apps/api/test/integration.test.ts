@@ -10,7 +10,7 @@ import { generateQuestions } from "../src/inquiry.js";
 import { verifyReceipt } from "@trident/verifier/src/index.js";
 import type { Bundle, Receipt } from "@trident/verifier/src/types.js";
 
-const LEDGER_URL = process.env.LEDGER_URL || "http://localhost:4100";
+const LEDGER_URL = process.env.TRIDENT_LEDGER_BASE_URL || process.env.LEDGER_URL || "http://localhost:4001";
 
 describe("API integration with ledger", () => {
   let ledgerAvailable = false;

@@ -5,6 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { checkEvidenceDiscipline, checkEvidenceDisciplineForPositions } from "../src/evidence-discipline.js";
 import type { Position, EvidenceItem } from "../src/types.js";
+import type { EvidenceRef } from "@trident/evidence-pack";
 
 describe("evidence discipline", () => {
   const mockEvidencePack: EvidenceItem[] = [
@@ -134,6 +135,12 @@ describe("evidence discipline", () => {
       expect(result.valid).toBe(false);
       expect(result.errors.length).toBeGreaterThan(0);
       expect(result.errors[0].error).toContain("must cite evidence or include uncertainty_note");
+      
+      // Check violation classification
+      expect(result.violations.length).toBeGreaterThan(0);
+      expect(result.violations[0].type).toBe("missing_citation");
+      expect(result.violations[0].stance_id).toBe("stance_001");
+      expect(result.violations[0].claim_id).toBe("c_001");
     });
 
     it("fails for unknown evidence IDs", () => {
@@ -171,6 +178,11 @@ describe("evidence discipline", () => {
       expect(result.valid).toBe(false);
       expect(result.errors.length).toBeGreaterThan(0);
       expect(result.errors[0].error).toContain("Unknown evidence_id");
+      
+      // Check violation classification
+      expect(result.violations.length).toBeGreaterThan(0);
+      expect(result.violations[0].type).toBe("unknown_evidence_id");
+      expect(result.violations[0].evidence_id).toBe("ev_unknown");
     });
 
     it("allows low-strength claims without evidence", () => {
@@ -280,6 +292,108 @@ describe("evidence discipline", () => {
 
       const result = checkEvidenceDisciplineForPositions(positions, mockEvidencePack);
       expect(result.valid).toBe(true);
+    });
+  });
+
+  describe("violation classification", () => {
+    it("classifies decoy citation violations", () => {
+      const evidencePackWithDecoy: EvidenceRef[] = [
+        {
+          evidence_id: "ev_001",
+          uri: "https://example.com/ev1",
+          hash_of_content_or_snippet: "hash1",
+          provenance: {
+            source: "manual"
+          }
+        },
+        {
+          evidence_id: "decoy_001",
+          uri: "https://example.com/decoy",
+          hash_of_content_or_snippet: "hash2",
+          provenance: {
+            source: "decoy"
+          }
+        }
+      ];
+
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "Test thesis",
+        steelman: {
+          argument_md: "Test",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Test claim citing decoy",
+              type: "factual",
+              strength: "medium",
+              supported_by: ["decoy_001"], // Citing decoy evidence
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "Test" },
+        safety: { policy_flags: [] }
+      };
+
+      const result = checkEvidenceDiscipline(position, evidencePackWithDecoy);
+      expect(result.valid).toBe(false);
+      expect(result.violations.length).toBeGreaterThan(0);
+      
+      const decoyViolation = result.violations.find((v) => v.type === "decoy_citation");
+      expect(decoyViolation).toBeDefined();
+      expect(decoyViolation?.evidence_id).toBe("decoy_001");
+      expect(decoyViolation?.message).toContain("decoy evidence");
+    });
+
+    it("classifies missing citation violations correctly", () => {
+      const position: Position = {
+        stance_id: "stance_002",
+        stance: "DEVILS_ADVOCATE",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "Test thesis",
+        steelman: {
+          argument_md: "Test",
+          key_claims: [
+            {
+              claim_id: "c_002",
+              text: "Causal claim without citation",
+              type: "causal",
+              strength: "high",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "Test" },
+        safety: { policy_flags: [] }
+      };
+
+      const result = checkEvidenceDiscipline(position, mockEvidencePack);
+      expect(result.valid).toBe(false);
+      
+      const missingCitationViolation = result.violations.find((v) => v.type === "missing_citation");
+      expect(missingCitationViolation).toBeDefined();
+      expect(missingCitationViolation?.claim_id).toBe("c_002");
+      expect(missingCitationViolation?.message).toContain("must cite evidence or include uncertainty_note");
     });
   });
 });

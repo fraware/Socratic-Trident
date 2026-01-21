@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://socratic-trident.org/schemas/bundle.v1.schema.json",
+  "title": "Socratic Trident Response Bundle (rb.v1)",
+  "description": "Response Bundle containing all debate artifacts committed to the transparency log",
+  "type": "object",
+  "required": [
+    "bundle_id",
+    "bundle_version",
+    "debate",
+    "evidence_context",
+    "revision"
+  ],
+  "properties": {
+    "bundle_id": {
+      "type": "string",
+      "pattern": "^rb_\\d+$",
+      "description": "Unique bundle identifier"
+    },
+    "bundle_version": {
+      "type": "string",
+      "enum": ["rb.v1"],
+      "description": "Bundle schema version"
+    },
+    "meta": {
+      "type": "object",
+      "description": "Metadata including version information",
+      "properties": {
+        "api_version": {
+          "type": "string",
+          "description": "API version that generated this bundle"
+        },
+        "schemas_version": {
+          "type": "string",
+          "description": "Schema versions (bundle,receipt)"
+        }
+      }
+    },
+    "commitment": {
+      "type": "object",
+      "description": "Cryptographic commitment (merkle root and bundle hash)",
+      "properties": {
+        "bundle_hash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "description": "SHA-256 hash of the canonicalized bundle"
+        },
+        "merkle_root": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "description": "Merkle root of committed bundle leaves"
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "description": "Original user query",
+      "properties": {
+        "user_query": {
+          "type": "string"
+        }
+      }
+    },
+    "inquiry": {
+      "type": "object",
+      "description": "Inquiry gate questions and answers",
+      "properties": {
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "answers": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "debate": {
+      "type": "object",
+      "required": ["debate_output"],
+      "properties": {
+        "debate_config": {
+          "type": "object",
+          "description": "Configuration used for debate generation"
+        },
+        "debate_output": {
+          "type": "object",
+          "required": ["positions", "synthesis"],
+          "properties": {
+            "positions": {
+              "type": "array",
+              "minItems": 2,
+              "description": "Array of positions (must have ≥2 for default dissent)",
+              "items": {
+                "type": "object",
+                "required": ["stance_id", "stance", "thesis"],
+                "properties": {
+                  "stance_id": {
+                    "type": "string"
+                  },
+                  "stance": {
+                    "type": "string"
+                  },
+                  "thesis": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "synthesis": {
+              "type": "object",
+              "required": ["minimal_answer", "cruxes"],
+              "properties": {
+                "minimal_answer": {
+                  "type": "string",
+                  "description": "Minimal synthesis answer"
+                },
+                "cruxes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "crux_id": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "evidence_context": {
+      "type": "object",
+      "required": ["pack"],
+      "properties": {
+        "pack": {
+          "type": "object",
+          "required": ["provided", "retrieved", "decoy"],
+          "properties": {
+            "provided": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "retrieved": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "decoy": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "display": {
+      "type": "object",
+      "description": "Display metadata for UI",
+      "properties": {
+        "what_user_saw": {
+          "type": "object",
+          "properties": {
+            "warnings": {
+              "type": "array",
+              "description": "Warnings array (present when evidence_strictness=warn and violations exist)",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "synthesis_style": {
+              "type": "string",
+              "enum": ["minimal", "detailed", "crux_focused"]
+            },
+            "settings": {
+              "type": "object",
+              "description": "Mirror of user-requested settings for reproducibility",
+              "properties": {
+                "debate_config": {
+                  "type": "object"
+                },
+                "retrieval_config": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "required": [
+        "parent_bundle_hash",
+        "revision_reason",
+        "what_changed",
+        "json_patch_rfc6902"
+      ],
+      "properties": {
+        "parent_bundle_hash": {
+          "type": ["string", "null"],
+          "description": "Hash of parent bundle (null for initial bundles)"
+        },
+        "revision_reason": {
+          "type": "string",
+          "description": "Reason for revision"
+        },
+        "what_changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "json_patch_rfc6902": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

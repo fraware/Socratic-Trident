@@ -1,17 +1,40 @@
 /**
- * Search-backed retriever (minimal implementation).
- * Stores URL + snippet + retrieval timestamp.
+ * Search-backed retriever implementation with provider adapter and caching.
  */
 
 import type { Retriever, EvidenceRef } from "../types.js";
+import type { SearchAdapter } from "../search-adapter.js";
 import { hashEvidenceContent, evidenceIdFromHash } from "../hash.js";
+import { TavilySearchAdapter } from "./tavily.js";
+
+interface CacheEntry {
+  results: EvidenceRef[];
+  timestamp: number;
+  query: string;
+  k: number;
+  recency_days?: number;
+}
+
+/**
+ * In-memory cache for search results (v0 implementation).
+ * Key: `${query}:${k}:${recency_days || 'none'}`
+ */
+const searchCache = new Map<string, CacheEntry>();
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export class SearchRetriever implements Retriever {
   readonly name = "search";
+  private searchAdapter: SearchAdapter;
+  private cacheEnabled: boolean;
+
+  constructor(searchAdapter?: SearchAdapter, cacheEnabled = true) {
+    // Use provided adapter or create default Tavily adapter
+    this.searchAdapter = searchAdapter || new TavilySearchAdapter();
+    this.cacheEnabled = cacheEnabled;
+  }
 
   /**
-   * Retrieve evidence via search (stub implementation).
-   * In production, this would call a search API (e.g., Google Search, Perplexity, etc.).
+   * Retrieve evidence via search with caching and rate limiting.
    */
   async retrieve(
     query: string,
@@ -19,43 +42,149 @@ export class SearchRetriever implements Retriever {
       max_retrieved?: number;
       domain_allowlist?: string[];
       min_confidence?: number;
+      recency_days?: number;
     }
   ): Promise<EvidenceRef[]> {
-    // Stub: return empty array for now
-    // In production, this would:
-    // 1. Call search API with query
-    // 2. Filter by domain_allowlist if provided
-    // 3. Extract snippets from results
-    // 4. Compute hashes for each snippet
-    // 5. Return EvidenceRef[] with retrieval metadata
+    const k = constraints?.max_retrieved || 10;
+    const recency_days = constraints?.recency_days;
 
-    const maxResults = constraints?.max_retrieved || 10;
+    // Check cache first
+    if (this.cacheEnabled) {
+      const cacheKey = `${query}:${k}:${recency_days || "none"}`;
+      const cached = searchCache.get(cacheKey);
+
+      if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+        // Return cached results (filter by domain_allowlist and min_confidence if needed)
+        return this.filterResults(cached.results, constraints);
+      }
+    }
+
+    // Call search adapter
+    const searchResults = await this.searchAdapter.search(query, k, recency_days);
+
+    if (searchResults.length === 0) {
+      return [];
+    }
+
+    // Convert SearchResult[] to EvidenceRef[]
     const timestamp = new Date().toISOString();
+    const evidenceRefs: EvidenceRef[] = searchResults
+      .map((result) => {
+        // Filter by domain_allowlist if provided
+        if (constraints?.domain_allowlist && constraints.domain_allowlist.length > 0) {
+          const urlDomain = new URL(result.url).hostname;
+          const allowed = constraints.domain_allowlist.some((domain) =>
+            urlDomain.includes(domain)
+          );
+          if (!allowed) {
+            return null;
+          }
+        }
 
-    // Return empty array for stub implementation
-    // TODO: Integrate with actual search API
-    return [];
+        // Filter by min_confidence if provided
+        if (
+          constraints?.min_confidence !== undefined &&
+          result.provider_meta?.confidence !== undefined &&
+          result.provider_meta.confidence < constraints.min_confidence
+        ) {
+          return null;
+        }
 
-    // Example structure for future implementation:
-    // return searchResults.slice(0, maxResults).map((result) => {
-    //   const snippet = result.snippet || result.title || "";
-    //   const hash = hashEvidenceContent(snippet);
-    //   const evidence_id = evidenceIdFromHash(hash);
-    //
-    //   return {
-    //     evidence_id,
-    //     uri: result.url,
-    //     title: result.title || null,
-    //     snippet: snippet || null,
-    //     retrieved_at: timestamp,
-    //     hash_of_content_or_snippet: hash,
-    //     provenance: {
-    //       source: "search",
-    //       retrieved_by: "search_api",
-    //       retrieval_timestamp: timestamp,
-    //       confidence: result.confidence || null
-    //     }
-    //   };
-    // });
+        const snippet = result.snippet || result.title || "";
+        const hash = hashEvidenceContent(snippet);
+        const evidence_id = evidenceIdFromHash(hash);
+
+        return {
+          evidence_id,
+          uri: result.url,
+          title: result.title || null,
+          snippet: snippet || null,
+          retrieved_at: result.retrieved_at || timestamp,
+          hash_of_content_or_snippet: hash,
+          provenance: {
+            source: "search",
+            retrieved_by: this.searchAdapter.name,
+            retrieval_timestamp: result.retrieved_at || timestamp,
+            confidence: result.provider_meta?.confidence || null,
+            provider: result.provider_meta?.provider || this.searchAdapter.name,
+            request_id: result.provider_meta?.request_id || null
+          }
+        };
+      })
+      .filter((ref): ref is EvidenceRef => ref !== null)
+      .sort((a, b) => {
+        // Deterministic ordering: sort by evidence_id for stable results
+        return a.evidence_id.localeCompare(b.evidence_id);
+      });
+
+    // Cache results
+    if (this.cacheEnabled) {
+      const cacheKey = `${query}:${k}:${recency_days || "none"}`;
+      searchCache.set(cacheKey, {
+        results: evidenceRefs,
+        timestamp: Date.now(),
+        query,
+        k,
+        recency_days
+      });
+
+      // Clean up old cache entries (keep cache size reasonable)
+      if (searchCache.size > 100) {
+        const entries = Array.from(searchCache.entries());
+        entries.sort((a, b) => a[1].timestamp - b[1].timestamp);
+        // Remove oldest 20% of entries
+        const toRemove = Math.floor(entries.length * 0.2);
+        for (let i = 0; i < toRemove; i++) {
+          searchCache.delete(entries[i][0]);
+        }
+      }
+    }
+
+    return evidenceRefs;
+  }
+
+  /**
+   * Filter results by domain_allowlist and min_confidence.
+   */
+  private filterResults(
+    results: EvidenceRef[],
+    constraints?: {
+      domain_allowlist?: string[];
+      min_confidence?: number;
+    }
+  ): EvidenceRef[] {
+    return results.filter((ref) => {
+      // Filter by domain_allowlist
+      if (constraints?.domain_allowlist && constraints.domain_allowlist.length > 0) {
+        try {
+          const urlDomain = new URL(ref.uri).hostname;
+          const allowed = constraints.domain_allowlist.some((domain) => urlDomain.includes(domain));
+          if (!allowed) {
+            return false;
+          }
+        } catch {
+          // Invalid URL, exclude
+          return false;
+        }
+      }
+
+      // Filter by min_confidence
+      if (
+        constraints?.min_confidence !== undefined &&
+        ref.provenance.confidence !== null &&
+        ref.provenance.confidence < constraints.min_confidence
+      ) {
+        return false;
+      }
+
+      return true;
+    });
+  }
+
+  /**
+   * Clear the search cache (useful for testing).
+   */
+  static clearCache(): void {
+    searchCache.clear();
   }
 }

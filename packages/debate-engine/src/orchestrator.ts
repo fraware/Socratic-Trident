@@ -6,7 +6,10 @@ import { getPrompt, PROMPTS } from "@trident/prompts";
 import { createProviderInstance, type ModelProvider, type ModelRunLock } from "@trident/model-providers";
 import { flattenEvidencePack, type EvidencePack } from "@trident/evidence-pack";
 import { validateAndRepairPosition, validateAndRepairSynthesis } from "./repair.js";
-import { checkEvidenceDisciplineForPositions } from "./evidence-discipline.js";
+import {
+  checkEvidenceDisciplineForPositions,
+  type EvidenceViolation
+} from "./evidence-discipline.js";
 import { positionSchema, synthesisSchema } from "./validation.js";
 import type {
   DebateInput,
@@ -75,6 +78,12 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
   // Store MODEL_RUN_LOCK in debate_config for bundle assembly
   input.debate_config.model_run_lock = modelRunLock;
 
+  // Determine evidence strictness mode (default: "warn" for non-test, "log_only" for stub/fixture)
+  const isStubMode = input.debate_config.model_pool[0]?.provider === "stub" ||
+    process.env.USE_REAL_MODELS !== "true";
+  const evidenceStrictness = input.debate_config.evidence_strictness ||
+    (isStubMode ? "log_only" : "warn");
+
   try {
     // 1. Generate positions for each persona
     const positions: Position[] = [];
@@ -110,13 +119,56 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
     }
 
     // 2. Check evidence discipline
-    // Note: evidence_strictness flag is not yet implemented in DebateInput
-    // For now, we check but don't fail. TODO: Add evidence_strictness flag to debate_config
-    const evidenceCheck = checkEvidenceDisciplineForPositions(positions, input.evidence_pack);
+    // Use full EvidencePack structure if available (has provenance for decoy detection)
+    // Otherwise fall back to evidence_pack_refs or legacy evidence_pack
+    let evidencePackForCheck: Array<{ evidence_id: string; provenance?: { source?: string } }>;
+    if (input.evidence_pack_full) {
+      // Use full EvidencePack structure (preferred - has provenance.source for decoy detection)
+      const flattened = flattenEvidencePack(input.evidence_pack_full);
+      evidencePackForCheck = flattened.map((ref) => ({
+        evidence_id: ref.evidence_id,
+        provenance: ref.provenance
+      }));
+    } else if (input.evidence_pack_refs && input.evidence_pack_refs.length > 0) {
+      // Convert evidence_pack_refs to format expected by checker
+      // Note: evidence_pack_refs doesn't include provenance, so we can't detect decoy citations
+      // This is a limitation - ideally we'd pass the full EvidencePack structure
+      evidencePackForCheck = input.evidence_pack_refs.map((ref) => ({
+        evidence_id: ref.evidence_id,
+        provenance: {
+          source: "manual" as const // Default to manual for evidence_pack_refs (limitation)
+        }
+      }));
+    } else {
+      // Use legacy evidence_pack format
+      evidencePackForCheck = input.evidence_pack.map((item) => ({
+        evidence_id: item.evidence_id,
+        provenance: {
+          source: "manual" as const // Legacy format doesn't have provenance
+        }
+      }));
+    }
+
+    const evidenceCheck = checkEvidenceDisciplineForPositions(positions, evidencePackForCheck);
+    
+    // Handle violations based on strictness mode
     if (!evidenceCheck.valid) {
-      trace.errors.push(`Evidence discipline violations: ${evidenceCheck.errors.length}`);
-      // For now, we'll log but continue. In strict mode (when implemented), we might fail here.
-      // TODO: Add evidence_strictness flag to debate_config and fail if strict && violations exist
+      trace.errors.push(`Evidence discipline violations: ${evidenceCheck.violations.length}`);
+      
+      // For hard_fail mode, attempt one repair pass, then fail if violations remain
+      if (evidenceStrictness === "hard_fail") {
+        // TODO: Implement repair pass (could regenerate positions with stricter prompts)
+        // For now, fail immediately if violations exist
+        return {
+          success: false,
+          error: {
+            error: "Evidence discipline violations (hard_fail mode)",
+            details: evidenceCheck.violations.map((v) => v.message),
+            evidence_violations: evidenceCheck.violations
+          }
+        };
+      }
+      // For log_only and warn modes, continue but attach violations to output
     }
 
     // 3. Generate synthesis
@@ -171,6 +223,11 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
       argument_graph: argumentGraph,
       trace
     };
+
+    // Attach evidence violations if any (for log_only and warn modes)
+    if (!evidenceCheck.valid && evidenceStrictness !== "hard_fail") {
+      output.evidence_violations = evidenceCheck.violations;
+    }
 
     return {
       success: true,
@@ -322,7 +379,22 @@ async function generateSynthesis(
   // Use first stance's provider for synthesis, or default
   const { provider, model: modelName } = getProviderForStance(input.debate_config.personas[0] || "PROPONENT");
 
-  const promptTemplate = getPrompt("SYNTHESIS");
+  // Select prompt template based on synthesis_style
+  const synthesisStyle = input.debate_config.synthesis_style || "crux_focused";
+  let promptName: keyof typeof PROMPTS;
+  switch (synthesisStyle) {
+    case "minimal":
+      promptName = "SYNTHESIS_MINIMAL";
+      break;
+    case "detailed":
+      promptName = "SYNTHESIS_DETAILED";
+      break;
+    case "crux_focused":
+    default:
+      promptName = "SYNTHESIS_CRUX_FOCUSED";
+      break;
+  }
+  const promptTemplate = getPrompt(promptName);
 
   // Build simplified scorecard for synthesis prompt
   const scorecard: DebateScorecard = {

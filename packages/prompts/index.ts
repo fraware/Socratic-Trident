@@ -18,6 +18,9 @@ export const PROMPTS = {
   STANCE_PROPONENT: "stance-proponent",
   STANCE_DEVILS_ADVOCATE: "stance-devils-advocate",
   SYNTHESIS: "synthesis",
+  SYNTHESIS_MINIMAL: "synthesis-minimal",
+  SYNTHESIS_DETAILED: "synthesis-detailed",
+  SYNTHESIS_CRUX_FOCUSED: "synthesis-crux-focused",
   SCHEMA_REPAIR: "schema-repair"
 } as const;
 

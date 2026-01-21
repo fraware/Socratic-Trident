@@ -125,6 +125,10 @@ class ExperimentReport(BaseModel):
     results: List[RunResult]
     paired_deltas: List[PairedDelta]
     summary_metrics: Dict[str, Any]
+    summary_by_synthesis_style: Optional[Dict[str, Any]] = Field(
+        None,
+        description="Metrics broken out by synthesis_style for ablation analysis"
+    )
     provenance: Dict[str, Any]
 
 

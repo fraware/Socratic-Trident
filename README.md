@@ -30,10 +30,15 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 │   └── web/          # Frontend (Next.js) - shell only
 ├── packages/
 │   ├── canonical/    # JCS, SHA-256, Merkle operations
+│   ├── db/           # Database layer (Prisma + PostgreSQL)
 │   ├── debate-engine/# Debate orchestration pipeline
+│   ├── evidence-pack/# Evidence pack building and retrieval
+│   ├── eval/tse/     # Truth-Seeking Evaluation harness
+│   ├── judge/        # Scoring system for debate outputs
+│   ├── model-providers/# LLM provider abstraction (OpenAI, Anthropic, Stub)
 │   ├── prompts/      # Prompt templates (plain text)
 │   ├── schemas/      # JSON schemas
-│   ├── spec/         # Invariants and conformance vectors
+│   ├── spec/         # Invariants, conformance vectors, OpenAPI spec, contract tests
 │   └── verifier/     # Verification library + CLI (st-verify)
 ```
 
@@ -59,19 +64,66 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 - **Note**: This is a transparency log service, not yet a "public ledger" (mirroring + checkpoint distribution planned)
 
 **`apps/api`**: Orchestrator service
-- Session management (in-memory)
+- Session management (PostgreSQL-backed)
 - Inquiry questions/answers
 - Debate execution (fixture mode or debate-engine mode)
 - Bundle assembly and commitment computation
 - Ledger submission
+- Structured logging with request IDs
+- Metrics endpoint (`/metrics`)
+- Rate limiting (per-IP, configurable)
+- Pilot authentication (Bearer token, optional)
 
 **`packages/debate-engine`**: Debate orchestration
 - Position generation for multiple stances (PROPONENT, DEVILS_ADVOCATE, etc.)
 - Schema validation and repair loop (max 2 retries)
   - **Note**: With real providers, prefer Structured Outputs (e.g., OpenAI's Structured Outputs) for guaranteed JSON-schema adherence. Repair loops should be the exception, not the norm.
-- Evidence discipline enforcement
-- Synthesis generation
+- Evidence discipline enforcement with configurable strictness (`log_only`, `warn`, `hard_fail`)
+- Synthesis generation with style variants (`minimal`, `detailed`, `crux_focused`)
+- LLM-generated contextual inquiry questions (with stub fallback)
 - Argument graph construction
+
+**`packages/evidence-pack`**: Evidence management
+- Evidence pack builder with provided, retrieved, and decoy evidence
+- SearchRetriever with Tavily Search API integration
+- In-memory caching (5-minute TTL) and rate limiting
+- Deterministic ordering and full provenance tracking
+
+**`packages/model-providers`**: LLM provider abstraction
+- Provider interface supporting multiple LLM backends
+- Implementations: OpenAI (Structured Outputs), Anthropic (tool use), Stub (testing)
+- Structured outputs support to minimize repair loops
+- Model run lock metadata for auditability
+
+**`packages/judge`**: Scoring system
+- Scoring system for debate outputs (evidence coverage, dissent quality, steelman quality, revision readiness)
+- Deterministic scoring heuristics
+- Judge result types and calibration utilities
+
+## Architecture Overview
+
+### Pilot Architecture
+
+Socratic Trident uses a **separated frontend/backend architecture** for pilot deployment:
+
+- **Backend**: API (`apps/api`) and Ledger (`apps/ledger`) services run independently
+- **Frontend**: Separate Vite/React app (deployed separately, not in this repo)
+- **Configuration**: Frontend uses `VITE_TRIDENT_API_BASE_URL` and `VITE_TRIDENT_LEDGER_BASE_URL` environment variables
+- **Next.js UI**: `apps/web` exists but is optional/future - not required for pilot
+
+**Pilot Setup:**
+```bash
+# In your Vite UI project, set:
+VITE_TRIDENT_API_BASE_URL=http://localhost:4000
+VITE_TRIDENT_LEDGER_BASE_URL=http://localhost:4001
+```
+
+See `env.pilot.example` for complete backend configuration.
+
+**UI Integration:**
+- See `packages/spec/UI_INTEGRATION_CONTRACT.md` for complete API documentation
+- See `packages/spec/ui-contract/` for OpenAPI spec and JSON schemas
+- Frontend developers can implement clients from scratch using these artifacts
 
 ## Local Development Quickstart
 
@@ -79,6 +131,7 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 
 - Node.js 20+
 - pnpm 9+
+- PostgreSQL 16+ (or use Docker Compose)
 
 ### Setup
 
@@ -99,13 +152,32 @@ pnpm build
 **Terminal 1: Start Ledger**
 ```bash
 pnpm --filter @trident/ledger dev
-# Ledger runs on http://localhost:4100
+# Ledger runs on http://localhost:4001
 ```
 
 **Terminal 2: Start API**
 ```bash
+# Set up database (if using Docker Compose)
+docker-compose up postgres -d
+
+# Or use local Postgres (set DATABASE_URL)
+export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+pnpm db:migrate
+
+# Start API
 pnpm --filter @trident/api dev
 # API runs on http://localhost:4000
+```
+
+See `DATABASE_SETUP.md` for detailed database setup instructions.
+
+**Terminal 3: Start Frontend (Vite UI)**
+```bash
+# In your separate Vite project:
+export VITE_TRIDENT_API_BASE_URL=http://localhost:4000
+export VITE_TRIDENT_LEDGER_BASE_URL=http://localhost:4001
+npm run dev  # or your Vite dev command
+# Frontend runs on http://localhost:5173 (Vite default)
 ```
 
 ### End-to-End Workflow
@@ -130,6 +202,19 @@ Response:
 curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/questions
 ```
 
+Optional: Include constraints in request body:
+```bash
+curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/questions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "constraints": {
+      "min_questions": 3,
+      "max_questions": 7,
+      "focus_areas": ["jurisdiction", "time_horizon"]
+    }
+  }'
+```
+
 **3. Submit answers:**
 ```bash
 curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/answers \
@@ -146,7 +231,106 @@ curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/answers \
 **4. Run debate:**
 ```bash
 curl -X POST http://localhost:4000/v1/sessions/sess_00000001/debate/run \
+  -H "Content-Type: application/json" \
+  -d '{
+    "debate_config": {
+      "evidence_strictness": "warn",
+      "synthesis_style": "crux_focused"
+    }
+  }' \
   -o response.json
+```
+
+**Response (200):**
+```json
+{
+  "bundle": {
+    "bundle_id": "rb_00000001",
+    "bundle_version": "rb.v1",
+    "meta": {
+      "api_version": "1.0.0",
+      "schemas_version": "rb.v1,receipt.v1"
+    },
+    "commitment": {
+      "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
+      "merkle_root": "sha256:5e0e161a2ce89b21ce89b7276a4f37cf4aa48741a1866c3cf42d3d03ac5b33c0"
+    },
+    "debate": {
+      "debate_output": {
+        "positions": [
+          {
+            "stance_id": "stance_PROPONENT_45c90c2568",
+            "stance": "PROPONENT",
+            "thesis": "Public funding can correct underinvestment when benefits are diffuse and non-excludable."
+          },
+          {
+            "stance_id": "stance_DEVILS_ADVOCATE_e65c8a620b",
+            "stance": "DEVILS_ADVOCATE",
+            "thesis": "Public funding risks misallocation and capture; private provision plus targeted regulation may dominate."
+          }
+        ],
+        "synthesis": {
+          "minimal_answer": "Public funding can be justified if X's spillovers are large and persistently underprovided; otherwise, targeted regulation and narrower support may be preferable.",
+          "cruxes": [
+            {
+              "crux_id": "sx_4a9cd3d032",
+              "text": "Empirical magnitude of spillovers and social returns to X."
+            }
+          ]
+        }
+      }
+    },
+    "evidence_context": {
+      "pack": {
+        "provided": [],
+        "retrieved": [],
+        "decoy": []
+      }
+    },
+    "revision": {
+      "parent_bundle_hash": null,
+      "revision_reason": "user_followup",
+      "what_changed": [],
+      "json_patch_rfc6902": []
+    }
+  },
+  "receipt": {
+    "receipt_version": "receipt.v1",
+    "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
+    "commit_id": "cmt_00000001",
+    "commitment_record": {
+      "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
+      "commit_id": "cmt_00000001",
+      "publisher": {
+        "publisher_id": "socratic-trident-demo",
+        "pubkey_ed25519": "[REDACTED]",
+        "sig_ed25519": "[REDACTED]"
+      },
+      "submitted_at": "2026-01-15T00:00:02Z"
+    },
+    "inclusion_proof": {
+      "audit_path": ["sha256:279afc7c55cf55554ae765adff693a199d296fe07a4c4ae8850c37a880757be3"],
+      "leaf_hash": "sha256:ec00b9a4d329bf0104304bd81c72d1584457a909b6f1c7a60dcfad0b8fd2b901",
+      "leaf_index": 0,
+      "tree_size": 2
+    },
+    "merkle_root": "sha256:5e0e161a2ce89b21ce89b7276a4f37cf4aa48741a1866c3cf42d3d03ac5b33c0",
+    "sth": {
+      "pubkey_ed25519": "[REDACTED]",
+      "root_hash": "sha256:ed8ea0a548fccdd3968556db3b8e2455500fcf7e7c49256add2cc6665f0efa6c",
+      "signature": "[REDACTED]",
+      "timestamp": "2026-01-15T00:00:05Z",
+      "tree_size": 2
+    }
+  }
+}
+```
+
+**Response Headers:**
+```
+X-API-Version: 1.0.0
+X-Schemas-Version: rb.v1,receipt.v1
+X-Request-ID: a1b2c3d4e5f6g7h8
 ```
 
 **5. Verify receipt:**
@@ -163,23 +347,35 @@ pnpm --filter @trident/verifier st-verify receipt \
 
 Expected output:
 ```
-✓ Bundle hash matches
-✓ Merkle root matches
-✓ Publisher signature valid
-✓ STH signature valid
-✓ Inclusion proof valid
-Verification: OK
+✓ Receipt verification passed
 ```
 
-## Conformance Vectors
+**Note:** The bundle and receipt shown above are real examples from the conformance fixtures. Cryptographic signatures and keys have been redacted for security. The actual response includes complete cryptographic commitments and proofs.
 
-### What Are Conformance Vectors?
+## Testing
+
+### Conformance Vectors
 
 Conformance vectors are **immutable test fixtures** that define the expected behavior of the system. They serve as:
 
 1. **Specification**: Authoritative examples of valid bundles, receipts, and proofs
 2. **Test vectors**: Automated tests that verify implementations match the spec
 3. **Merge gates**: CI blocks merges if any conformance test fails
+
+### Contract Tests
+
+Contract tests (`packages/spec/test/contract.spec.ts`) validate API responses against JSON schemas and ensure required bundle paths exist for UI consumption. These tests gate merges and prevent API/UI drift.
+
+### Integration Tests
+
+API integration tests (`apps/api/test/integration/`) validate runtime behavior:
+- Full API flow (session → inquiry → debate)
+- Evidence strictness modes (log_only, warn, hard_fail)
+- Synthesis style differences (minimal, detailed, crux_focused)
+- Evidence retrieval behavior and graceful fallback
+- Error shape stability
+
+See `apps/api/test/integration/README.md` for details.
 
 ### Vector Structure
 
@@ -272,21 +468,35 @@ pnpm --filter @trident/verifier test verifier.conformance
 - Ledger: Auto-generated Ed25519 key pair (cached for determinism)
 - Publisher: Auto-generated Ed25519 key pair
 - Keys are **not secure** - for testing only
+- Dev keys (starting with `dev_`) are only allowed when `NODE_ENV=development` or `NODE_ENV=test`
 
 **Production Mode:**
 - `LEDGER_PUBKEY_ED25519` and `LEDGER_SECRETKEY_ED25519` must be set
 - Publisher keys should be managed securely (key management service)
 - Dev key generation throws error in production
+- `AUTH_ENABLED=true` required for pilot authentication
+- `ALLOWED_ORIGINS` required for CORS configuration
 
 **Environment Variables:**
 ```bash
 # Production
 LEDGER_PUBKEY_ED25519="base64url-public-key"
 LEDGER_SECRETKEY_ED25519="base64url-secret-key"
+AUTH_ENABLED=true
+AUTH_TOKENS=token1,token2,token3
+ALLOWED_ORIGINS=https://app.example.com
 
 # Development (auto-generated)
 NODE_ENV=development  # or test
 ```
+
+### Pilot Safety Features
+
+See `apps/api/PILOT_SAFETY.md` for details on:
+- Structured logging with request IDs
+- Metrics endpoint (`/metrics`)
+- Rate limiting (per-IP, configurable)
+- Bearer token authentication
 
 ### Receipts and Auditability
 
@@ -310,6 +520,25 @@ NODE_ENV=development  # or test
 st-verify receipt --bundle bundle.json --receipt receipt.json
 ```
 
+### Pilot Authentication
+
+**Bearer Token Format:**
+```
+Authorization: Bearer <token>
+```
+
+**Configuration:**
+- Set `AUTH_ENABLED=true` to enable authentication
+- Set `AUTH_TOKENS=token1,token2,token3` (comma-separated list)
+- Auth is **optional** in development (disabled by default)
+- Auth is **required** in production for pilot deployments
+
+**Exempt Endpoints:**
+- `/health` - Health check (always accessible)
+- `/metrics` - Metrics endpoint (always accessible)
+
+See `apps/api/PILOT_SAFETY.md` for complete authentication documentation.
+
 ## Current State
 
 ### ✅ Fully Implemented
@@ -327,9 +556,11 @@ st-verify receipt --bundle bundle.json --receipt receipt.json
 **Debate Engine:**
 - **Model provider abstraction** (`packages/model-providers`): Implemented providers for OpenAI (Structured Outputs), Anthropic (tool use), and Stub (testing)
 - **Debate orchestration** (`packages/debate-engine`): Full pipeline with position generation, schema validation, repair loop (max 2 retries), synthesis generation, argument graph construction, scorecard generation
-- **Evidence discipline checking**: Validates that factual/causal claims cite evidence or include uncertainty notes, checks for unknown evidence IDs
-- **Prompt templates** (`packages/prompts`): All 5 prompt templates (inquiry, proponent, devil's advocate, synthesis, schema repair) as plain text files
-- **Evidence pack builder** (`packages/evidence-pack`): Builds evidence packs with provided, retrieved, and decoy evidence (decoy generation implemented)
+- **Evidence discipline enforcement** (`packages/debate-engine`): Enforceable evidence discipline with three modes (`log_only`, `warn`, `hard_fail`). Validates that factual/causal claims cite evidence or include uncertainty notes, checks for unknown evidence IDs, detects decoy citations. Violations are structured and attached to bundle or cause HTTP 422 errors in strict mode
+- **Synthesis style variants** (`packages/debate-engine`): Three synthesis styles (`minimal`, `detailed`, `crux_focused`) with style-specific prompt templates that produce different verbosity and structure. Style recorded in bundle and visible in UI
+- **LLM-generated inquiry questions** (`packages/debate-engine`): Contextual inquiry question generation using LLM with schema-constrained outputs. Falls back to stub questions when models unavailable. Questions are contextual to user query
+- **Prompt templates** (`packages/prompts`): All prompt templates including inquiry generator, proponent, devil's advocate, synthesis (3 variants: minimal, detailed, crux_focused), and schema repair as plain text files
+- **Evidence pack builder** (`packages/evidence-pack`): Builds evidence packs with provided, retrieved, and decoy evidence. Includes SearchRetriever with Tavily integration, caching, and rate limiting
 
 **Evaluation:**
 - **TSE evaluation harness** (`packages/eval/tse`): Complete Python-based evaluation runner with dataset format (JSONL), ablation matrix support, metrics computation, paired deltas, report.json and leaderboard.json generation
@@ -344,14 +575,13 @@ st-verify receipt --bundle bundle.json --receipt receipt.json
 - **Default mode**: Uses `StubProvider` which returns mock JSON responses (useful for testing without API costs)
 
 **Debate Engine Features:**
-- **Evidence strictness enforcement**: Evidence discipline is checked and logged, but violations do not cause debate to fail (TODO: Add `evidence_strictness` flag to `debate_config` and enforce failure when strict mode enabled)
-- **Synthesis style variants**: Synthesis generation implemented, but `synthesis_style` ablation config (`minimal`, `detailed`, `crux_focused`) is not yet wired to modify synthesis prompts
 - **Argument graph**: Basic graph construction implemented, but simplified (full support/attack edge tracking not complete)
 
 **API Features:**
-- **Inquiry questions**: Returns fixed stub questions (5 questions: jurisdiction, objective, evidence standard, time horizon, constraints). TODO: Use LLM to generate contextual questions
-- **Evidence retrieval**: Evidence pack builder supports retrieval interface, but `SearchRetriever` is stubbed (returns empty array). TODO: Integrate with actual search API
-- **Persistence**: All storage is in-memory (sessions, bundles). TODO: Postgres persistence layer
+- **Persistence**: PostgreSQL-backed session storage with Prisma ORM
+- **API Contract**: OpenAPI 3.1.0 specification with contract tests
+- **Integration Tests**: Comprehensive API integration tests for evidence strictness, synthesis styles, retrieval
+- **Pilot Safety**: Structured logging, metrics endpoint, rate limiting, Bearer token authentication
 
 **Scoring/Judging:**
 - **Judge implementation**: Judge package exists and computes scores, but may use simplified heuristics. TODO: Verify LLM judge integration for pairwise comparisons
@@ -362,11 +592,8 @@ st-verify receipt --bundle bundle.json --receipt receipt.json
 ### ❌ Not Implemented
 
 **Production Features:**
-- **Production deployment**: No Docker, Kubernetes, or deployment configurations
-- **Monitoring & Observability**: No metrics collection, structured logging, or observability tools
-- **Rate limiting**: No API rate limits implemented
-- **Authentication**: No user authentication or authorization system
-- **Database persistence**: No Postgres or other database integration (all in-memory)
+- **Production deployment**: No Docker, Kubernetes, or deployment configurations (Docker Compose available for local dev)
+- **Advanced monitoring**: Basic metrics endpoint exists, but no full observability stack (Prometheus, Grafana, etc.)
 
 **Advanced Debate Features:**
 - **Tournament selection**: Pairwise judge comparisons not implemented (uses simplified scorecard)
@@ -374,11 +601,12 @@ st-verify receipt --bundle bundle.json --receipt receipt.json
 - **Multi-round debates**: Only single round supported (no iterative refinement)
 
 **Evidence & Retrieval:**
-- **Real evidence retrieval**: Search retriever is stubbed, no integration with external sources (arXiv, PubMed, web search, etc.)
-- **Evidence ranking**: No relevance scoring or ranking of retrieved evidence
+- **Evidence ranking**: No relevance scoring or ranking of retrieved evidence (basic confidence scores available from Tavily)
+- **Additional search providers**: Only Tavily implemented. TODO: Add SerpAPI, academic search APIs (arXiv, PubMed), etc.
 
 **Evaluation:**
 - **Expected Update Contract (EUC) validation**: TSE harness supports EUC in dataset format, but does not validate that counter-evidence actually changes positions as expected
+- **Per-style metrics**: TSE reports include `summary_by_synthesis_style` breakdown for ablation analysis
 
 ## Acceptance Criteria
 
@@ -405,6 +633,55 @@ pnpm --filter @trident/api dev     # Terminal 2
 - Runs `pnpm test` which includes conformance tests
 - Any test failure causes CI to fail
 - Merges blocked until tests pass
+
+### ✅ End-to-End Smoke Test
+
+**Run the smoke test to verify the entire system works:**
+```bash
+# Run smoke test (starts services, calls API, verifies receipt)
+./scripts/smoke-e2e.sh
+```
+
+**What it does:**
+1. Starts PostgreSQL (via docker-compose if not running)
+2. Starts Ledger and API services
+3. Creates a session
+4. Generates inquiry questions
+5. Submits inquiry answers
+6. Runs debate and gets bundle + receipt
+7. Verifies receipt using `st-verify`
+
+**Prerequisites:**
+- Docker (for PostgreSQL)
+- pnpm installed
+- curl installed
+- jq or python3 (for JSON parsing; jq recommended)
+- Bash shell (use WSL, Git Bash, or similar on Windows)
+
+**Usage:**
+```bash
+# Run smoke test
+./scripts/smoke-e2e.sh
+
+# Or via pnpm
+pnpm smoke-e2e
+
+# Custom output directory
+SMOKE_OUTPUT_DIR=./test-output ./scripts/smoke-e2e.sh
+```
+
+**Output:**
+- All artifacts saved to `/tmp/smoke-e2e/` (or `$SMOKE_OUTPUT_DIR`)
+- Exits with code 0 on success, non-zero on failure
+- Cleans up background processes on exit
+
+**What gets tested:**
+- PostgreSQL connection and migrations
+- Ledger service startup and health
+- API service startup and health
+- Full API workflow (session → inquiry → debate)
+- Bundle and receipt generation
+- Receipt verification via `st-verify`
 
 ## Development Workflow
 
@@ -482,30 +759,110 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
 
 ## Project Status
 
-**Current Phase**: Core infrastructure complete, model providers integrated (with Structured Outputs), evaluation harness operational
+**Current Phase**: Core infrastructure complete, model providers integrated (with Structured Outputs), evidence discipline enforced, synthesis styles wired, LLM inquiry questions operational, evidence retrieval with Tavily integrated, evaluation harness operational with per-style metrics, API contract formalized, persistent sessions with PostgreSQL, configurable base URLs and CORS, comprehensive integration tests, pilot safety features (logging, metrics, rate limiting, auth)
 
 **What Works End-to-End**:
-1. ✅ Session creation → Inquiry (stub questions) → Debate (with real or stub models) → Bundle + Receipt generation
+1. ✅ Session creation → Inquiry (LLM-generated contextual questions when `USE_REAL_MODELS=true`, stub fallback) → Debate (with real or stub models) → Bundle + Receipt generation
 2. ✅ Bundle commitment computation (Merkle root + hash) and ledger submission
 3. ✅ Independent verification via `st-verify` CLI
-4. ✅ Evaluation harness runs baseline vs. trident configs and generates reports
-5. ✅ All conformance tests pass (cryptographic invariants verified)
+4. ✅ Evaluation harness runs baseline vs. trident configs with synthesis_style sweep and generates reports with per-style metrics
+5. ✅ Evidence discipline enforcement with configurable strictness (log_only, warn, hard_fail)
+6. ✅ Evidence retrieval via Tavily Search API (when `TAVILY_API_KEY` set) with caching and rate limiting
+7. ✅ Synthesis style variants (minimal, detailed, crux_focused) producing different output structures
+8. ✅ All conformance tests pass (cryptographic invariants verified)
+9. ✅ Persistent sessions with PostgreSQL (survives API restarts)
+10. ✅ API contract formalized with OpenAPI spec and contract tests
+11. ✅ User-configurable settings (debate_config, retrieval_config) recorded for reproducibility
+12. ✅ Configurable base URLs and CORS for deployment flexibility
+13. ✅ Comprehensive API integration tests for evidence strictness, synthesis styles, retrieval
+14. ✅ Pilot safety features: structured logging with request IDs, metrics endpoint, rate limiting, Bearer token authentication
 
 **Immediate Next Steps**:
-1. **Evidence strictness enforcement**: Wire `evidence_strictness` flag to actually fail debates when violations occur
-2. **Synthesis style variants**: Wire `synthesis_style` ablation config to modify synthesis prompts
-3. **LLM-based inquiry**: Replace stub inquiry questions with LLM-generated contextual questions
-4. **Evidence retrieval**: Integrate real search API (e.g., Serper, Tavily, or academic search APIs)
-5. **Postgres persistence**: Replace in-memory storage with database
-6. **Frontend UI**: Build Next.js UI for the full workflow
+1. **Frontend UI**: Build Next.js UI for the full workflow
+2. **Additional search providers**: Add SerpAPI, academic search APIs (arXiv, PubMed) as alternatives to Tavily
+3. **Tournament selection**: Implement pairwise judge comparisons for position ranking
+4. **Multi-round debates**: Add support for iterative refinement with cross-critique rounds
 
 **Future Enhancements**:
 - Production deployment (Docker, Kubernetes)
-- Monitoring and observability
-- Rate limiting and authentication
+- Advanced monitoring and observability (Prometheus, Grafana)
 - Tournament selection for position ranking
 - Multi-round debates with cross-critique
 - EUC validation in evaluation harness
+
+## Pilot Deployment
+
+### Backend Configuration
+
+1. **Copy `env.pilot.example` to `.env`** and configure:
+   - `DATABASE_URL` - PostgreSQL connection string
+   - `ALLOWED_ORIGINS` - Comma-separated list of frontend origins (REQUIRED in production)
+   - `AUTH_ENABLED=true` - Enable Bearer token authentication
+   - `AUTH_TOKENS` - Comma-separated list of valid tokens
+   - `TRIDENT_API_BASE_URL` - Public API URL
+   - `TRIDENT_LEDGER_BASE_URL` - Public Ledger URL
+
+2. **Start services:**
+   ```bash
+   # Start database
+   docker-compose up postgres -d
+   
+   # Run migrations
+   pnpm db:migrate:deploy
+   
+   # Start API (port 4000)
+   pnpm --filter @trident/api start
+   
+   # Start Ledger (port 4001)
+   pnpm --filter @trident/ledger start
+   ```
+
+### Frontend Configuration (Vite)
+
+In your separate Vite UI project:
+
+1. **Set environment variables:**
+   ```bash
+   VITE_TRIDENT_API_BASE_URL=https://api.yourdomain.com
+   VITE_TRIDENT_LEDGER_BASE_URL=https://ledger.yourdomain.com
+   ```
+
+2. **Use Bearer token authentication:**
+   ```typescript
+   fetch(`${import.meta.env.VITE_TRIDENT_API_BASE_URL}/v1/sessions`, {
+     headers: {
+       'Authorization': `Bearer ${token}`,
+       'Content-Type': 'application/json'
+     }
+   })
+   ```
+
+3. **Access exposed headers:**
+   ```typescript
+   const response = await fetch(...);
+   const requestId = response.headers.get('X-Request-ID');
+   const apiVersion = response.headers.get('X-API-Version');
+   ```
+
+### CORS Configuration
+
+**Development:**
+- Automatically allows `http://localhost:5173` (Vite default)
+- Also allows `http://localhost:3000` (Next.js default)
+- No configuration needed
+
+**Production:**
+- **REQUIRED**: Set `ALLOWED_ORIGINS` environment variable
+- Must be comma-separated list: `ALLOWED_ORIGINS=https://app.example.com,https://www.example.com`
+- Server will reject requests from origins not in the list
+
+### Ports
+
+**Canonical Local Development Ports:**
+- API: `4000` (configurable via `PORT`)
+- Ledger: `4001` (configurable via `LEDGER_PORT` or `PORT`)
+
+These ports are consistent across all documentation and Docker Compose.
 
 ## Contributing
 

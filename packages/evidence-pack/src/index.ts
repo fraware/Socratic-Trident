@@ -13,3 +13,5 @@ export { buildEvidencePack, flattenEvidencePack, getEvidenceById, verifyEvidence
 export { hashEvidenceContent, evidenceIdFromHash } from "./hash.js";
 export { ManualRetriever } from "./retrievers/manual.js";
 export { SearchRetriever } from "./retrievers/search.js";
+export type { SearchAdapter, SearchResult } from "./search-adapter.js";
+export { TavilySearchAdapter } from "./retrievers/tavily.js";

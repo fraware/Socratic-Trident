@@ -275,12 +275,21 @@ importers:
 
   packages/spec:
     devDependencies:
+      '@trident/verifier':
+        specifier: workspace:*
+        version: link:../verifier
       '@types/node':
         specifier: ^22.10.2
         version: 22.19.7
       eslint:
         specifier: ^9.18.0
         version: 9.39.2
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.19.7)
 
   packages/verifier:
     dependencies:

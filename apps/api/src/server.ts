@@ -3,7 +3,9 @@
  */
 
 import Fastify, { type FastifyRequest, type FastifyReply } from "fastify";
-import { createSession, getSession, updateSession } from "./sessions.js";
+import cors from "@fastify/cors";
+import { createSession, getSession, updateSession } from "@trident/db/src/sessions.js";
+import { disconnectPrisma, getPrismaClient } from "@trident/db/src/index.js";
 import { generateQuestions } from "./inquiry.js";
 import { assembleBundle, computeBundleCommitment, generateDebateOutput, type DebateOutputWithConfig } from "./bundle.js";
 import type { DebateInput } from "@trident/debate-engine";
@@ -13,54 +15,131 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createCommitmentRecord, submitToLedger } from "./commitment.js";
 import type { Bundle, Receipt } from "@trident/verifier/src/types.js";
+import { getAllowedOrigins, initConfig } from "./config.js";
+import { requestIdHook, logRequestStart, logRequestEnd, getRequestId } from "./logging.js";
+import { metricsStore } from "./metrics.js";
+import { rateLimitMiddleware } from "./rate-limit.js";
+import { authMiddleware } from "./auth.js";
+
+// Initialize and validate configuration
+initConfig();
 
 const fastify = Fastify({
   logger: true
 });
+
+// Add request ID hook
+fastify.addHook("onRequest", requestIdHook);
+fastify.addHook("onRequest", async (request, reply) => {
+  const startTime = Date.now();
+  (request as Record<string, unknown>).startTime = startTime;
+  logRequestStart(fastify.log, request);
+
+  // Add rate limiting
+  await rateLimitMiddleware(request, reply);
+
+  // Add auth (after rate limiting)
+  await authMiddleware(request, reply);
+});
+
+fastify.addHook("onResponse", async (request, reply) => {
+  const startTime = (request as Record<string, unknown>).startTime as number | undefined;
+  if (startTime) {
+    logRequestEnd(fastify.log, request, reply, startTime);
+
+    // Record latency metric
+    const duration = Date.now() - startTime;
+    metricsStore.recordLatency(duration);
+  }
+});
+
+// Register CORS plugin (will be registered in start function)
 
 /**
  * POST /v1/sessions
  * Create a new session.
  */
 fastify.post<{ Body: { query?: string } }>("/v1/sessions", async (request, reply) => {
-  const session = createSession();
+  try {
+    const session = await createSession(
+      request.body?.query
+        ? {
+          user_query: request.body.query,
+          context: {}
+        }
+        : undefined
+    );
 
-  if (request.body?.query) {
-    updateSession(session.id, {
-      query: {
-        user_query: request.body.query,
-        context: {}
-      }
-    });
+    return reply
+      .header("X-API-Version", "1.0.0")
+      .header("X-Schemas-Version", "rb.v1,receipt.v1")
+      .code(201)
+      .send({
+        session_id: session.id,
+        created_at: session.createdAt
+      });
+  } catch (error) {
+    fastify.log.error(error);
+    return reply
+      .header("X-API-Version", "1.0.0")
+      .header("X-Schemas-Version", "rb.v1,receipt.v1")
+      .code(500)
+      .send({
+        error: "Failed to create session",
+        details: error instanceof Error ? error.message : String(error)
+      });
   }
-
-  return reply.code(201).send({
-    session_id: session.id,
-    created_at: session.createdAt
-  });
 });
 
 /**
  * POST /v1/sessions/:id/inquiry/questions
- * Return 3-6 clarifying questions (stub).
+ * Generate 3-7 contextual clarifying questions.
+ * Uses LLM when USE_REAL_MODELS=true, otherwise falls back to stub questions.
  */
-fastify.post<{ Params: { id: string } }>(
+fastify.post<{
+  Params: { id: string };
+  Body?: {
+    constraints?: {
+      min_questions?: number;
+      max_questions?: number;
+      focus_areas?: string[];
+    };
+  };
+}>(
   "/v1/sessions/:id/inquiry/questions",
   async (request, reply) => {
     const { id } = request.params;
-    const session = getSession(id);
+    const session = await getSession(id);
 
     if (!session) {
-      return reply.code(404).send({
-        error: "Session not found",
-        session_id: id
-      });
+      return reply
+        .header("X-API-Version", "1.0.0")
+        .header("X-Schemas-Version", "rb.v1,receipt.v1")
+        .code(404)
+        .send({
+          error: "Session not found",
+          session_id: id
+        });
     }
 
-    const questions = generateQuestions();
+    if (!session.query?.user_query) {
+      return reply
+        .header("X-API-Version", "1.0.0")
+        .header("X-Schemas-Version", "rb.v1,receipt.v1")
+        .code(400)
+        .send({
+          error: "Query not set for this session"
+        });
+    }
+
+    // Generate contextual questions using LLM (or fallback)
+    const questions = await generateQuestions(
+      session.query.user_query,
+      request.body?.constraints
+    );
 
     // Store questions in session
-    updateSession(id, {
+    await updateSession(id, {
       inquiry: {
         questions,
         gate: {
@@ -71,9 +150,13 @@ fastify.post<{ Params: { id: string } }>(
       }
     });
 
-    return reply.code(200).send({
-      questions
-    });
+    return reply
+      .header("X-API-Version", "1.0.0")
+      .header("X-Schemas-Version", "rb.v1,receipt.v1")
+      .code(200)
+      .send({
+        questions
+      });
   }
 );
 
@@ -86,19 +169,27 @@ fastify.post<{
   Body: { answers: Array<{ q_id: string; answer: string }> };
 }>("/v1/sessions/:id/inquiry/answers", async (request, reply) => {
   const { id } = request.params;
-  const session = getSession(id);
+  const session = await getSession(id);
 
   if (!session) {
-    return reply.code(404).send({
-      error: "Session not found",
-      session_id: id
-    });
+    return reply
+      .header("X-API-Version", "1.0.0")
+      .header("X-Schemas-Version", "rb.v1,receipt.v1")
+      .code(404)
+      .send({
+        error: "Session not found",
+        session_id: id
+      });
   }
 
   if (!session.inquiry?.questions) {
-    return reply.code(400).send({
-      error: "Questions not generated for this session. Call /inquiry/questions first."
-    });
+    return reply
+      .header("X-API-Version", "1.0.0")
+      .header("X-Schemas-Version", "rb.v1,receipt.v1")
+      .code(400)
+      .send({
+        error: "Questions not generated for this session. Call /inquiry/questions first."
+      });
   }
 
   const { answers } = request.body;
@@ -108,11 +199,15 @@ fastify.post<{
   const answerIds = new Set(answers.map((a) => a.q_id));
 
   if (answerIds.size !== questionIds.size || ![...answerIds].every((id) => questionIds.has(id))) {
-    return reply.code(400).send({
-      error: "Answers do not match questions",
-      expected_q_ids: [...questionIds],
-      received_q_ids: [...answerIds]
-    });
+    return reply
+      .header("X-API-Version", "1.0.0")
+      .header("X-Schemas-Version", "rb.v1,receipt.v1")
+      .code(400)
+      .send({
+        error: "Answers do not match questions",
+        expected_q_ids: [...questionIds],
+        received_q_ids: [...answerIds]
+      });
   }
 
   // Store answers with source
@@ -134,13 +229,17 @@ fastify.post<{
     }
   });
 
-  return reply.code(200).send({
-    gate: {
-      passed: true,
-      required: true,
-      failure_reason: null
-    }
-  });
+  return reply
+    .header("X-API-Version", "1.0.0")
+    .header("X-Schemas-Version", "rb.v1,receipt.v1")
+    .code(200)
+    .send({
+      gate: {
+        passed: true,
+        required: true,
+        failure_reason: null
+      }
+    });
 });
 
 /**
@@ -149,6 +248,19 @@ fastify.post<{
  * 
  * Request body (optional):
  * {
+ *   debate_config?: {
+ *     evidence_strictness?: "log_only" | "warn" | "hard_fail";
+ *     synthesis_style?: "minimal" | "detailed" | "crux_focused";
+ *     min_positions?: number;
+ *     target_positions?: number;
+ *     stance_provider_map?: Record<string, { provider: string; model: string }>;
+ *   };
+ *   retrieval_config?: {
+ *     max_retrieved?: number;
+ *     domain_allowlist?: string[];
+ *     min_confidence?: number;
+ *     recency_days?: number;
+ *   };
  *   evidence_pack?: {
  *     provided?: Array<{ uri: string; title?: string; snippet?: string }>;
  *     constraints?: { max_provided?: number; max_retrieved?: number; max_decoy?: number };
@@ -160,10 +272,26 @@ fastify.post<{
  *     synthesis_style?: "minimal" | "detailed" | "crux_focused";
  *   };
  * }
+ * 
+ * Note: `ablation` and `evidence_pack.constraints` are deprecated but still supported for backward compatibility.
+ * New clients should use `debate_config` and `retrieval_config`.
  */
 fastify.post<{
   Params: { id: string };
   Body?: {
+    debate_config?: {
+      evidence_strictness?: "log_only" | "warn" | "hard_fail";
+      synthesis_style?: "minimal" | "detailed" | "crux_focused";
+      min_positions?: number;
+      target_positions?: number;
+      stance_provider_map?: Record<string, { provider: string; model: string }>;
+    };
+    retrieval_config?: {
+      max_retrieved?: number;
+      domain_allowlist?: string[];
+      min_confidence?: number;
+      recency_days?: number;
+    };
     evidence_pack?: {
       provided?: Array<{ uri: string; title?: string; snippet?: string }>;
       constraints?: { max_provided?: number; max_retrieved?: number; max_decoy?: number };
@@ -178,155 +306,294 @@ fastify.post<{
 }>(
   "/v1/sessions/:id/debate/run",
   async (request, reply) => {
-    const { id } = request.params;
-    const session = getSession(id);
+    const debateStartTime = Date.now();
+    const requestId = getRequestId(request);
 
-    if (!session) {
-      return reply.code(404).send({
-        error: "Session not found",
-        session_id: id
-      });
-    }
-
-    if (!session.query?.user_query) {
-      return reply.code(400).send({
-        error: "Query not set for this session"
-      });
-    }
-
-    // Extract ablation config from request body (if provided)
-    const ablationConfig = request.body?.ablation;
-    
-    // Check inquiry gate: if ablation config disables it, allow proceeding without inquiry
-    const inquiryGateEnabled = ablationConfig?.inquiry_gate !== false; // Default to true if not specified
-    
-    if (inquiryGateEnabled && (!session.inquiry?.answers || !session.inquiry.gate?.passed)) {
-      return reply.code(400).send({
-        error: "Inquiry gate not passed. Submit answers first."
-      });
-    }
-    const evidencePackInput = request.body?.evidence_pack;
-
-    // Generate debate output (fixture mode or debate-engine mode)
-    let debateOutput: unknown;
-    let debateConfig: DebateInput["debate_config"] | undefined;
-    let evidencePack: EvidencePack | undefined;
-    let judgeResult: JudgeResult | undefined;
     try {
-      // Build evidence pack from request body or defaults
-      const debateResult = await generateDebateOutput(
-        session.query.user_query,
-        {
-          jurisdiction: null,
-          time_horizon: null,
-          audience: null,
-          constraints: [],
-          definitions: []
-        },
-        session.inquiry.answers,
-        {
-          provided: evidencePackInput?.provided || [],
-          constraints: evidencePackInput?.constraints || {
-            max_provided: 10,
-            max_retrieved: 0, // Disable search retrieval for now
-            max_decoy: 0
+      const { id } = request.params;
+      const session = await getSession(id);
+
+      if (!session) {
+        return reply
+          .header("X-API-Version", "1.0.0")
+          .header("X-Schemas-Version", "rb.v1,receipt.v1")
+          .code(404)
+          .send({
+            error: "Session not found",
+            session_id: id
+          });
+      }
+
+      if (!session.query?.user_query) {
+        return reply
+          .header("X-API-Version", "1.0.0")
+          .header("X-Schemas-Version", "rb.v1,receipt.v1")
+          .code(400)
+          .send({
+            error: "Query not set for this session"
+          });
+      }
+
+      // Extract config from request body (new structure takes precedence over deprecated ablation)
+      const userDebateConfig = request.body?.debate_config;
+      const userRetrievalConfig = request.body?.retrieval_config;
+      const ablationConfig = request.body?.ablation; // Deprecated but still supported
+
+      // Check inquiry gate: if ablation config disables it, allow proceeding without inquiry
+      const inquiryGateEnabled = ablationConfig?.inquiry_gate !== false; // Default to true if not specified
+
+      if (inquiryGateEnabled && (!session.inquiry?.answers || !session.inquiry.gate?.passed)) {
+        return reply
+          .header("X-API-Version", "1.0.0")
+          .header("X-Schemas-Version", "rb.v1,receipt.v1")
+          .code(400)
+          .send({
+            error: "Inquiry gate not passed. Submit answers first."
+          });
+      }
+      const evidencePackInput = request.body?.evidence_pack;
+
+      // Merge retrieval config: new structure takes precedence over deprecated evidence_pack.constraints
+      const retrievalConfig = {
+        max_retrieved: userRetrievalConfig?.max_retrieved ?? evidencePackInput?.constraints?.max_retrieved ?? 0,
+        domain_allowlist: userRetrievalConfig?.domain_allowlist ?? [],
+        min_confidence: userRetrievalConfig?.min_confidence ?? 0.0,
+        recency_days: userRetrievalConfig?.recency_days ?? 30
+      };
+
+      // Generate debate output (fixture mode or debate-engine mode)
+      let debateOutput: unknown;
+      let debateConfig: DebateInput["debate_config"] | undefined;
+      let evidencePack: EvidencePack | undefined;
+      let judgeResult: JudgeResult | undefined;
+      let userRequestedSettings: Record<string, unknown> | undefined;
+      try {
+        // Build evidence pack from request body or defaults
+        const debateResult = await generateDebateOutput(
+          session.query.user_query,
+          {
+            jurisdiction: null,
+            time_horizon: null,
+            audience: null,
+            constraints: [],
+            definitions: []
+          },
+          session.inquiry.answers,
+          {
+            provided: evidencePackInput?.provided || [],
+            constraints: {
+              max_provided: evidencePackInput?.constraints?.max_provided ?? 10,
+              max_retrieved: retrievalConfig.max_retrieved,
+              max_decoy: evidencePackInput?.constraints?.max_decoy ?? 0,
+              domain_allowlist: retrievalConfig.domain_allowlist,
+              min_confidence: retrievalConfig.min_confidence,
+              recency_days: retrievalConfig.recency_days
+            }
+          },
+          {
+            // Merge new debate_config with deprecated ablation config
+            num_stances: userDebateConfig?.min_positions ?? userDebateConfig?.target_positions ?? ablationConfig?.num_stances,
+            evidence_strictness: userDebateConfig?.evidence_strictness ??
+              (ablationConfig?.evidence_strictness !== undefined
+                ? (ablationConfig.evidence_strictness ? "warn" : "log_only")
+                : undefined),
+            inquiry_gate: ablationConfig?.inquiry_gate,
+            synthesis_style: userDebateConfig?.synthesis_style ?? ablationConfig?.synthesis_style,
+            stance_provider_map: userDebateConfig?.stance_provider_map
           }
-        },
-        ablationConfig // Pass ablation config to debate engine
+        );
+
+        // Record what user requested for reproducibility
+        userRequestedSettings = {
+          debate_config: userDebateConfig ? {
+            evidence_strictness: userDebateConfig.evidence_strictness,
+            synthesis_style: userDebateConfig.synthesis_style,
+            min_positions: userDebateConfig.min_positions,
+            target_positions: userDebateConfig.target_positions,
+            stance_provider_map: userDebateConfig.stance_provider_map
+          } : undefined,
+          retrieval_config: userRetrievalConfig ? {
+            max_retrieved: userRetrievalConfig.max_retrieved,
+            domain_allowlist: userRetrievalConfig.domain_allowlist,
+            min_confidence: userRetrievalConfig.min_confidence,
+            recency_days: userRetrievalConfig.recency_days
+          } : undefined
+        };
+
+        debateOutput = debateResult.debateOutput;
+        debateConfig = debateResult.debateConfig as DebateInput["debate_config"] & { model_run_lock?: unknown };
+        evidencePack = debateResult.evidencePack;
+        judgeResult = debateResult.judgeResult;
+
+        if (!debateOutput) {
+          metricsStore.incrementProviderError();
+          return reply
+            .header("X-API-Version", "1.0.0")
+            .header("X-Schemas-Version", "rb.v1,receipt.v1")
+            .code(500)
+            .send({
+              error: "Failed to generate debate output"
+            });
+        }
+
+        // Track successful debate run
+        metricsStore.incrementDebateRun();
+      } catch (error) {
+        // Handle evidence strictness hard_fail errors (HTTP 422)
+        if (error && typeof error === "object" && "code" in error && error.code === "EVIDENCE_STRICT_FAIL") {
+          metricsStore.incrementDebateFail422();
+          return reply
+            .header("X-API-Version", "1.0.0")
+            .header("X-Schemas-Version", "rb.v1,receipt.v1")
+            .code(422)
+            .send({
+              code: "EVIDENCE_STRICT_FAIL",
+              violations: (error as { violations?: unknown }).violations || [],
+              message: (error as { message?: string }).message || "Evidence discipline violations",
+              details: (error as { details?: string[] }).details || []
+            });
+        }
+
+        // Track provider errors
+        metricsStore.incrementProviderError();
+        return reply
+          .header("X-API-Version", "1.0.0")
+          .header("X-Schemas-Version", "rb.v1,receipt.v1")
+          .code(500)
+          .send({
+            error: "Failed to generate debate output",
+            details: error instanceof Error ? error.message : String(error)
+          });
+      }
+
+      // Assemble bundle
+      const bundle = await assembleBundle(
+        id,
+        session.query.user_query,
+        session.inquiry.questions || [],
+        session.inquiry.answers,
+        debateOutput,
+        debateConfig,
+        evidencePack,
+        judgeResult,
+        userRequestedSettings
       );
 
-      debateOutput = debateResult.debateOutput;
-      debateConfig = debateResult.debateConfig as DebateInput["debate_config"] & { model_run_lock?: unknown };
-      evidencePack = debateResult.evidencePack;
-      judgeResult = debateResult.judgeResult;
+      // Compute bundle commitment
+      const { merkleRoot, bundleHash } = computeBundleCommitment(bundle);
 
-      if (!debateOutput) {
-        return reply.code(500).send({
-          error: "Failed to generate debate output"
-        });
-      }
-    } catch (error) {
-      return reply.code(500).send({
-        error: "Failed to generate debate output",
-        details: error instanceof Error ? error.message : String(error)
-      });
-    }
-
-    // Assemble bundle
-    const bundle = await assembleBundle(
-      id,
-      session.query.user_query,
-      session.inquiry.questions || [],
-      session.inquiry.answers,
-      debateOutput,
-      debateConfig,
-      evidencePack,
-      judgeResult
-    );
-
-    // Compute bundle commitment
-    const { merkleRoot, bundleHash } = computeBundleCommitment(bundle);
-
-    // Add commitment to bundle
-    bundle.commitment = {
-      bundle_hash: bundleHash,
-      merkle_root: merkleRoot
-    };
-
-    // Create commitment record
-    const commitId = `cmt_${id.replace("sess_", "").padStart(8, "0")}`;
-    const commitmentRecord = createCommitmentRecord(bundleHash, merkleRoot, commitId);
-
-    // Submit to ledger
-    let ledgerResponse;
-    try {
-      ledgerResponse = await submitToLedger(commitmentRecord);
-    } catch (error) {
-      return reply.code(503).send({
-        error: "Failed to submit to ledger",
-        details: error instanceof Error ? error.message : String(error)
-      });
-    }
-
-    // Construct receipt
-    const receipt: Receipt = {
-      receipt_version: "receipt.v1",
-      bundle_hash: bundleHash,
-      commit_id: commitId,
-      commitment_record: commitmentRecord,
-      inclusion_proof: ledgerResponse.inclusion_proof as Receipt["inclusion_proof"],
-      merkle_root: merkleRoot,
-      sth: ledgerResponse.sth as Receipt["sth"],
-      verifier_hints: {
-        canonicalization: "RFC8785_JCS",
-        hash_alg: "SHA-256",
-        ledger_log_hashing: "LOGLEAF_V1/LOGNODE_V1",
-        merkle_alg: "MERKLE_V1"
-      }
-    };
-
-    // Store bundle and receipt in session
-    updateSession(id, {
-      bundle,
-      receipt,
-      debateOutput
-    });
-
-    // Add ledger receipt to bundle commitment
-    if (bundle.commitment) {
-      bundle.commitment.ledger_receipt = {
-        commit_id: commitId,
-        inclusion_proof: receipt.inclusion_proof,
-        sth: receipt.sth
+      // Add commitment to bundle
+      bundle.commitment = {
+        bundle_hash: bundleHash,
+        merkle_root: merkleRoot
       };
-    }
 
-    return reply.code(200).send({
-      bundle,
-      receipt
-    });
-  }
+      // Create commitment record
+      const commitId = `cmt_${id.replace("sess_", "").padStart(8, "0")}`;
+      const commitmentRecord = createCommitmentRecord(bundleHash, merkleRoot, commitId);
+
+      // Submit to ledger
+      let ledgerResponse;
+      try {
+        ledgerResponse = await submitToLedger(commitmentRecord);
+      } catch (error) {
+        return reply
+          .header("X-API-Version", "1.0.0")
+          .header("X-Schemas-Version", "rb.v1,receipt.v1")
+          .code(503)
+          .send({
+            error: "Failed to submit to ledger",
+            details: error instanceof Error ? error.message : String(error)
+          });
+      }
+
+      // Construct receipt
+      const receipt: Receipt = {
+        receipt_version: "receipt.v1",
+        bundle_hash: bundleHash,
+        commit_id: commitId,
+        commitment_record: commitmentRecord,
+        inclusion_proof: ledgerResponse.inclusion_proof as Receipt["inclusion_proof"],
+        merkle_root: merkleRoot,
+        sth: ledgerResponse.sth as Receipt["sth"],
+        verifier_hints: {
+          canonicalization: "RFC8785_JCS",
+          hash_alg: "SHA-256",
+          ledger_log_hashing: "LOGLEAF_V1/LOGNODE_V1",
+          merkle_alg: "MERKLE_V1"
+        }
+      };
+
+      // Store bundle and receipt in session
+      updateSession(id, {
+        bundle,
+        receipt,
+        debateOutput
+      });
+
+      // Add ledger receipt to bundle commitment
+      if (bundle.commitment) {
+        bundle.commitment.ledger_receipt = {
+          commit_id: commitId,
+          inclusion_proof: receipt.inclusion_proof,
+          sth: receipt.sth
+        };
+      }
+
+      // Add version metadata to bundle
+      if (!bundle.meta) {
+        (bundle as Record<string, unknown>).meta = {};
+      }
+      const bundleMeta = bundle.meta as Record<string, unknown>;
+      bundleMeta.api_version = "1.0.0";
+      bundleMeta.schemas_version = "rb.v1,receipt.v1";
+
+      // Record debate latency
+      const debateLatency = Date.now() - debateStartTime;
+      metricsStore.recordLatency(debateLatency);
+
+      return reply
+        .header("X-API-Version", "1.0.0")
+        .header("X-Schemas-Version", "rb.v1,receipt.v1")
+        .code(200)
+        .send({
+          bundle,
+          receipt
+        });
+    }
 );
+
+/**
+ * GET /health
+ * Health check endpoint.
+ */
+fastify.get("/health", async (request, reply) => {
+  return reply.code(200).send({
+    status: "ok",
+    timestamp: new Date().toISOString()
+  });
+});
+
+/**
+ * GET /metrics
+ * Metrics endpoint (Prometheus format or JSON).
+ */
+fastify.get<{ Querystring: { format?: string } }>("/metrics", async (request, reply) => {
+  const format = request.query.format || "prometheus";
+
+  if (format === "json") {
+    return reply
+      .header("Content-Type", "application/json")
+      .code(200)
+      .send(metricsStore.getMetrics());
+  }
+
+  // Default: Prometheus format
+  return reply
+    .header("Content-Type", "text/plain")
+    .code(200)
+    .send(metricsStore.getPrometheusMetrics());
+});
 
 /**
  * GET /v1/sessions/:id
@@ -334,40 +601,70 @@ fastify.post<{
  */
 fastify.get<{ Params: { id: string } }>("/v1/sessions/:id", async (request, reply) => {
   const { id } = request.params;
-  const session = getSession(id);
+  const session = await getSession(id);
 
   if (!session) {
-    return reply.code(404).send({
-      error: "Session not found",
-      session_id: id
-    });
+    return reply
+      .header("X-API-Version", "1.0.0")
+      .header("X-Schemas-Version", "rb.v1,receipt.v1")
+      .code(404)
+      .send({
+        error: "Session not found",
+        session_id: id
+      });
   }
 
-  return reply.code(200).send({
-    session_id: session.id,
-    created_at: session.createdAt,
-    query: session.query,
-    inquiry: session.inquiry,
-    has_bundle: !!session.bundle,
-    has_receipt: !!session.receipt
-  });
+  return reply
+    .header("X-API-Version", "1.0.0")
+    .header("X-Schemas-Version", "rb.v1,receipt.v1")
+    .code(200)
+    .send({
+      session_id: session.id,
+      created_at: session.createdAt,
+      query: session.query,
+      inquiry: session.inquiry,
+      has_bundle: !!session.bundle,
+      has_receipt: !!session.receipt
+    });
 });
 
-/**
- * Health check endpoint.
- */
-fastify.get("/health", async () => {
-  return { status: "ok" };
-});
 
 export async function start() {
   try {
+    // Register CORS plugin
+    await fastify.register(cors, {
+      origin: getAllowedOrigins(),
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-API-Version", "X-Schemas-Version", "X-Request-ID"],
+      exposedHeaders: ["X-Request-ID", "X-API-Version", "X-Schemas-Version", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"]
+    });
+
+    // Verify database connection
+    const prisma = getPrismaClient();
+    await prisma.$connect();
+    // eslint-disable-next-line no-console
+    console.log("Database connected successfully");
+
     const port = Number(process.env.PORT ?? 4000);
     await fastify.listen({ port, host: "0.0.0.0" });
     // eslint-disable-next-line no-console
     console.log(`API listening on http://localhost:${port}`);
+
+    // Graceful shutdown
+    const shutdown = async () => {
+      // eslint-disable-next-line no-console
+      console.log("Shutting down...");
+      await fastify.close();
+      await disconnectPrisma();
+      process.exit(0);
+    };
+
+    process.on("SIGTERM", shutdown);
+    process.on("SIGINT", shutdown);
   } catch (err) {
     fastify.log.error(err);
+    await disconnectPrisma();
     process.exit(1);
   }
 }

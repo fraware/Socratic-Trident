@@ -127,7 +127,7 @@ Get session details.
 ### Environment Variables
 
 - `PORT`: Server port (default: 4000)
-- `LEDGER_URL`: Ledger service URL (default: `http://localhost:4100`)
+- `TRIDENT_LEDGER_BASE_URL`: Ledger service URL (default: `http://localhost:4001`)
 
 ## Development
 

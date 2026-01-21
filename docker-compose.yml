@@ -1,0 +1,104 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: socratic-trident-postgres
+    environment:
+      POSTGRES_USER: trident
+      POSTGRES_PASSWORD: trident_dev
+      POSTGRES_DB: trident
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trident"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - trident-network
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: socratic-trident-api
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: postgresql://trident:trident_dev@postgres:5432/trident
+      PORT: ${PORT:-4000}
+      TRIDENT_API_BASE_URL: ${TRIDENT_API_BASE_URL:-http://localhost:4000}
+      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://ledger:4001}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-stub}
+      MODEL_NAME: ${MODEL_NAME:-stub-model}
+      USE_REAL_MODELS: ${USE_REAL_MODELS:-false}
+      USE_DEBATE_ENGINE: ${USE_DEBATE_ENGINE:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - trident-network
+    volumes:
+      - ./apps/api:/app/apps/api
+      - ./packages:/app/packages
+      - /app/node_modules
+    command: sh -c "cd packages/db && pnpm db:generate && pnpm db:migrate:deploy && cd ../.. && pnpm --filter=@trident/api dev"
+
+  ledger:
+    build:
+      context: .
+      dockerfile: apps/ledger/Dockerfile
+    container_name: socratic-trident-ledger
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: ${LEDGER_PORT:-4001}
+      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://localhost:4001}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      LEDGER_PUBLISHER_ID: ${LEDGER_PUBLISHER_ID:-}
+      LEDGER_PUBLISHER_PRIVATE_KEY: ${LEDGER_PUBLISHER_PRIVATE_KEY:-}
+    ports:
+      - "4001:4001"
+    networks:
+      - trident-network
+    volumes:
+      - ./apps/ledger:/app/apps/ledger
+      - ./packages:/app/packages
+      - /app/node_modules
+    command: pnpm --filter=@trident/ledger dev
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: socratic-trident-web
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      NEXT_PUBLIC_TRIDENT_API_BASE_URL: ${NEXT_PUBLIC_TRIDENT_API_BASE_URL:-http://api:4000}
+      NEXT_PUBLIC_TRIDENT_LEDGER_BASE_URL: ${NEXT_PUBLIC_TRIDENT_LEDGER_BASE_URL:-http://ledger:4001}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+      - ledger
+    networks:
+      - trident-network
+    volumes:
+      - ./apps/web:/app/apps/web
+      - ./packages:/app/packages
+      - /app/node_modules
+    command: pnpm --filter=@trident/web dev
+
+volumes:
+  postgres_data:
+
+networks:
+  trident-network:
+    driver: bridge

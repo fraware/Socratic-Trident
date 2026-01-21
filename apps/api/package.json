@@ -10,14 +10,17 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:integration": "vitest run test/integration",
     "lint": "node -e \"console.log('api lint stub')\""
   },
   "dependencies": {
     "@trident/canonical": "workspace:*",
+    "@trident/db": "workspace:*",
     "@trident/debate-engine": "workspace:*",
     "@trident/evidence-pack": "workspace:*",
     "@trident/judge": "workspace:*",
     "@trident/verifier": "workspace:*",
+    "@fastify/cors": "^10.0.1",
     "fastify": "^5.0.0"
   },
   "devDependencies": {
@@ -28,5 +31,3 @@
     "vitest": "^2.1.8"
   }
 }
-
-

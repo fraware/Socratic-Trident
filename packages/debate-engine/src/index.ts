@@ -12,11 +12,19 @@ export {
   checkEvidenceDiscipline,
   checkEvidenceDisciplineForPositions,
   type EvidenceDisciplineResult,
-  type EvidenceDisciplineError
+  type EvidenceDisciplineError,
+  type EvidenceViolation,
+  type EvidenceViolationType
 } from "./evidence-discipline.js";
 export {
   validateAndRepairPosition,
   validateAndRepairSynthesis,
   type RepairResult
 } from "./repair.js";
+export {
+  generateInquiryQuestions,
+  type InquiryQuestion,
+  type InquiryGeneratorInput,
+  type InquiryGeneratorResult
+} from "./inquiry-generator.js";
 export * from "./types.js";
