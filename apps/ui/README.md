@@ -1,121 +1,333 @@
-# Welcome to your Lovable project
+# Socratic Trident UI
 
-## Project info
+A Vite + React frontend application for the Socratic Trident debate system. Provides a complete user interface for creating sessions, answering inquiry questions, running debates, and verifying receipts.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Overview
 
-## How can I edit this code?
+The UI application is a fully integrated frontend that connects to the Socratic Trident backend services:
 
-There are several ways of editing your application.
+- **API Service** (`apps/api`): Orchestrates sessions, inquiry, and debate execution
+- **Ledger Service** (`apps/ledger`): Transparency log for verifiable receipts
 
-**Use Lovable**
+The UI supports both **mock mode** (for offline development and E2E testing) and **real API mode** (for integration with live backend).
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+## Features
 
-Changes made via Lovable will be committed automatically to this repo.
+- **Complete Workflow**: Session creation → Inquiry questions → Debate execution → Receipt verification
+- **Mock Service Worker (MSW)**: Offline development and deterministic E2E testing
+- **Receipt Verification**: Full verification using `@trident/verifier` with browser-compatible shim fallback
+- **Contract Validation**: JSON schema validation with error display
+- **Accessibility**: WCAG 2.1 AA compliant with keyboard navigation and screen reader support
+- **E2E Tests**: Comprehensive Playwright test suite
 
-**Use your preferred IDE**
+## Quick Start
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+### Prerequisites
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+- Node.js 20+ (64-bit recommended)
+- pnpm 9+
+- Backend services running (API on port 4000, Ledger on port 4001) - optional for mock mode
 
-Follow these steps:
+### Installation
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+```bash
+# Install dependencies (from monorepo root)
+pnpm install
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+# Install Playwright browsers (for E2E tests)
+pnpm --filter @trident/ui test:e2e:install
 ```
 
-**Edit a file directly in GitHub**
+### Development
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+```bash
+# Start development server
+pnpm --filter @trident/ui dev
 
-**Use GitHub Codespaces**
+# UI runs on http://localhost:8080 (or PORT environment variable)
+```
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+The UI automatically connects to:
+- API: `http://localhost:4000` (configurable via `VITE_TRIDENT_API_BASE_URL`)
+- Ledger: `http://localhost:4001` (configurable via `VITE_TRIDENT_LEDGER_BASE_URL`)
 
-## What technologies are used for this project?
+### Mock Mode
 
-This project is built with:
+For offline development without a backend:
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-- Playwright (E2E testing)
-- MSW (Mock Service Worker)
+```bash
+# Enable mock API mode
+VITE_TRIDENT_MOCK_API=true pnpm --filter @trident/ui dev
+```
 
-## Running E2E Tests
+When mock mode is enabled:
+- All API requests are intercepted by MSW
+- Responses are schema-valid and deterministic
+- The UI displays "Mock API Active" in the Debug Panel
+- Perfect for demos, testing, and offline development
 
-### Mock Mode (Default - CI Safe)
+## Configuration
+
+### Environment Variables
+
+All environment variables are prefixed with `VITE_` and must be set at build time.
+
+**Required:**
+- `VITE_TRIDENT_API_BASE_URL`: Backend API base URL (default: `http://localhost:4000`)
+
+**Optional:**
+- `VITE_TRIDENT_LEDGER_BASE_URL`: Ledger service URL (default: `http://localhost:4001`)
+- `VITE_TRIDENT_AUTH_TOKEN`: Bearer token for authenticated requests
+- `VITE_TRIDENT_MOCK_API`: Enable mock API mode (default: `false`)
+- `VITE_ENABLE_DEBUG_PANEL`: Show debug panel (default: `true` in dev, `false` in prod)
+- `VITE_ENABLE_LOCAL_CACHE`: Enable result caching (default: `true`)
+- `VITE_ENABLE_FULL_VERIFIER`: Full receipt verification (default: `true` in prod, `false` in dev)
+- `VITE_VERIFIER_PUBLIC_KEY`: Ed25519 public key for verifier (optional)
+- `VITE_CACHE_TTL_MS`: Cache TTL in milliseconds (default: 24 hours)
+- `VITE_REQUEST_TIMEOUT_MS`: Request timeout in milliseconds (default: 30 seconds)
+
+### Version Compatibility
+
+The UI checks API and schema versions for compatibility:
+
+- **API Version**: Expected major version `1` (from `X-API-Version` header)
+- **Schema Versions**: Expected `rb.v1` and `receipt.v1` (from `X-Schemas-Version` header)
+
+Version mismatches are displayed in the UI with compatibility warnings or blocking errors.
+
+## Testing
+
+### Unit Tests (Vitest)
+
+```bash
+# Run unit tests
+pnpm --filter @trident/ui test
+
+# Watch mode
+pnpm --filter @trident/ui test:watch
+```
+
+### E2E Tests (Playwright)
+
+**Mock Mode (Default - CI Safe):**
 
 E2E tests run against the Mock API mode for deterministic, backend-free testing:
 
-```sh
-# Install Playwright browsers (first time only)
-npx playwright install chromium
-
+```bash
 # Run all E2E tests (mock mode is default)
-npx playwright test
+pnpm --filter @trident/ui test:e2e
 
 # Run with UI mode for debugging
-npx playwright test --ui
+pnpm --filter @trident/ui test:e2e --ui
 
 # Run a specific test file
-npx playwright test e2e/critical-flow.spec.ts
+pnpm --filter @trident/ui test:e2e e2e/critical-flow.spec.ts
 ```
 
-### Real API Mode (Local Integration Testing)
+**Real API Mode (Local Integration Testing):**
 
 Once you have a real backend running, you can run E2E tests against it:
 
-```sh
+```bash
 # Run against local backend
-E2E_REAL_API=true VITE_TRIDENT_API_BASE_URL=http://localhost:4000 npx playwright test
+E2E_REAL_API=true \
+  VITE_TRIDENT_API_BASE_URL=http://localhost:4000 \
+  pnpm --filter @trident/ui test:e2e
 
 # With authentication token
 E2E_REAL_API=true \
   VITE_TRIDENT_API_BASE_URL=http://localhost:4000 \
   VITE_TRIDENT_AUTH_TOKEN=your-token \
-  npx playwright test
+  pnpm --filter @trident/ui test:e2e
 
 # With UI mode for debugging
-E2E_REAL_API=true VITE_TRIDENT_API_BASE_URL=http://localhost:4000 npx playwright test --ui
+E2E_REAL_API=true \
+  VITE_TRIDENT_API_BASE_URL=http://localhost:4000 \
+  pnpm --filter @trident/ui test:e2e --ui
 ```
 
 **Note:** Real API mode is automatically disabled in CI to keep builds deterministic.
 
 ### Test Coverage
 
-- **critical-flow.spec.ts**: Full user flow from landing → session → inquiry → debate → evidence → verification
-- **strict-fail.spec.ts**: 422 EVIDENCE_STRICT_FAIL handling and remediation panel
-- **accessibility.spec.ts**: Focus trapping, keyboard navigation, ARIA live regions
+**E2E Test Files:**
+- `critical-flow.spec.ts`: Full user flow from landing → session → inquiry → debate → evidence → verification
+- `strict-fail.spec.ts`: 422 EVIDENCE_STRICT_FAIL handling and remediation panel
+- `accessibility.spec.ts`: WCAG compliance, focus trapping, keyboard navigation
+- `keyboard-a11y.spec.ts`: Keyboard shortcuts and navigation
+- `compatibility.spec.ts`: Version compatibility checking
+- `error-handling.spec.ts`: Error states and recovery
+- `verification.spec.ts`: Receipt verification UI
+- `export.spec.ts`: Export and sharing functionality
 
-## How can I deploy this project?
+## Building
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+### Development Build
 
-## Can I connect a custom domain to my Lovable project?
+```bash
+pnpm --filter @trident/ui build:dev
+```
 
-Yes, you can!
+### Production Build
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+```bash
+pnpm --filter @trident/ui build
+```
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+The production build:
+- Outputs to `./dist` directory
+- Minifies all JavaScript and CSS
+- Tree-shakes unused code
+- Generates source maps for debugging
+- Is fully deterministic (same inputs = same outputs)
+
+### Preview Production Build
+
+```bash
+pnpm --filter @trident/ui preview
+```
+
+## CI Checks
+
+Run all checks in sequence:
+
+```bash
+pnpm --filter @trident/ui ci
+```
+
+This runs:
+1. `lint` - ESLint
+2. `typecheck` - TypeScript type checking
+3. `test` - Unit tests
+4. `build` - Production build
+
+## Project Structure
+
+```
+apps/ui/
+├── src/
+│   ├── components/      # React components
+│   │   ├── ui/          # shadcn/ui primitives
+│   │   └── ...          # Custom components
+│   ├── lib/             # Utilities and configuration
+│   │   ├── config.ts    # Environment configuration
+│   │   ├── api.ts       # API client
+│   │   ├── verifier.ts  # Receipt verification
+│   │   └── validation.ts # Contract validation
+│   ├── mocks/           # MSW handlers and setup
+│   ├── pages/           # Page components
+│   └── contracts/       # JSON schemas for validation
+├── e2e/                 # Playwright E2E tests
+├── scripts/             # Utility scripts
+└── playwright.config.ts # Playwright configuration
+```
+
+## Key Components
+
+### API Client (`src/lib/api.ts`)
+
+Handles all API communication:
+- Session creation and management
+- Inquiry questions and answers
+- Debate execution
+- Error handling and retries
+- Request/response logging
+
+### Verifier (`src/lib/verifier.ts`)
+
+Receipt verification integration:
+- Uses `@trident/verifier` in production
+- Falls back to verifier shim in development (browser compatibility)
+- Full cryptographic verification: signatures, Merkle proofs, consistency proofs
+
+### Contract Validation (`src/lib/validation.ts`)
+
+JSON schema validation:
+- Validates API responses against schemas
+- Displays contract mismatch errors in UI
+- Prevents API/UI drift
+
+### MSW Integration (`src/mocks/`)
+
+Mock Service Worker setup:
+- Intercepts API requests in mock mode
+- Provides deterministic responses
+- Schema-valid mock data
+
+## Accessibility
+
+The UI is WCAG 2.1 AA compliant:
+
+- **Keyboard Navigation**: Full keyboard support for all interactions
+- **Screen Reader Support**: ARIA labels, live regions, semantic HTML
+- **Focus Management**: Focus trapping in modals, skip links
+- **Color Contrast**: Meets WCAG AA standards
+- **Error Announcements**: Screen reader announcements for errors and status changes
+
+## Security
+
+### Token Handling
+
+- Authentication tokens stored in memory only (not in localStorage)
+- Tokens injected at build time via environment variables
+- Never logged or exported
+
+### Local Storage
+
+- **Cached results**: Debate results cached with 24-hour TTL
+- **User preferences**: Evidence strictness, debug panel state
+- **No sensitive data**: No tokens, credentials, or PII stored
+
+See `apps/ui/SECURITY_NOTES.md` for complete security documentation.
+
+## Troubleshooting
+
+### Port Already in Use
+
+If port 8080 is already in use:
+
+```bash
+# Set custom port
+PORT=8081 pnpm --filter @trident/ui dev
+```
+
+### E2E Tests Failing
+
+**WebServer timeout:**
+- Ensure no other process is using port 8081
+- Check that `pnpm exec vite` works manually
+- Verify Playwright browsers are installed: `pnpm --filter @trident/ui test:e2e:install`
+
+**Mock mode not working:**
+- Ensure `VITE_TRIDENT_MOCK_API=true` is set
+- Check browser console for MSW errors
+- Verify MSW service worker is registered
+
+### Contract Validation Errors
+
+If you see contract mismatch errors:
+- Check API version headers match expected versions
+- Verify JSON schemas in `src/contracts/` are up to date
+- Contact backend team if API contract changed
+
+## Contributing
+
+### Code Standards
+
+- TypeScript strict mode
+- ESLint + Prettier for code formatting
+- All tests must pass
+- E2E tests must pass in mock mode
+- Accessibility requirements must be met
+
+### Adding New Features
+
+1. Write unit tests for new components
+2. Add E2E tests for user-facing features
+3. Update documentation
+4. Ensure accessibility compliance
+5. Run `pnpm --filter @trident/ui ci` before committing
+
+## License
+
+[To be determined]

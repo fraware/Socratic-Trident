@@ -27,9 +27,11 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 ├── apps/
 │   ├── api/          # Orchestrator service (Fastify)
 │   ├── ledger/       # Transparency log service (Fastify)
-│   └── web/          # Frontend (Next.js) - shell only
+│   ├── ui/           # Frontend (Vite + React)
+│   └── web/          # Next.js shell (optional, future)
 ├── packages/
 │   ├── canonical/    # JCS, SHA-256, Merkle operations
+│   ├── common/       # Shared utilities (JCS, SHA-256, Ed25519)
 │   ├── db/           # Database layer (Prisma + PostgreSQL)
 │   ├── debate-engine/# Debate orchestration pipeline
 │   ├── evidence-pack/# Evidence pack building and retrieval
@@ -65,7 +67,7 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 
 **`apps/api`**: Orchestrator service
 - Session management (PostgreSQL-backed)
-- Inquiry questions/answers
+- Inquiry questions/answers (LLM-generated contextual questions)
 - Debate execution (fixture mode or debate-engine mode)
 - Bundle assembly and commitment computation
 - Ledger submission
@@ -73,6 +75,15 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 - Metrics endpoint (`/metrics`)
 - Rate limiting (per-IP, configurable)
 - Pilot authentication (Bearer token, optional)
+
+**`apps/ui`**: Frontend application
+- Vite + React + TypeScript
+- Full workflow: session creation → inquiry → debate → verification
+- Mock Service Worker (MSW) for offline development and E2E testing
+- Receipt verification UI with `@trident/verifier` integration
+- Accessibility features (WCAG 2.1 AA compliant)
+- E2E tests with Playwright
+- Contract validation against JSON schemas
 
 **`packages/debate-engine`**: Debate orchestration
 - Position generation for multiple stances (PROPONENT, DEVILS_ADVOCATE, etc.)
@@ -100,38 +111,14 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 - Deterministic scoring heuristics
 - Judge result types and calibration utilities
 
-## Architecture Overview
-
-### Pilot Architecture
-
-Socratic Trident uses a **separated frontend/backend architecture** for pilot deployment:
-
-- **Backend**: API (`apps/api`) and Ledger (`apps/ledger`) services run independently
-- **Frontend**: Separate Vite/React app (deployed separately, not in this repo)
-- **Configuration**: Frontend uses `VITE_TRIDENT_API_BASE_URL` and `VITE_TRIDENT_LEDGER_BASE_URL` environment variables
-- **Next.js UI**: `apps/web` exists but is optional/future - not required for pilot
-
-**Pilot Setup:**
-```bash
-# In your Vite UI project, set:
-VITE_TRIDENT_API_BASE_URL=http://localhost:4000
-VITE_TRIDENT_LEDGER_BASE_URL=http://localhost:4001
-```
-
-See `env.pilot.example` for complete backend configuration.
-
-**UI Integration:**
-- See `packages/spec/UI_INTEGRATION_CONTRACT.md` for complete API documentation
-- See `packages/spec/ui-contract/` for OpenAPI spec and JSON schemas
-- Frontend developers can implement clients from scratch using these artifacts
-
 ## Local Development Quickstart
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 20+ (64-bit recommended)
 - pnpm 9+
 - PostgreSQL 16+ (or use Docker Compose)
+- Playwright browsers (for E2E tests): `pnpm --filter @trident/ui test:e2e:install`
 
 ### Setup
 
@@ -145,6 +132,10 @@ pnpm install
 
 # Build all packages
 pnpm build
+
+# Set up database (if using Docker Compose)
+docker-compose up postgres -d
+pnpm db:migrate
 ```
 
 ### Running Services
@@ -171,14 +162,16 @@ pnpm --filter @trident/api dev
 
 See `DATABASE_SETUP.md` for detailed database setup instructions.
 
-**Terminal 3: Start Frontend (Vite UI)**
+**Terminal 3: Start UI**
 ```bash
-# In your separate Vite project:
-export VITE_TRIDENT_API_BASE_URL=http://localhost:4000
-export VITE_TRIDENT_LEDGER_BASE_URL=http://localhost:4001
-npm run dev  # or your Vite dev command
-# Frontend runs on http://localhost:5173 (Vite default)
+# Start UI development server
+pnpm --filter @trident/ui dev
+# UI runs on http://localhost:8080 (default) or PORT environment variable
 ```
+
+The UI automatically connects to:
+- API: `http://localhost:4000` (configurable via `VITE_TRIDENT_API_BASE_URL`)
+- Ledger: `http://localhost:4001` (configurable via `VITE_TRIDENT_LEDGER_BASE_URL`)
 
 ### End-to-End Workflow
 
@@ -377,6 +370,15 @@ API integration tests (`apps/api/test/integration/`) validate runtime behavior:
 
 See `apps/api/test/integration/README.md` for details.
 
+### E2E Tests
+
+UI E2E tests (`apps/ui/e2e/`) use Playwright to test the full user workflow:
+- **Mock mode (default)**: Uses MSW for deterministic, backend-free testing
+- **Real API mode**: Tests against live backend for integration validation
+- Test coverage: critical flows, accessibility, error handling, verification UI
+
+See `apps/ui/README.md` for E2E testing details.
+
 ### Vector Structure
 
 Vectors are located in `packages/verifier/test/vectors/`:
@@ -409,11 +411,14 @@ This ensures that:
 ### Running Conformance Tests
 
 ```bash
-# Run all conformance tests
+# All tests
+pnpm test
+
+# Specific package
 pnpm --filter @trident/verifier test
 
-# Run specific test file
-pnpm --filter @trident/verifier test verifier.conformance
+# Watch mode
+pnpm --filter @trident/verifier test --watch
 ```
 
 ## Coding Standards
@@ -551,6 +556,7 @@ See `apps/api/PILOT_SAFETY.md` for complete authentication documentation.
 - **Conformance tests**: Comprehensive test suite (14+ tests) with positive, negative, and enumeration tests that block merges on failure
 - **Ledger service** (`apps/ledger`): File-backed transparency log with STH generation, inclusion proofs, consistency proofs (power-of-two case), Ed25519 signing
 - **API orchestrator** (`apps/api`): Complete Session → Inquiry → Debate → Receipt workflow with bundle assembly and commitment computation
+- **UI application** (`apps/ui`): Full Vite + React frontend with complete workflow, MSW integration, E2E tests, accessibility features
 - **CI/CD**: GitHub Actions workflow running lint, typecheck, test, and build
 
 **Debate Engine:**
@@ -620,12 +626,14 @@ pnpm install
 pnpm build
 pnpm --filter @trident/ledger dev  # Terminal 1
 pnpm --filter @trident/api dev     # Terminal 2
+pnpm --filter @trident/ui dev      # Terminal 3
 ```
 
 **Produces verifiable output:**
 - API returns bundle + receipt
 - `st-verify receipt` validates successfully
 - All conformance tests pass
+- UI displays debate results and verification status
 
 ### ✅ Conformance Tests Block Merges
 
@@ -694,6 +702,7 @@ pnpm test
 # Specific package
 pnpm --filter @trident/verifier test
 pnpm --filter @trident/debate-engine test
+pnpm --filter @trident/ui test
 
 # Watch mode
 pnpm --filter @trident/verifier test --watch
@@ -723,6 +732,21 @@ pnpm build
 
 # Specific package
 pnpm --filter @trident/verifier build
+```
+
+### E2E Testing (UI)
+
+```bash
+# Install Playwright browsers (first time only)
+pnpm --filter @trident/ui test:e2e:install
+
+# Run E2E tests in mock mode (default, CI-safe)
+pnpm --filter @trident/ui test:e2e
+
+# Run against real API (requires backend running)
+E2E_REAL_API=true \
+  VITE_TRIDENT_API_BASE_URL=http://localhost:4000 \
+  pnpm --filter @trident/ui test:e2e
 ```
 
 ## Feature Flags
@@ -759,7 +783,7 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
 
 ## Project Status
 
-**Current Phase**: Core infrastructure complete, model providers integrated (with Structured Outputs), evidence discipline enforced, synthesis styles wired, LLM inquiry questions operational, evidence retrieval with Tavily integrated, evaluation harness operational with per-style metrics, API contract formalized, persistent sessions with PostgreSQL, configurable base URLs and CORS, comprehensive integration tests, pilot safety features (logging, metrics, rate limiting, auth)
+**Current Phase**: Core infrastructure complete, model providers integrated (with Structured Outputs), evidence discipline enforced, synthesis styles wired, LLM inquiry questions operational, evidence retrieval with Tavily integrated, evaluation harness operational with per-style metrics, API contract formalized, persistent sessions with PostgreSQL, configurable base URLs and CORS, comprehensive integration tests, pilot safety features (logging, metrics, rate limiting, auth), **UI fully integrated with E2E tests**
 
 **What Works End-to-End**:
 1. ✅ Session creation → Inquiry (LLM-generated contextual questions when `USE_REAL_MODELS=true`, stub fallback) → Debate (with real or stub models) → Bundle + Receipt generation
@@ -776,12 +800,12 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
 12. ✅ Configurable base URLs and CORS for deployment flexibility
 13. ✅ Comprehensive API integration tests for evidence strictness, synthesis styles, retrieval
 14. ✅ Pilot safety features: structured logging with request IDs, metrics endpoint, rate limiting, Bearer token authentication
+15. ✅ **UI fully integrated with complete workflow, MSW integration, E2E tests, accessibility features**
 
 **Immediate Next Steps**:
-1. **Frontend UI**: Build Next.js UI for the full workflow
-2. **Additional search providers**: Add SerpAPI, academic search APIs (arXiv, PubMed) as alternatives to Tavily
-3. **Tournament selection**: Implement pairwise judge comparisons for position ranking
-4. **Multi-round debates**: Add support for iterative refinement with cross-critique rounds
+1. **Additional search providers**: Add SerpAPI, academic search APIs (arXiv, PubMed) as alternatives to Tavily
+2. **Tournament selection**: Implement pairwise judge comparisons for position ranking
+3. **Multi-round debates**: Add support for iterative refinement with cross-critique rounds
 
 **Future Enhancements**:
 - Production deployment (Docker, Kubernetes)
@@ -817,17 +841,25 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
    pnpm --filter @trident/ledger start
    ```
 
-### Frontend Configuration (Vite)
+### Frontend Configuration (Vite UI)
 
-In your separate Vite UI project:
+In your UI deployment:
 
 1. **Set environment variables:**
    ```bash
    VITE_TRIDENT_API_BASE_URL=https://api.yourdomain.com
    VITE_TRIDENT_LEDGER_BASE_URL=https://ledger.yourdomain.com
+   VITE_TRIDENT_AUTH_TOKEN=your-token-here  # Optional
    ```
 
-2. **Use Bearer token authentication:**
+2. **Build and deploy:**
+   ```bash
+   cd apps/ui
+   pnpm build
+   # Deploy ./dist directory to your hosting service
+   ```
+
+3. **Use Bearer token authentication:**
    ```typescript
    fetch(`${import.meta.env.VITE_TRIDENT_API_BASE_URL}/v1/sessions`, {
      headers: {
@@ -837,7 +869,7 @@ In your separate Vite UI project:
    })
    ```
 
-3. **Access exposed headers:**
+4. **Access exposed headers:**
    ```typescript
    const response = await fetch(...);
    const requestId = response.headers.get('X-Request-ID');
@@ -849,6 +881,7 @@ In your separate Vite UI project:
 **Development:**
 - Automatically allows `http://localhost:5173` (Vite default)
 - Also allows `http://localhost:3000` (Next.js default)
+- Also allows `http://localhost:8080` (UI default)
 - No configuration needed
 
 **Production:**
@@ -861,6 +894,7 @@ In your separate Vite UI project:
 **Canonical Local Development Ports:**
 - API: `4000` (configurable via `PORT`)
 - Ledger: `4001` (configurable via `LEDGER_PORT` or `PORT`)
+- UI: `8080` (configurable via `PORT` environment variable, or `8081` for E2E tests)
 
 These ports are consistent across all documentation and Docker Compose.
 
@@ -881,6 +915,7 @@ These ports are consistent across all documentation and Docker Compose.
 - Conformance tests for all vectors
 - Negative tests for error cases
 - Integration tests for end-to-end flows
+- E2E tests for UI workflows
 
 ## License
 

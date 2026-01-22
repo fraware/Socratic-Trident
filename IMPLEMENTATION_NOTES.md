@@ -919,6 +919,79 @@ Added operational safety features for pilot deployment: structured logging with 
 ✅ Pilot environment can limit abuse and measure behavior  
 ✅ No breaking change in dev workflow (all features disabled by default or dev-friendly defaults)
 
+## UI Integration
+
+### Summary
+Integrated the Vite + React UI application (`apps/ui`) from Lovable engineering team into the monorepo, ensuring seamless integration with the backend API and Ledger services.
+
+### Completed Tasks
+
+1. **Monorepo Integration**:
+   - Added `@trident/ui` package to monorepo structure
+   - Configured pnpm workspace dependencies
+   - Added Turbo pipeline entries for `build` and `test:e2e` tasks
+   - Integrated with CI/CD workflow
+
+2. **Environment Variable Unification**:
+   - Standardized on `VITE_TRIDENT_*` naming convention
+   - Set canonical ports: API `4000`, Ledger `4001` (not `4100`)
+   - Updated UI config defaults to match backend expectations
+   - Schema version alignment: `rb.v1` (not `rb.v2`)
+
+3. **Contract Management**:
+   - Kept local contracts in `apps/ui/src/contracts/` for v0 (Option A)
+   - Documented migration path to Option B (import from `packages/spec/ui-contract`)
+   - Added contract validation in UI using AJV
+   - Contract mismatch panel displays validation errors
+
+4. **Verifier Integration**:
+   - Added `@trident/verifier` as workspace dependency
+   - Implemented conditional verifier usage:
+     - Production: Full verifier with `VITE_ENABLE_FULL_VERIFIER=true`
+     - Development: Verifier shim for browser compatibility
+   - Verifier shim provides browser-compatible fallback
+
+5. **E2E Testing Setup**:
+   - Configured Playwright with proper webServer setup
+   - Mock mode (default): Uses MSW for deterministic testing
+   - Real API mode: Tests against live backend
+   - Windows compatibility: Fixed command execution for Playwright webServer
+   - Test coverage: critical flows, accessibility, error handling, verification
+
+6. **MSW Integration**:
+   - Mock Service Worker for offline development
+   - Deterministic responses matching API contract
+   - Schema-valid mock data
+   - Automatic activation in test environments
+
+7. **Accessibility Features**:
+   - WCAG 2.1 AA compliance
+   - Keyboard navigation and focus management
+   - Screen reader support with ARIA live regions
+   - Focus trapping in modals
+   - Skip links for keyboard users
+
+8. **CI Integration**:
+   - Added UI build and E2E test steps to GitHub Actions
+   - E2E tests run in mock mode for CI determinism
+   - Contract tests validate API/UI compatibility
+
+### Key Files
+
+- `apps/ui/src/lib/config.ts`: Centralized configuration with version compatibility checking
+- `apps/ui/src/lib/verifier.ts`: Verifier integration with shim fallback
+- `apps/ui/src/lib/validation.ts`: Contract validation using AJV
+- `apps/ui/playwright.config.ts`: E2E test configuration with webServer setup
+- `apps/ui/src/mocks/index.ts`: MSW setup and handlers
+
+### Acceptance Criteria Met
+
+✅ UI integrates seamlessly with monorepo build system  
+✅ Environment variables match backend canonical ports  
+✅ E2E tests run successfully in both mock and real API modes  
+✅ Contract validation prevents API/UI drift  
+✅ Verifier integration works in production with shim fallback for development
+
 ## Example API Response
 
 ### Summary
