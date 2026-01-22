@@ -5,6 +5,16 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./src/types.js": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    }
+  },
   "bin": {
     "st-verify": "./dist/cli.js"
   },
@@ -25,5 +35,3 @@
     "vitest": "^2.1.8"
   }
 }
-
-

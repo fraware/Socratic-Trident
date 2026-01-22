@@ -1,0 +1,99 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "socratic-trident/receipt",
+  "title": "CommitReceipt",
+  "description": "Contract for commit receipt - validates fields needed for verification display",
+  "type": "object",
+  "required": ["commit_id"],
+  "properties": {
+    "commit_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique commit identifier (required)"
+    },
+    "leaf_hash": {
+      "type": "string",
+      "description": "Hash of the leaf in the Merkle tree"
+    },
+    "bundle_hash": {
+      "type": "string",
+      "description": "Hash of the associated bundle"
+    },
+    "merkle_root": {
+      "type": "string",
+      "description": "Root hash of the Merkle tree at commit time"
+    },
+    "timestamp": {
+      "type": "string",
+      "description": "ISO timestamp of the commit"
+    },
+    "signature": {
+      "type": "string",
+      "description": "Cryptographic signature of the receipt"
+    },
+    "sth": {
+      "type": "object",
+      "description": "Signed Tree Head metadata for verification",
+      "properties": {
+        "tree_size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of entries in the tree"
+        },
+        "timestamp": {
+          "type": "integer",
+          "description": "Unix timestamp of the STH"
+        },
+        "root_hash": {
+          "type": "string",
+          "description": "Root hash at this tree size"
+        },
+        "sha256_root_hash": {
+          "type": "string",
+          "description": "Alternative field for root hash"
+        },
+        "signature": {
+          "type": "string",
+          "description": "Signature over the STH"
+        },
+        "log_id": {
+          "type": "string",
+          "description": "Identifier of the transparency log"
+        }
+      }
+    },
+    "inclusion_proof": {
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Structured inclusion proof",
+          "properties": {
+            "leaf_index": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Index of the leaf in the tree"
+            },
+            "hashes": {
+              "type": "array",
+              "description": "Sibling hashes for proof verification",
+              "items": {
+                "type": "string"
+              }
+            },
+            "tree_size": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "array",
+          "description": "Legacy array format for inclusion proof",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    }
+  }
+}

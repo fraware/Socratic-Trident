@@ -2,7 +2,11 @@
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
     "dev": {
-      "cache": false
+      "cache": false,
+      "env": [
+        "NODIST_PREFIX",
+        "NODIST_X64"
+      ]
     },
     "lint": {
       "outputs": []
@@ -13,11 +17,20 @@
     "test": {
       "outputs": []
     },
+    "test:e2e": {
+      "dependsOn": [
+        "build"
+      ],
+      "outputs": []
+    },
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**"
+      ]
     }
   }
 }
-
-

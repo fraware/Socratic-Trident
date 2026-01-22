@@ -99,7 +99,7 @@ export class TavilySearchAdapter implements SearchAdapter {
       // Convert Tavily results to SearchResult format
       const results: SearchResult[] = (data.results || [])
         .slice(0, k)
-        .map((result) => {
+        .map((result): SearchResult | null => {
           // Filter by recency if specified
           if (recency_days && result.published_date) {
             const publishedDate = new Date(result.published_date);
@@ -109,17 +109,25 @@ export class TavilySearchAdapter implements SearchAdapter {
             }
           }
 
+          const providerMeta: SearchResult["provider_meta"] = {
+            provider: this.name
+          };
+          if (requestId !== undefined) {
+            providerMeta.request_id = requestId;
+          }
+          if (result.score !== undefined) {
+            providerMeta.confidence = result.score;
+          }
+          if (result.published_date !== undefined) {
+            providerMeta.published_date = result.published_date;
+          }
+
           return {
             url: result.url,
             title: result.title,
             snippet: result.content || result.title, // Use content as snippet, fallback to title
             retrieved_at: timestamp,
-            provider_meta: {
-              provider: this.name,
-              request_id: requestId,
-              confidence: result.score || undefined,
-              published_date: result.published_date || undefined
-            }
+            provider_meta: providerMeta
           };
         })
         .filter((r): r is SearchResult => r !== null);

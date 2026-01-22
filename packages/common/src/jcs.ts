@@ -1,4 +1,8 @@
-import canonicalize from "canonicalize";
+import { createRequire } from "module";
+
+const require = createRequire(import.meta.url);
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const canonicalize = require("canonicalize") as (input: unknown) => string | undefined;
 
 /**
  * RFC 8785 JSON Canonicalization Scheme (JCS).

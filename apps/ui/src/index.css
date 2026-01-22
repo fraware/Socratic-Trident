@@ -1,0 +1,314 @@
+/* Socratic Trident Design System
+   A transparency-first truth-seeking interface
+   Core aesthetic: Academic authority meets modern transparency
+*/
+
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Newsreader:ital,wght@0,400;0,600;1,400&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Slate-blue foundation for trust and authority */
+    --background: 220 20% 97%;
+    --foreground: 222 47% 11%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+
+    /* Deep navy primary - authority and trust */
+    --primary: 222 47% 20%;
+    --primary-foreground: 210 40% 98%;
+
+    --secondary: 215 25% 92%;
+    --secondary-foreground: 222 47% 11%;
+
+    --muted: 215 20% 94%;
+    --muted-foreground: 215 16% 47%;
+
+    --accent: 215 25% 90%;
+    --accent-foreground: 222 47% 11%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 215 25% 88%;
+    --input: 215 25% 88%;
+    --ring: 222 47% 20%;
+
+    --radius: 0.5rem;
+
+    /* Position colors - distinct but not garish */
+    --pro: 152 60% 38%;
+    --pro-foreground: 0 0% 100%;
+    --pro-muted: 152 40% 94%;
+    --pro-border: 152 40% 75%;
+
+    --con: 25 95% 53%;
+    --con-foreground: 0 0% 100%;
+    --con-muted: 25 60% 95%;
+    --con-border: 25 50% 75%;
+
+    --alt: 262 60% 55%;
+    --alt-foreground: 0 0% 100%;
+    --alt-muted: 262 40% 95%;
+    --alt-border: 262 30% 80%;
+
+    /* Verification/audit - monochrome with subtle teal */
+    --verify: 180 45% 35%;
+    --verify-foreground: 0 0% 100%;
+    --verify-muted: 180 30% 95%;
+    --verify-border: 180 30% 75%;
+
+    /* Warning states */
+    --warning: 45 93% 47%;
+    --warning-foreground: 0 0% 10%;
+    --warning-muted: 45 80% 95%;
+
+    /* Environment chip */
+    --env: 200 15% 40%;
+    --env-muted: 200 10% 95%;
+
+    /* Sidebar */
+    --sidebar-background: 222 47% 11%;
+    --sidebar-foreground: 210 40% 90%;
+    --sidebar-primary: 210 40% 98%;
+    --sidebar-primary-foreground: 222 47% 11%;
+    --sidebar-accent: 217 32% 17%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 217 32% 25%;
+    --sidebar-ring: 217 91% 60%;
+  }
+
+  .dark {
+    --background: 222 47% 7%;
+    --foreground: 210 40% 96%;
+
+    --card: 222 40% 10%;
+    --card-foreground: 210 40% 96%;
+
+    --popover: 222 40% 10%;
+    --popover-foreground: 210 40% 96%;
+
+    --primary: 210 40% 90%;
+    --primary-foreground: 222 47% 11%;
+
+    --secondary: 217 32% 17%;
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217 32% 15%;
+    --muted-foreground: 215 20% 65%;
+
+    --accent: 217 32% 17%;
+    --accent-foreground: 210 40% 98%;
+
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 217 32% 20%;
+    --input: 217 32% 20%;
+    --ring: 212 27% 84%;
+
+    /* Position colors - dark mode adjustments */
+    --pro: 152 55% 45%;
+    --pro-foreground: 0 0% 100%;
+    --pro-muted: 152 30% 15%;
+    --pro-border: 152 40% 30%;
+
+    --con: 25 90% 55%;
+    --con-foreground: 0 0% 100%;
+    --con-muted: 25 40% 15%;
+    --con-border: 25 50% 35%;
+
+    --alt: 262 55% 60%;
+    --alt-foreground: 0 0% 100%;
+    --alt-muted: 262 30% 15%;
+    --alt-border: 262 30% 35%;
+
+    --verify: 180 40% 45%;
+    --verify-foreground: 0 0% 100%;
+    --verify-muted: 180 25% 12%;
+    --verify-border: 180 30% 30%;
+
+    --warning: 45 90% 50%;
+    --warning-foreground: 0 0% 10%;
+    --warning-muted: 45 50% 15%;
+
+    --env: 200 15% 60%;
+    --env-muted: 200 15% 15%;
+
+    --sidebar-background: 222 47% 5%;
+    --sidebar-foreground: 210 40% 90%;
+    --sidebar-primary: 210 40% 98%;
+    --sidebar-primary-foreground: 222 47% 11%;
+    --sidebar-accent: 217 32% 12%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 217 32% 15%;
+    --sidebar-ring: 217 91% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: 'Newsreader', Georgia, serif;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: 'IBM Plex Mono', 'Consolas', monospace;
+  }
+}
+
+@layer components {
+
+  /* Contract badges */
+  .contract-badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
+    @apply bg-muted text-muted-foreground border border-border;
+  }
+
+  /* Position cards */
+  .position-card {
+    @apply rounded-lg border p-5 transition-all duration-200;
+  }
+
+  .position-card.pro {
+    @apply bg-pro-muted border-pro-border;
+  }
+
+  .position-card.con {
+    @apply bg-con-muted border-con-border;
+  }
+
+  .position-card.alt {
+    @apply bg-alt-muted border-alt-border;
+  }
+
+  /* Verification panel */
+  .verification-panel {
+    @apply bg-verify-muted border border-verify-border rounded-lg p-4;
+  }
+
+  /* Environment chip */
+  .env-chip {
+    @apply inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono;
+    @apply bg-env-muted text-env border border-transparent;
+  }
+
+  /* Inquiry question cards */
+  .inquiry-card {
+    @apply bg-card border border-border rounded-lg p-5 shadow-sm;
+  }
+
+  /* Receipt display */
+  .receipt-display {
+    @apply font-mono text-xs bg-muted/50 rounded-md p-4 overflow-x-auto;
+    @apply border border-border;
+  }
+
+  /* Skeleton animation */
+  @keyframes skeleton-pulse {
+
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  .skeleton {
+    @apply bg-muted rounded;
+    animation: skeleton-pulse 2s ease-in-out infinite;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  /* Screen reader only - visually hidden but accessible */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+/* Print styles */
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Hide non-essential elements when printing */
+  nav,
+  .mock-api-banner,
+  .debug-panel,
+  button:not(.print-include),
+  .no-print {
+    display: none !important;
+  }
+
+  /* Ensure good print layout */
+  .print-content {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 1rem !important;
+    box-shadow: none !important;
+  }
+}
+
+/* ============================================
+   Skip Link - Accessibility
+   ============================================ */
+
+.skip-link {
+  position: absolute;
+  top: -100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  padding: 0.75rem 1.5rem;
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-decoration: none;
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px hsl(var(--primary) / 0.3);
+  transition: top 0.2s ease-in-out;
+}
+
+.skip-link:focus {
+  top: 1rem;
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}

@@ -5,11 +5,16 @@
     "outDir": "dist"
   },
   "include": [
-    "src/**/*.ts",
-    "prisma/**/*.ts"
+    "src/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "prisma/migrations"
+    "prisma/**/*",
+    "dist"
+  ],
+  "references": [
+    {
+      "path": "../verifier"
+    }
   ]
 }

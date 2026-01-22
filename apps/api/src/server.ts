@@ -32,7 +32,8 @@ const fastify = Fastify({
 fastify.addHook("onRequest", requestIdHook);
 fastify.addHook("onRequest", async (request, reply) => {
   const startTime = Date.now();
-  (request as Record<string, unknown>).startTime = startTime;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (request as any).startTime = startTime;
   logRequestStart(fastify.log, request);
 
   // Add rate limiting
@@ -43,7 +44,8 @@ fastify.addHook("onRequest", async (request, reply) => {
 });
 
 fastify.addHook("onResponse", async (request, reply) => {
-  const startTime = (request as Record<string, unknown>).startTime as number | undefined;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const startTime = (request as any).startTime as number | undefined;
   if (startTime) {
     logRequestEnd(fastify.log, request, reply, startTime);
 
@@ -378,7 +380,7 @@ fastify.post<{
             constraints: [],
             definitions: []
           },
-          session.inquiry.answers,
+          session.inquiry?.answers || [],
           {
             provided: evidencePackInput?.provided || [],
             constraints: {
@@ -390,17 +392,22 @@ fastify.post<{
               recency_days: retrievalConfig.recency_days
             }
           },
-          {
+          (() => {
             // Merge new debate_config with deprecated ablation config
-            num_stances: userDebateConfig?.min_positions ?? userDebateConfig?.target_positions ?? ablationConfig?.num_stances,
-            evidence_strictness: userDebateConfig?.evidence_strictness ??
+            const numStances = userDebateConfig?.min_positions ?? userDebateConfig?.target_positions ?? ablationConfig?.num_stances;
+            const evidenceStrictness = userDebateConfig?.evidence_strictness ??
               (ablationConfig?.evidence_strictness !== undefined
                 ? (ablationConfig.evidence_strictness ? "warn" : "log_only")
-                : undefined),
-            inquiry_gate: ablationConfig?.inquiry_gate,
-            synthesis_style: userDebateConfig?.synthesis_style ?? ablationConfig?.synthesis_style,
-            stance_provider_map: userDebateConfig?.stance_provider_map
-          }
+                : undefined);
+            const synthesisStyle = userDebateConfig?.synthesis_style ?? ablationConfig?.synthesis_style;
+            return {
+              ...(numStances !== undefined ? { num_stances: numStances } : {}),
+              ...(evidenceStrictness !== undefined ? { evidence_strictness: evidenceStrictness } : {}),
+              ...(ablationConfig?.inquiry_gate !== undefined ? { inquiry_gate: ablationConfig.inquiry_gate } : {}),
+              ...(synthesisStyle !== undefined ? { synthesis_style: synthesisStyle } : {}),
+              ...(userDebateConfig?.stance_provider_map ? { stance_provider_map: userDebateConfig.stance_provider_map } : {})
+            };
+          })()
         );
 
         // Record what user requested for reproducibility
@@ -470,8 +477,8 @@ fastify.post<{
       const bundle = await assembleBundle(
         id,
         session.query.user_query,
-        session.inquiry.questions || [],
-        session.inquiry.answers,
+        session.inquiry?.questions || [],
+        session.inquiry?.answers || [],
         debateOutput,
         debateConfig,
         evidencePack,
@@ -560,7 +567,18 @@ fastify.post<{
           bundle,
           receipt
         });
+    } catch (error) {
+      // Handle any unexpected errors
+      return reply
+        .header("X-API-Version", "1.0.0")
+        .header("X-Schemas-Version", "rb.v1,receipt.v1")
+        .code(500)
+        .send({
+          error: "Internal server error",
+          details: error instanceof Error ? error.message : String(error)
+        });
     }
+  }
 );
 
 /**

@@ -5,7 +5,9 @@
 
 import { getPrismaClient } from "./index.js";
 import type { Session, Artifact, Revision } from "@prisma/client";
-import type { Bundle } from "@trident/verifier/src/types.js";
+import { Prisma } from "@prisma/client";
+// Import Bundle type - using relative path to avoid TypeScript module resolution issues
+import type { Bundle } from "../../verifier/src/types.js";
 
 export interface SessionData {
   id: string;
@@ -13,7 +15,7 @@ export interface SessionData {
   query?: {
     user_query: string;
     context?: unknown;
-  };
+  } | undefined;
   inquiry?: {
     questions: Array<{
       q_id: string;
@@ -30,9 +32,9 @@ export interface SessionData {
       required: boolean;
       failure_reason?: string | null;
     };
-  };
+  } | undefined;
   debateOutput?: unknown;
-  bundle?: Bundle;
+  bundle?: Bundle | undefined;
   receipt?: unknown;
   status?: string;
 }
@@ -45,7 +47,7 @@ export async function createSession(query?: { user_query: string; context?: unkn
 
   const session = await prisma.session.create({
     data: {
-      query: query || null,
+      query: query ? (query as Prisma.InputJsonValue) : Prisma.JsonNull,
       status: "active"
     }
   });
@@ -53,7 +55,7 @@ export async function createSession(query?: { user_query: string; context?: unkn
   return {
     id: session.id,
     createdAt: session.created_at.toISOString(),
-    query: session.query as SessionData["query"] | undefined,
+    query: session.query ? (session.query as NonNullable<SessionData["query"]>) : undefined,
     status: session.status
   };
 }
@@ -78,19 +80,30 @@ export async function getSession(id: string): Promise<SessionData | null> {
     return null;
   }
 
-  const latestArtifact = session.artifacts[0];
+  const latestArtifact = session.artifacts?.[0];
 
-  const inquiryQuestions = session.inquiry_questions as SessionData["inquiry"]["questions"] | null;
-  const inquiryAnswers = session.inquiry_answers as SessionData["inquiry"]["answers"] | null;
+  type InquiryQuestions = Array<{
+    q_id: string;
+    text: string;
+    category?: string;
+  }>;
+  type InquiryAnswers = Array<{
+    q_id: string;
+    answer: string;
+    source: string;
+  }>;
 
-  return {
+  const inquiryQuestions = session.inquiry_questions ? (session.inquiry_questions as InquiryQuestions) : null;
+  const inquiryAnswers = session.inquiry_answers ? (session.inquiry_answers as InquiryAnswers) : null;
+
+  const result: SessionData = {
     id: session.id,
     createdAt: session.created_at.toISOString(),
-    query: session.query as SessionData["query"] | undefined,
-    inquiry: inquiryQuestions || inquiryAnswers
+    query: session.query ? (session.query as SessionData["query"]) : undefined,
+    inquiry: (inquiryQuestions || inquiryAnswers)
       ? {
-        questions: inquiryQuestions || [],
-        answers: inquiryAnswers || undefined,
+        questions: inquiryQuestions ?? [],
+        ...(inquiryAnswers ? { answers: inquiryAnswers } : {}),
         gate: {
           passed: !!inquiryAnswers,
           required: true,
@@ -98,10 +111,17 @@ export async function getSession(id: string): Promise<SessionData | null> {
         }
       }
       : undefined,
-    bundle: latestArtifact?.latest_bundle as Bundle | undefined,
-    receipt: latestArtifact?.latest_receipt as unknown | undefined,
     status: session.status
   };
+
+  if (latestArtifact?.latest_bundle) {
+    result.bundle = latestArtifact.latest_bundle as Bundle;
+  }
+  if (latestArtifact?.latest_receipt) {
+    result.receipt = latestArtifact.latest_receipt as unknown;
+  }
+
+  return result;
 }
 
 /**
@@ -115,22 +135,22 @@ export async function updateSession(
 
   // Prepare update data
   const updateData: {
-    query?: unknown;
-    inquiry_questions?: unknown;
-    inquiry_answers?: unknown;
+    query?: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput;
+    inquiry_questions?: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput;
+    inquiry_answers?: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput;
     status?: string;
   } = {};
 
   if (updates.query !== undefined) {
-    updateData.query = updates.query;
+    updateData.query = updates.query ? (updates.query as Prisma.InputJsonValue) : Prisma.JsonNull;
   }
 
   if (updates.inquiry?.questions !== undefined) {
-    updateData.inquiry_questions = updates.inquiry.questions;
+    updateData.inquiry_questions = updates.inquiry.questions as Prisma.InputJsonValue;
   }
 
   if (updates.inquiry?.answers !== undefined) {
-    updateData.inquiry_answers = updates.inquiry.answers;
+    updateData.inquiry_answers = updates.inquiry.answers as Prisma.InputJsonValue;
   }
 
   if (updates.status !== undefined) {
@@ -151,7 +171,7 @@ export async function updateSession(
 
   // Update artifacts if bundle/receipt provided
   if (updates.bundle || updates.receipt) {
-    const latestArtifact = session.artifacts[0];
+    const latestArtifact = session.artifacts?.[0];
     const bundleHash = (updates.bundle as Bundle | undefined)?.commitment?.bundle_hash || null;
 
     if (latestArtifact) {
@@ -159,8 +179,8 @@ export async function updateSession(
       await prisma.artifact.update({
         where: { id: latestArtifact.id },
         data: {
-          latest_bundle: (updates.bundle || latestArtifact.latest_bundle) as unknown,
-          latest_receipt: (updates.receipt || latestArtifact.latest_receipt) as unknown,
+          latest_bundle: (updates.bundle || latestArtifact.latest_bundle) as Prisma.InputJsonValue,
+          latest_receipt: (updates.receipt || latestArtifact.latest_receipt) as Prisma.InputJsonValue,
           latest_bundle_hash: bundleHash || latestArtifact.latest_bundle_hash,
           updated_at: new Date()
         }
@@ -170,8 +190,8 @@ export async function updateSession(
       await prisma.artifact.create({
         data: {
           session_id: id,
-          latest_bundle: updates.bundle as unknown,
-          latest_receipt: updates.receipt as unknown,
+          latest_bundle: updates.bundle as Prisma.InputJsonValue,
+          latest_receipt: updates.receipt as Prisma.InputJsonValue,
           latest_bundle_hash: bundleHash
         }
       });
@@ -183,17 +203,28 @@ export async function updateSession(
     orderBy: { updated_at: "desc" }
   });
 
-  const inquiryQuestions = session.inquiry_questions as SessionData["inquiry"]["questions"] | null;
-  const inquiryAnswers = session.inquiry_answers as SessionData["inquiry"]["answers"] | null;
+  type InquiryQuestions = Array<{
+    q_id: string;
+    text: string;
+    category?: string;
+  }>;
+  type InquiryAnswers = Array<{
+    q_id: string;
+    answer: string;
+    source: string;
+  }>;
 
-  return {
+  const inquiryQuestions = session.inquiry_questions ? (session.inquiry_questions as InquiryQuestions) : null;
+  const inquiryAnswers = session.inquiry_answers ? (session.inquiry_answers as InquiryAnswers) : null;
+
+  const result: SessionData = {
     id: session.id,
     createdAt: session.created_at.toISOString(),
-    query: session.query as SessionData["query"] | undefined,
-    inquiry: inquiryQuestions || inquiryAnswers
+    query: session.query ? (session.query as SessionData["query"]) : undefined,
+    inquiry: (inquiryQuestions || inquiryAnswers)
       ? {
-        questions: inquiryQuestions || [],
-        answers: inquiryAnswers || undefined,
+        questions: inquiryQuestions ?? [],
+        ...(inquiryAnswers ? { answers: inquiryAnswers } : {}),
         gate: {
           passed: !!inquiryAnswers,
           required: true,
@@ -201,10 +232,17 @@ export async function updateSession(
         }
       }
       : undefined,
-    bundle: updatedArtifact?.latest_bundle as Bundle | undefined,
-    receipt: updatedArtifact?.latest_receipt as unknown | undefined,
     status: session.status
   };
+
+  if (updatedArtifact?.latest_bundle) {
+    result.bundle = updatedArtifact.latest_bundle as Bundle;
+  }
+  if (updatedArtifact?.latest_receipt) {
+    result.receipt = updatedArtifact.latest_receipt as unknown;
+  }
+
+  return result;
 }
 
 /**
@@ -223,7 +261,7 @@ export async function createRevision(
       session_id: sessionId,
       parent_bundle_hash: parentBundleHash,
       child_bundle_hash: childBundleHash,
-      json_patch: jsonPatch
+      json_patch: jsonPatch as Prisma.InputJsonValue
     }
   });
 }

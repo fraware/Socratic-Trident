@@ -76,9 +76,9 @@ class MetricsStore {
       debate_fail_422_count: this.debateFail422Count,
       provider_error_count: this.providerErrorCount,
       avg_latency_ms: this.latencyCount > 0 ? Math.round(this.latencySum / this.latencyCount) : 0,
-      p50_latency_ms: Math.round(p50),
-      p95_latency_ms: Math.round(p95),
-      p99_latency_ms: Math.round(p99)
+      p50_latency_ms: Math.round(p50 ?? 0),
+      p95_latency_ms: Math.round(p95 ?? 0),
+      p99_latency_ms: Math.round(p99 ?? 0)
     };
   }
 

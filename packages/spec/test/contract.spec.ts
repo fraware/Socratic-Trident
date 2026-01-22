@@ -11,7 +11,94 @@
  */
 
 import { describe, it, expect } from "vitest";
-import type { Bundle, Receipt } from "@trident/verifier/src/types.js";
+
+// Type definitions (matching @trident/verifier/src/types.ts)
+// Defined locally to avoid circular dependency with @trident/verifier
+// These types are only used for test validation, not runtime code
+interface Bundle {
+  bundle_id?: string;
+  bundle_version: string;
+  commitment?: {
+    bundle_hash: string;
+    merkle_root: string;
+    ledger_receipt?: LedgerReceipt;
+  };
+  query?: unknown;
+  inquiry?: {
+    questions?: unknown;
+    answers?: unknown;
+  };
+  debate?: {
+    debate_config?: unknown;
+    debate_output?: unknown;
+  };
+  evidence_context?: {
+    pack?: unknown;
+  };
+  display?: {
+    what_user_saw?: unknown;
+  };
+  revision?: unknown;
+  privacy?: {
+    redaction_manifest?: unknown;
+  };
+  [key: string]: unknown;
+}
+
+interface Receipt {
+  receipt_version: string;
+  bundle_hash: string;
+  commit_id: string;
+  commitment_record: CommitmentRecord;
+  inclusion_proof: InclusionProof;
+  merkle_root: string;
+  sth: SignedTreeHead;
+  verifier_hints?: {
+    canonicalization?: string;
+    hash_alg?: string;
+    ledger_log_hashing?: string;
+    merkle_alg?: string;
+  };
+}
+
+interface CommitmentRecord {
+  bundle_hash: string;
+  commit_id: string;
+  commit_version: string;
+  dataset_tag: string | null;
+  merkle_root: string;
+  prev_bundle_hash: string | null;
+  publisher: {
+    pubkey_ed25519: string;
+    publisher_id: string;
+    sig_ed25519: string;
+  };
+  submitted_at: string;
+  visibility: string;
+}
+
+interface InclusionProof {
+  audit_path: string[];
+  leaf_hash: string;
+  leaf_index: number;
+  proof_version: string;
+  tree_size: number;
+}
+
+interface SignedTreeHead {
+  pubkey_ed25519: string;
+  root_hash: string;
+  signature: string;
+  sth_version: string;
+  timestamp: string;
+  tree_size: number;
+}
+
+interface LedgerReceipt {
+  commit_id: string;
+  inclusion_proof: InclusionProof;
+  sth: SignedTreeHead;
+}
 
 /**
  * Validates that a bundle contains all required paths for UI consumption.

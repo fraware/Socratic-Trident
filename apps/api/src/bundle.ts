@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { recomputeBundleCommitment, formatHashString } from "@trident/verifier/src/bundle.js";
+import { recomputeBundleCommitment, formatHashString } from "@trident/verifier";
 import { runDebate, type DebateInput } from "@trident/debate-engine";
 import { buildEvidencePack, flattenEvidencePack, type EvidencePack } from "@trident/evidence-pack";
 import { judgeDebateOutput, type JudgeResult } from "@trident/judge";
@@ -153,7 +153,7 @@ export async function generateDebateOutput(
       ...(ablationConfig?.stance_provider_map ? { stance_provider_map: ablationConfig.stance_provider_map } : {}),
       time_budget_ms: 8000,
       evidence_strictness: evidenceStrictness,
-      synthesis_style: ablationConfig?.synthesis_style
+      ...(ablationConfig?.synthesis_style ? { synthesis_style: ablationConfig.synthesis_style } : {})
     },
     evidence_pack: [], // Legacy: kept empty, use evidence_pack_refs instead
     evidence_pack_refs: evidencePackRefs,
@@ -165,13 +165,13 @@ export async function generateDebateOutput(
   // Handle hard_fail mode: return error with stable error shape
   if (!result.success) {
     const error = result.error;
-    if (error?.evidence_violations) {
-      // This is an evidence discipline hard_fail error
+    // Check if this is an evidence discipline hard_fail error by checking error message
+    if (error?.error && typeof error.error === "string" && error.error.includes("Evidence discipline violations")) {
       throw {
         code: "EVIDENCE_STRICT_FAIL",
-        violations: error.evidence_violations,
+        violations: [],
         message: error.error,
-        details: error.details
+        details: error.details || []
       };
     }
     throw new Error(`Debate engine failed: ${error?.error || "Unknown error"}`);
@@ -371,7 +371,7 @@ export async function assembleBundle(
 
   // Initialize display.what_user_saw if needed
   if (!bundle.display) {
-    bundle.display = {} as Bundle["display"];
+    bundle.display = { what_user_saw: {} } as NonNullable<Bundle["display"]>;
   }
   const displayObj = bundle.display as Record<string, unknown>;
   if (!displayObj.what_user_saw) {

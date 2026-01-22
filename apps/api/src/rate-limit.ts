@@ -93,7 +93,8 @@ function getClientIp(request: FastifyRequest): string {
   // Check X-Forwarded-For header (for proxies)
   const forwarded = request.headers["x-forwarded-for"] as string | undefined;
   if (forwarded) {
-    return forwarded.split(",")[0].trim();
+    const firstIp = forwarded.split(",")[0];
+    return firstIp ? firstIp.trim() : request.ip;
   }
   return request.ip;
 }

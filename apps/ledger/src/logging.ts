@@ -21,7 +21,8 @@ export function getRequestId(request: FastifyRequest): string {
     return existingId;
   }
   const newId = generateRequestId();
-  (request as Record<string, unknown>).requestId = newId;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (request as any).requestId = newId;
   return newId;
 }
 
@@ -58,11 +59,15 @@ export function createLogEntry(
  * Log structured entry.
  */
 export function logStructured(
-  logger: { info: (obj: unknown) => void; warn: (obj: unknown) => void; error: (obj: unknown) => void; debug: (obj: unknown) => void },
+  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void },
   entry: StructuredLog
 ): void {
   const logFn = logger[entry.level] || logger.info;
-  logFn(entry);
+  if (logFn) {
+    logFn(entry);
+  } else {
+    logger.info(entry);
+  }
 }
 
 /**
@@ -70,7 +75,8 @@ export function logStructured(
  */
 export async function requestIdHook(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   const requestId = getRequestId(request);
-  (request as Record<string, unknown>).requestId = requestId;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (request as any).requestId = requestId;
   reply.header("X-Request-ID", requestId);
 }
 
@@ -78,7 +84,7 @@ export async function requestIdHook(request: FastifyRequest, reply: FastifyReply
  * Log request start.
  */
 export function logRequestStart(
-  logger: { info: (obj: unknown) => void },
+  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void },
   request: FastifyRequest,
   metadata?: Record<string, unknown>
 ): void {
@@ -102,7 +108,7 @@ export function logRequestStart(
  * Log request end.
  */
 export function logRequestEnd(
-  logger: { info: (obj: unknown) => void; warn: (obj: unknown) => void; error: (obj: unknown) => void },
+  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void },
   request: FastifyRequest,
   reply: FastifyReply,
   startTime: number,

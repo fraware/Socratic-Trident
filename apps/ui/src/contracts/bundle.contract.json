@@ -1,0 +1,314 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "socratic-trident/bundle",
+  "title": "ResponseBundle",
+  "description": "Contract for debate response bundle - validates fields the UI relies on",
+  "type": "object",
+  "required": ["session_id"],
+  "properties": {
+    "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Session identifier (required for all bundles)"
+    },
+    "created_at": {
+      "type": "string",
+      "description": "ISO timestamp of bundle creation"
+    },
+    "commitment": {
+      "type": "object",
+      "description": "Cryptographic commitment for verification",
+      "properties": {
+        "bundle_hash": {
+          "type": "string",
+          "minLength": 1,
+          "description": "SHA-256 hash of the bundle content"
+        },
+        "merkle_root": {
+          "type": "string",
+          "description": "Merkle tree root hash"
+        },
+        "algorithm": {
+          "type": "string",
+          "description": "Hash algorithm used (e.g., sha256)"
+        }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "description": "Revision lineage for no-silent-edits contract",
+      "properties": {
+        "parent_bundle_hash": {
+          "type": "string",
+          "description": "Hash of the parent bundle (if revision)"
+        },
+        "json_patch_rfc6902": {
+          "type": "array",
+          "description": "RFC6902 JSON Patch operations",
+          "items": {
+            "type": "object",
+            "required": ["op", "path"],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": ["add", "remove", "replace", "move", "copy", "test"]
+              },
+              "path": {
+                "type": "string"
+              },
+              "value": {},
+              "from": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "revised_at": {
+          "type": "string"
+        }
+      }
+    },
+    "debate": {
+      "type": "object",
+      "description": "Debate output container",
+      "properties": {
+        "debate_output": {
+          "type": "object",
+          "description": "Structured debate result",
+          "required": ["positions"],
+          "properties": {
+            "positions": {
+              "type": "array",
+              "minItems": 2,
+              "description": "At least 2 positions required (default dissent)",
+              "items": {
+                "$ref": "#/$defs/position"
+              }
+            },
+            "synthesis": {
+              "$ref": "#/$defs/synthesis"
+            }
+          }
+        }
+      }
+    },
+    "positions": {
+      "type": "array",
+      "description": "Legacy flat positions array",
+      "items": {
+        "$ref": "#/$defs/position"
+      }
+    },
+    "synthesis": {
+      "description": "Legacy flat synthesis object"
+    },
+    "evidence_context": {
+      "type": "object",
+      "description": "Evidence pack for citation lookup",
+      "properties": {
+        "pack": {
+          "type": "object",
+          "description": "Map of evidence ID to evidence item",
+          "additionalProperties": {
+            "$ref": "#/$defs/evidenceItem"
+          }
+        }
+      }
+    },
+    "display": {
+      "type": "object",
+      "description": "Display hints and warnings",
+      "properties": {
+        "warnings": {
+          "type": "array",
+          "description": "Warnings to show user (warn mode)",
+          "items": {
+            "$ref": "#/$defs/displayWarning"
+          }
+        },
+        "what_user_saw": {
+          "type": "object",
+          "properties": {
+            "warnings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/displayWarning"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "position": {
+      "type": "object",
+      "required": ["stance"],
+      "properties": {
+        "stance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Position stance (PROPONENT, DEVILS_ADVOCATE, pro, con, alt, etc.)"
+        },
+        "title": {
+          "type": "string"
+        },
+        "argument": {
+          "type": "string"
+        },
+        "key_claims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/claim"
+          }
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/claim"
+          }
+        },
+        "vulnerabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "what_would_change_mind": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "uncertainty_note": {
+          "type": "string"
+        }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "required": ["text"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Claim text content"
+        },
+        "supported_by": {
+          "type": "array",
+          "description": "Evidence IDs supporting this claim",
+          "items": {
+            "type": "string"
+          }
+        },
+        "uncertainty_note": {
+          "type": "string"
+        }
+      }
+    },
+    "synthesis": {
+      "type": "object",
+      "description": "Synthesis of debate positions",
+      "properties": {
+        "common_ground": {
+          "type": "array",
+          "description": "Points of agreement",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cruxes": {
+          "type": "array",
+          "description": "Key disagreement points",
+          "items": {
+            "type": "string"
+          }
+        },
+        "minimal_answer": {
+          "type": "string",
+          "description": "Shortest defensible answer"
+        },
+        "next_questions": {
+          "type": "array",
+          "description": "Questions to resolve cruxes",
+          "items": {
+            "type": "string"
+          }
+        },
+        "summary": {
+          "type": "string"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "media_type": {
+          "type": "string"
+        }
+      }
+    },
+    "evidenceItem": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "retrieved_at": {
+          "type": "string"
+        }
+      }
+    },
+    "displayWarning": {
+      "type": "object",
+      "required": ["message"],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claim_text": {
+          "type": "string"
+        },
+        "evidence_id": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -13,6 +13,12 @@ import { verifyDisclosedLeaves } from "./disclosure.js";
 import { verifyRevisionChain } from "./revision.js";
 import type { Bundle, Receipt, DisclosedLeaves, VerificationResult } from "./types.js";
 
+// Re-export types for convenience
+export type { Bundle, Receipt, DisclosedLeaves, VerificationResult };
+
+// Re-export bundle utilities
+export { recomputeBundleCommitment, formatHashString } from "./bundle.js";
+
 /**
  * Verify a receipt against a bundle.
  * Performs all verification checks:
@@ -179,14 +185,14 @@ export async function verifyConformanceVector(
     if (input.receiptPath) {
       const receipt = loadReceipt(input.receiptPath);
       const result = verifyReceipt(bundle, receipt);
-    if (result.ok) {
-      return { ok: true };
-    } else {
-      return {
-        ok: false,
-        warnings: result.errors
-      };
-    }
+      if (result.ok) {
+        return { ok: true };
+      } else {
+        return {
+          ok: false,
+          warnings: result.errors
+        };
+      }
     }
 
     // Otherwise, just verify bundle structure is valid

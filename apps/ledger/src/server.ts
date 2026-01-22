@@ -25,12 +25,14 @@ const fastify = Fastify({
 fastify.addHook("onRequest", requestIdHook);
 fastify.addHook("onRequest", async (request) => {
   const startTime = Date.now();
-  (request as Record<string, unknown>).startTime = startTime;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (request as any).startTime = startTime;
   logRequestStart(fastify.log, request);
 });
 
 fastify.addHook("onResponse", async (request, reply) => {
-  const startTime = (request as Record<string, unknown>).startTime as number | undefined;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const startTime = (request as any).startTime as number | undefined;
   if (startTime) {
     logRequestEnd(fastify.log, request, reply, startTime);
   }

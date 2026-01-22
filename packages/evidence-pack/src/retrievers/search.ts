@@ -69,7 +69,7 @@ export class SearchRetriever implements Retriever {
     // Convert SearchResult[] to EvidenceRef[]
     const timestamp = new Date().toISOString();
     const evidenceRefs: EvidenceRef[] = searchResults
-      .map((result) => {
+      .map((result): EvidenceRef | null => {
         // Filter by domain_allowlist if provided
         if (constraints?.domain_allowlist && constraints.domain_allowlist.length > 0) {
           const urlDomain = new URL(result.url).hostname;
@@ -105,9 +105,9 @@ export class SearchRetriever implements Retriever {
             source: "search",
             retrieved_by: this.searchAdapter.name,
             retrieval_timestamp: result.retrieved_at || timestamp,
-            confidence: result.provider_meta?.confidence || null,
-            provider: result.provider_meta?.provider || this.searchAdapter.name,
-            request_id: result.provider_meta?.request_id || null
+            confidence: result.provider_meta?.confidence ?? null,
+            provider: result.provider_meta?.provider ?? this.searchAdapter.name,
+            request_id: result.provider_meta?.request_id ?? null
           }
         };
       })
@@ -120,13 +120,16 @@ export class SearchRetriever implements Retriever {
     // Cache results
     if (this.cacheEnabled) {
       const cacheKey = `${query}:${k}:${recency_days || "none"}`;
-      searchCache.set(cacheKey, {
+      const cacheEntry: CacheEntry = {
         results: evidenceRefs,
         timestamp: Date.now(),
         query,
-        k,
-        recency_days
-      });
+        k
+      };
+      if (recency_days !== undefined) {
+        cacheEntry.recency_days = recency_days;
+      }
+      searchCache.set(cacheKey, cacheEntry);
 
       // Clean up old cache entries (keep cache size reasonable)
       if (searchCache.size > 100) {
@@ -135,7 +138,10 @@ export class SearchRetriever implements Retriever {
         // Remove oldest 20% of entries
         const toRemove = Math.floor(entries.length * 0.2);
         for (let i = 0; i < toRemove; i++) {
-          searchCache.delete(entries[i][0]);
+          const entry = entries[i];
+          if (entry) {
+            searchCache.delete(entry[0]);
+          }
         }
       }
     }
@@ -172,6 +178,7 @@ export class SearchRetriever implements Retriever {
       if (
         constraints?.min_confidence !== undefined &&
         ref.provenance.confidence !== null &&
+        ref.provenance.confidence !== undefined &&
         ref.provenance.confidence < constraints.min_confidence
       ) {
         return false;

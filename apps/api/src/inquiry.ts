@@ -32,11 +32,11 @@ export async function generateQuestions(
     const result = await generateInquiryQuestions(
       {
         query: userQuery,
-        constraints
+        constraints: constraints || {}
       },
       {
-        provider: process.env.MODEL_PROVIDER,
-        model: process.env.MODEL_NAME,
+        provider: process.env.MODEL_PROVIDER || "stub",
+        model: process.env.MODEL_NAME || "stub-model",
         temperature: 0.7
       }
     );
@@ -48,7 +48,7 @@ export async function generateQuestions(
       category: inferCategory(q.q_id, q.question),
       rationale: q.rationale,
       answer_type: q.answer_type,
-      allowed_values: q.allowed_values
+      ...(q.allowed_values ? { allowed_values: q.allowed_values } : {})
     }));
   } catch (error) {
     console.error("Failed to generate inquiry questions:", error);

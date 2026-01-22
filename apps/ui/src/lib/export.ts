@@ -1,0 +1,452 @@
+/**
+ * Export Service
+ * Client-side export utilities for generating audit-ready bundles
+ */
+
+import JSZip from "jszip";
+import type { ResponseBundle, CommitReceipt, Position, Synthesis, EvidenceItem } from "./types";
+import { UI_EXPECTED_VERSIONS } from "./config";
+import { getLastVersionHeaders } from "./api";
+
+// ============================================
+// Types
+// ============================================
+
+export interface ExportMeta {
+  exportedAt: string;
+  sessionId: string;
+  uiVersion: string;
+  gitCommit: string | null;
+  apiVersion: string | null;
+  schemasVersion: string | null;
+  requestId: string | null;
+  expectedVersions: {
+    api: string;
+    schemas: string;
+  };
+  exportFormat: "v1";
+  includesDebugHistory: boolean;
+}
+
+export interface ExportOptions {
+  includeDebugHistory?: boolean;
+  debugHistory?: unknown[];
+}
+
+// ============================================
+// Version/Commit Detection
+// ============================================
+
+/**
+ * Get UI version from package or fallback
+ */
+function getUiVersion(): string {
+  return "0.1.0"; // Could be injected at build time
+}
+
+/**
+ * Get git commit hash if available (injected at build time)
+ */
+function getGitCommit(): string | null {
+  // Can be replaced at build time via define in vite.config.ts
+  // e.g., define: { __GIT_COMMIT__: JSON.stringify(process.env.GIT_COMMIT || null) }
+  if (typeof __GIT_COMMIT__ !== "undefined") {
+    return __GIT_COMMIT__;
+  }
+  return null;
+}
+
+// Declare for TypeScript
+declare const __GIT_COMMIT__: string | undefined;
+
+// ============================================
+// Content Generators
+// ============================================
+
+/**
+ * Generate plain text export content
+ */
+export function generatePlainText(bundle: ResponseBundle, receipt: CommitReceipt): string {
+  const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
+  const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
+  const bundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash;
+
+  let text = `SOCRATIC TRIDENT - DEBATE SUMMARY\n`;
+  text += `${"=".repeat(50)}\n\n`;
+  text += `Session ID: ${bundle.session_id}\n`;
+  text += `Generated: ${bundle.created_at ? new Date(bundle.created_at).toISOString() : "N/A"}\n`;
+  text += `Exported: ${new Date().toISOString()}\n\n`;
+
+  if (synthesis) {
+    text += `SYNTHESIS\n${"─".repeat(40)}\n\n`;
+    if (synthesis.minimal_answer) {
+      text += `Minimal Answer:\n${synthesis.minimal_answer}\n\n`;
+    }
+    if (synthesis.common_ground?.length) {
+      text += `Common Ground:\n${synthesis.common_ground.map((g) => `  • ${g}`).join("\n")}\n\n`;
+    }
+    if (synthesis.cruxes?.length) {
+      text += `Key Cruxes:\n${synthesis.cruxes.map((c) => `  • ${c}`).join("\n")}\n\n`;
+    }
+    if (synthesis.next_questions?.length) {
+      text += `Questions for Further Inquiry:\n${synthesis.next_questions.map((q) => `  • ${q}`).join("\n")}\n\n`;
+    }
+  }
+
+  text += `POSITIONS (${positions.length})\n${"─".repeat(40)}\n\n`;
+  positions.forEach((pos, i) => {
+    text += `[${i + 1}] ${pos.stance.replace(/_/g, " ").toUpperCase()}`;
+    if (pos.title) text += ` - ${pos.title}`;
+    text += `\n`;
+    if (pos.argument) text += `\n${pos.argument}\n`;
+    const claims = pos.key_claims || pos.claims || [];
+    if (claims.length > 0) {
+      text += `\nKey Claims:\n`;
+      claims.forEach((c) => {
+        const claim = typeof c === "string" ? { text: c } : c;
+        text += `  • ${claim.text}\n`;
+        if (claim.supported_by?.length) {
+          text += `    [Citations: ${claim.supported_by.join(", ")}]\n`;
+        }
+      });
+    }
+    const vulnerabilities = pos.vulnerabilities || pos.what_would_change_mind || [];
+    if (vulnerabilities.length > 0) {
+      text += `\nWhat would change this view:\n`;
+      vulnerabilities.forEach((v) => {
+        text += `  • ${v}\n`;
+      });
+    }
+    text += `\n`;
+  });
+
+  text += `VERIFICATION RECEIPT\n${"─".repeat(40)}\n\n`;
+  text += `Commit ID: ${receipt.commit_id}\n`;
+  if (bundleHash) text += `Bundle Hash: ${bundleHash}\n`;
+  if (receipt.merkle_root || receipt.sth?.root_hash) {
+    text += `Merkle Root: ${receipt.merkle_root || receipt.sth?.root_hash}\n`;
+  }
+  if (receipt.timestamp) text += `Timestamp: ${receipt.timestamp}\n`;
+
+  text += `\n${"=".repeat(50)}\n`;
+  text += `Exported by Socratic Trident UI v${getUiVersion()}\n`;
+  text += `For verification: st-verify receipt --bundle bundle.json --receipt receipt.json\n`;
+
+  return text;
+}
+
+/**
+ * Generate print-friendly HTML export
+ */
+export function generateExportHtml(bundle: ResponseBundle, receipt: CommitReceipt): string {
+  const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
+  const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
+  const evidencePack = bundle.evidence_context?.pack || {};
+  const bundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash || receipt.leaf_hash;
+  const merkleRoot = bundle.commitment?.merkle_root || receipt.merkle_root || receipt.sth?.root_hash;
+
+  const escapeHtml = (str: string) =>
+    str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  let html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Socratic Trident - ${escapeHtml(bundle.session_id)}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      line-height: 1.6; 
+      color: #1a1a2e; 
+      background: #fff;
+      padding: 2rem;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    h1 { font-size: 1.75rem; margin-bottom: 0.5rem; }
+    h2 { font-size: 1.25rem; border-bottom: 2px solid #e0e0e0; padding-bottom: 0.5rem; margin: 2rem 0 1rem; }
+    h3 { font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: #666; margin-bottom: 0.5rem; }
+    p { margin-bottom: 1rem; }
+    .header { border-bottom: 2px solid #1a1a2e; padding-bottom: 1rem; margin-bottom: 2rem; }
+    .meta { font-size: 0.875rem; color: #666; }
+    .synthesis-box { background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem; }
+    .position { background: #fff; border: 1px solid #e0e0e0; border-radius: 0.5rem; padding: 1.5rem; margin-bottom: 1rem; }
+    .position-pro { border-left: 4px solid #22c55e; }
+    .position-con { border-left: 4px solid #f97316; }
+    .position-alt { border-left: 4px solid #8b5cf6; }
+    .stance-badge { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+    .stance-pro { background: #dcfce7; color: #166534; }
+    .stance-con { background: #ffedd5; color: #9a3412; }
+    .stance-alt { background: #f3e8ff; color: #6b21a8; }
+    ul { margin-left: 1.5rem; margin-bottom: 1rem; }
+    li { margin-bottom: 0.5rem; }
+    .citation { font-family: monospace; font-size: 0.75rem; background: #f0f0f0; padding: 0.125rem 0.375rem; border-radius: 0.25rem; }
+    .receipt { background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 0.5rem; padding: 1.5rem; font-family: monospace; font-size: 0.875rem; }
+    .receipt-row { display: flex; margin-bottom: 0.5rem; }
+    .receipt-label { width: 120px; color: #666; }
+    .receipt-value { flex: 1; word-break: break-all; }
+    .footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #e0e0e0; font-size: 0.75rem; color: #666; }
+    @media print {
+      body { padding: 0; }
+      .position { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1>Socratic Trident - Debate Summary</h1>
+    <p class="meta">Session: ${escapeHtml(bundle.session_id)} | Generated: ${bundle.created_at ? new Date(bundle.created_at).toLocaleString() : "N/A"}</p>
+  </header>`;
+
+  if (synthesis) {
+    html += `<section><h2>Synthesis</h2>`;
+    if (synthesis.minimal_answer) {
+      html += `<h3>Minimal Answer</h3><div class="synthesis-box"><p>${escapeHtml(synthesis.minimal_answer)}</p></div>`;
+    }
+    if (synthesis.common_ground?.length) {
+      html += `<h3>Common Ground</h3><ul>${synthesis.common_ground.map((g) => `<li>${escapeHtml(g)}</li>`).join("")}</ul>`;
+    }
+    if (synthesis.cruxes?.length) {
+      html += `<h3>Key Cruxes</h3><ul>${synthesis.cruxes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
+    }
+    if (synthesis.next_questions?.length) {
+      html += `<h3>Questions for Further Inquiry</h3><ul>${synthesis.next_questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>`;
+    }
+    html += `</section>`;
+  }
+
+  html += `<section><h2>Positions (${positions.length})</h2>`;
+  positions.forEach((pos) => {
+    const isPro = pos.stance.toLowerCase().includes("pro");
+    const isCon = pos.stance.toLowerCase().includes("con") || pos.stance.toLowerCase().includes("devil");
+    const posClass = isPro ? "position-pro" : isCon ? "position-con" : "position-alt";
+    const badgeClass = isPro ? "stance-pro" : isCon ? "stance-con" : "stance-alt";
+
+    html += `<article class="position ${posClass}">`;
+    html += `<span class="stance-badge ${badgeClass}">${escapeHtml(pos.stance.replace(/_/g, " "))}</span>`;
+    if (pos.title) html += `<strong style="margin-left:0.5rem">${escapeHtml(pos.title)}</strong>`;
+    if (pos.argument) html += `<p style="margin-top:1rem">${escapeHtml(pos.argument)}</p>`;
+
+    const claims = pos.key_claims || pos.claims || [];
+    if (claims.length > 0) {
+      html += `<h3 style="margin-top:1rem">Key Claims</h3><ul>`;
+      claims.forEach((c) => {
+        const claim = typeof c === "string" ? { text: c } : c;
+        html += `<li>${escapeHtml(claim.text)}`;
+        if (claim.supported_by?.length) {
+          html += ` ${claim.supported_by.map((id) => `<span class="citation">${escapeHtml(id)}</span>`).join(" ")}`;
+        }
+        html += `</li>`;
+      });
+      html += `</ul>`;
+    }
+
+    const vulnerabilities = pos.vulnerabilities || pos.what_would_change_mind || [];
+    if (vulnerabilities.length > 0) {
+      html += `<h3>What Would Change This View</h3><ul>${vulnerabilities.map((v) => `<li>${escapeHtml(v)}</li>`).join("")}</ul>`;
+    }
+    html += `</article>`;
+  });
+  html += `</section>`;
+
+  // Evidence section
+  const evidenceIds = Object.keys(evidencePack);
+  if (evidenceIds.length > 0) {
+    html += `<section><h2>Evidence Sources (${evidenceIds.length})</h2><ul>`;
+    evidenceIds.forEach((id) => {
+      const ev = evidencePack[id];
+      html += `<li><span class="citation">${escapeHtml(id)}</span>: `;
+      html += ev.title ? escapeHtml(ev.title) : "(Untitled)";
+      if (ev.url) html += ` — <a href="${escapeHtml(ev.url)}">${escapeHtml(ev.url)}</a>`;
+      html += `</li>`;
+    });
+    html += `</ul></section>`;
+  }
+
+  html += `<section><h2>Verification Receipt</h2><div class="receipt">`;
+  html += `<div class="receipt-row"><span class="receipt-label">Commit ID:</span><span class="receipt-value">${escapeHtml(receipt.commit_id)}</span></div>`;
+  if (bundleHash) html += `<div class="receipt-row"><span class="receipt-label">Bundle Hash:</span><span class="receipt-value">${escapeHtml(bundleHash)}</span></div>`;
+  if (merkleRoot) html += `<div class="receipt-row"><span class="receipt-label">Merkle Root:</span><span class="receipt-value">${escapeHtml(merkleRoot)}</span></div>`;
+  if (receipt.timestamp) html += `<div class="receipt-row"><span class="receipt-label">Timestamp:</span><span class="receipt-value">${escapeHtml(receipt.timestamp)}</span></div>`;
+  html += `</div></section>`;
+
+  html += `<footer class="footer">
+    <p>Exported by Socratic Trident UI v${getUiVersion()} on ${new Date().toISOString()}</p>
+    <p>For full verification: <code>st-verify receipt --bundle bundle-${escapeHtml(bundle.session_id)}.json --receipt receipt-${escapeHtml(bundle.session_id)}.json</code></p>
+  </footer>
+</body>
+</html>`;
+
+  return html;
+}
+
+/**
+ * Generate export metadata
+ */
+export function generateExportMeta(
+  bundle: ResponseBundle,
+  options: ExportOptions = {}
+): ExportMeta {
+  const versionHeaders = getLastVersionHeaders();
+
+  return {
+    exportedAt: new Date().toISOString(),
+    sessionId: bundle.session_id,
+    uiVersion: getUiVersion(),
+    gitCommit: getGitCommit(),
+    apiVersion: versionHeaders?.apiVersion || null,
+    schemasVersion: versionHeaders?.schemasVersion || null,
+    requestId: versionHeaders?.requestId || null,
+    expectedVersions: {
+      api: UI_EXPECTED_VERSIONS.display.api,
+      schemas: UI_EXPECTED_VERSIONS.display.schemas,
+    },
+    exportFormat: "v1",
+    includesDebugHistory: options.includeDebugHistory ?? false,
+  };
+}
+
+/**
+ * Sanitize bundle for export (remove sensitive data)
+ */
+function sanitizeBundle(bundle: ResponseBundle): ResponseBundle {
+  // Create a deep copy without any potential auth/sensitive fields
+  const sanitized = JSON.parse(JSON.stringify(bundle));
+  
+  // Remove any fields that might contain sensitive data
+  delete sanitized._authToken;
+  delete sanitized._internal;
+  
+  return sanitized;
+}
+
+/**
+ * Sanitize receipt for export
+ */
+function sanitizeReceipt(receipt: CommitReceipt): CommitReceipt {
+  const sanitized = JSON.parse(JSON.stringify(receipt));
+  delete sanitized._authToken;
+  delete sanitized._internal;
+  return sanitized;
+}
+
+// ============================================
+// ZIP Export
+// ============================================
+
+export interface ExportZipResult {
+  blob: Blob;
+  filename: string;
+  files: string[];
+}
+
+/**
+ * Generate a deterministic ZIP archive containing all export artifacts
+ */
+export async function generateExportZip(
+  bundle: ResponseBundle,
+  receipt: CommitReceipt,
+  options: ExportOptions = {}
+): Promise<ExportZipResult> {
+  const zip = new JSZip();
+  const sessionId = bundle.session_id;
+  const files: string[] = [];
+
+  // 1. bundle-{sessionId}.json
+  const bundleFilename = `bundle-${sessionId}.json`;
+  const sanitizedBundle = sanitizeBundle(bundle);
+  zip.file(bundleFilename, JSON.stringify(sanitizedBundle, null, 2));
+  files.push(bundleFilename);
+
+  // 2. receipt-{sessionId}.json
+  const receiptFilename = `receipt-${sessionId}.json`;
+  const sanitizedReceipt = sanitizeReceipt(receipt);
+  zip.file(receiptFilename, JSON.stringify(sanitizedReceipt, null, 2));
+  files.push(receiptFilename);
+
+  // 3. export-{sessionId}.html
+  const htmlFilename = `export-${sessionId}.html`;
+  const htmlContent = generateExportHtml(bundle, receipt);
+  zip.file(htmlFilename, htmlContent);
+  files.push(htmlFilename);
+
+  // 4. export-{sessionId}.txt
+  const txtFilename = `export-${sessionId}.txt`;
+  const txtContent = generatePlainText(bundle, receipt);
+  zip.file(txtFilename, txtContent);
+  files.push(txtFilename);
+
+  // 5. meta-{sessionId}.json
+  const metaFilename = `meta-${sessionId}.json`;
+  const meta = generateExportMeta(bundle, options);
+  
+  // Optionally include debug history
+  const metaWithHistory = options.includeDebugHistory && options.debugHistory
+    ? { ...meta, debugHistory: options.debugHistory }
+    : meta;
+    
+  zip.file(metaFilename, JSON.stringify(metaWithHistory, null, 2));
+  files.push(metaFilename);
+
+  // Generate ZIP with deterministic settings
+  const blob = await zip.generateAsync({
+    type: "blob",
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 },
+    // Use consistent date for determinism (export timestamp)
+    comment: `Socratic Trident Export - ${sessionId}`,
+  });
+
+  return {
+    blob,
+    filename: `socratic-trident-${sessionId}.zip`,
+    files,
+  };
+}
+
+/**
+ * Trigger download of the export ZIP
+ */
+export async function downloadExportZip(
+  bundle: ResponseBundle,
+  receipt: CommitReceipt,
+  options: ExportOptions = {}
+): Promise<ExportZipResult> {
+  const result = await generateExportZip(bundle, receipt, options);
+  
+  // Create download link
+  const url = URL.createObjectURL(result.blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = result.filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  
+  return result;
+}
+
+/**
+ * Open HTML export in new window for Print → Save as PDF
+ */
+export function openHtmlForPdf(bundle: ResponseBundle, receipt: CommitReceipt): void {
+  const html = generateExportHtml(bundle, receipt);
+  const blob = new Blob([html], { type: "text/html" });
+  const url = URL.createObjectURL(blob);
+  
+  const printWindow = window.open(url, "_blank");
+  if (printWindow) {
+    printWindow.onload = () => {
+      // Give a moment for styles to load, then trigger print
+      setTimeout(() => {
+        printWindow.print();
+      }, 500);
+    };
+  }
+  
+  // Cleanup after a delay
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

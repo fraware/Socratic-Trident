@@ -4,7 +4,7 @@
 
 import { getPrompt, PROMPTS } from "@trident/prompts";
 import { createProviderInstance, type ModelProvider, type ModelRunLock } from "@trident/model-providers";
-import { flattenEvidencePack, type EvidencePack } from "@trident/evidence-pack";
+import { flattenEvidencePack, type EvidencePack, type EvidenceRef } from "@trident/evidence-pack";
 import { validateAndRepairPosition, validateAndRepairSynthesis } from "./repair.js";
 import {
   checkEvidenceDisciplineForPositions,
@@ -20,7 +20,8 @@ import type {
   DebateError,
   ArgumentGraph,
   DebateScorecard,
-  DebateTrace
+  DebateTrace,
+  EvidenceItem
 } from "./types.js";
 
 export interface OrchestratorResult {
@@ -121,40 +122,42 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
     // 2. Check evidence discipline
     // Use full EvidencePack structure if available (has provenance for decoy detection)
     // Otherwise fall back to evidence_pack_refs or legacy evidence_pack
-    let evidencePackForCheck: Array<{ evidence_id: string; provenance?: { source?: string } }>;
+    let evidencePackForCheck: EvidenceItem[] | EvidenceRef[];
     if (input.evidence_pack_full) {
       // Use full EvidencePack structure (preferred - has provenance.source for decoy detection)
       const flattened = flattenEvidencePack(input.evidence_pack_full);
-      evidencePackForCheck = flattened.map((ref) => ({
-        evidence_id: ref.evidence_id,
-        provenance: ref.provenance
-      }));
+      evidencePackForCheck = flattened;
     } else if (input.evidence_pack_refs && input.evidence_pack_refs.length > 0) {
       // Convert evidence_pack_refs to format expected by checker
       // Note: evidence_pack_refs doesn't include provenance, so we can't detect decoy citations
       // This is a limitation - ideally we'd pass the full EvidencePack structure
       evidencePackForCheck = input.evidence_pack_refs.map((ref) => ({
         evidence_id: ref.evidence_id,
+        uri: ref.uri,
+        title: ref.title ?? null,
+        snippet: ref.snippet ?? null,
+        retrieved_at: null,
+        hash_of_content_or_snippet: ref.hash_of_content_or_snippet,
         provenance: {
-          source: "manual" as const // Default to manual for evidence_pack_refs (limitation)
+          source: "manual" as const, // Default to manual for evidence_pack_refs (limitation)
+          retrieved_by: null,
+          retrieval_timestamp: null,
+          confidence: null,
+          provider: null,
+          request_id: null
         }
       }));
     } else {
-      // Use legacy evidence_pack format
-      evidencePackForCheck = input.evidence_pack.map((item) => ({
-        evidence_id: item.evidence_id,
-        provenance: {
-          source: "manual" as const // Legacy format doesn't have provenance
-        }
-      }));
+      // Use legacy evidence_pack format - pass EvidenceItem[] directly
+      evidencePackForCheck = input.evidence_pack;
     }
 
     const evidenceCheck = checkEvidenceDisciplineForPositions(positions, evidencePackForCheck);
-    
+
     // Handle violations based on strictness mode
     if (!evidenceCheck.valid) {
       trace.errors.push(`Evidence discipline violations: ${evidenceCheck.violations.length}`);
-      
+
       // For hard_fail mode, attempt one repair pass, then fail if violations remain
       if (evidenceStrictness === "hard_fail") {
         // TODO: Implement repair pass (could regenerate positions with stricter prompts)
@@ -163,8 +166,7 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
           success: false,
           error: {
             error: "Evidence discipline violations (hard_fail mode)",
-            details: evidenceCheck.violations.map((v) => v.message),
-            evidence_violations: evidenceCheck.violations
+            details: evidenceCheck.violations.map((v) => v.message)
           }
         };
       }
@@ -208,7 +210,7 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
     const totalCalls = trace.persona_calls.length + 1; // +1 for synthesis
     const repairRate = totalCalls > 0 ? totalRepairs / totalCalls : 0;
     trace.repair_rate = repairRate;
-    
+
     if (repairRate > 0) {
       console.log(`[Debate Engine] Repair loop rate: ${repairRate.toFixed(2)} repairs per call (total: ${totalRepairs} repairs, ${totalCalls} calls)`);
     } else {

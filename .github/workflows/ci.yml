@@ -43,3 +43,13 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Install Playwright Browsers
+        run: pnpm --filter @trident/ui exec playwright install --with-deps
+        continue-on-error: true
+
+      - name: UI E2E Tests (Mock Mode)
+        run: pnpm --filter @trident/ui test:e2e
+        continue-on-error: true
+        # E2E tests run in mock mode by default for deterministic CI results
+        # Real backend E2E tests should be run manually or in staging environment

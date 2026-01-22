@@ -44,7 +44,7 @@ function extractBearerToken(request: FastifyRequest): string | null {
     return null;
   }
 
-  return parts[1];
+  return parts[1] || null;
 }
 
 /**
@@ -124,5 +124,6 @@ export async function authMiddleware(
   }
 
   // Store token in request for logging
-  (request as Record<string, unknown>).authToken = token.substring(0, 8) + "...";
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (request as any).authToken = token.substring(0, 8) + "...";
 }

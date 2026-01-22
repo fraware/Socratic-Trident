@@ -7,6 +7,8 @@
  * Get API base URL from environment.
  */
 export function getApiBaseUrl(): string {
+  // In Next.js, NEXT_PUBLIC_ variables are available on both client and server
+  // Server-side can also use non-prefixed variables
   if (typeof window !== "undefined") {
     // Client-side: use NEXT_PUBLIC_ variable
     return process.env.NEXT_PUBLIC_TRIDENT_API_BASE_URL || "http://localhost:4000";
@@ -19,6 +21,8 @@ export function getApiBaseUrl(): string {
  * Get Ledger base URL from environment.
  */
 export function getLedgerBaseUrl(): string {
+  // In Next.js, NEXT_PUBLIC_ variables are available on both client and server
+  // Server-side can also use non-prefixed variables
   if (typeof window !== "undefined") {
     // Client-side: use NEXT_PUBLIC_ variable
     return process.env.NEXT_PUBLIC_TRIDENT_LEDGER_BASE_URL || "http://localhost:4001";
