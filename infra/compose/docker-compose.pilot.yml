@@ -1,0 +1,198 @@
+version: "3.8"
+
+# Socratic Trident Pilot Deployment
+# One-command deploy stack with nginx reverse proxy
+#
+# Usage:
+#   docker compose -f infra/compose/docker-compose.pilot.yml --env-file infra/compose/.env up -d
+#
+# Or use convenience scripts:
+#   ./infra/scripts/pilot_up.sh
+#   ./infra/scripts/pilot_down.sh
+
+services:
+  # =============================================================================
+  # PostgreSQL Database
+  # =============================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: trident-pilot-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-trident}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trident_prod}
+      POSTGRES_DB: ${POSTGRES_DB:-trident}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trident}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - trident_net
+    restart: unless-stopped
+    # No ports exposed - internal only
+
+  # =============================================================================
+  # Ledger Service
+  # =============================================================================
+  ledger:
+    build:
+      context: ../..
+      dockerfile: infra/docker/ledger/Dockerfile
+    container_name: trident-pilot-ledger
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${LEDGER_PORT:-4001}
+      # Ledger base URL: internal service communication (not exposed publicly)
+      # Public access is via nginx at /ledger/
+      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://localhost:4001}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      LEDGER_PUBKEY_ED25519: ${LEDGER_PUBKEY_ED25519:-}
+      LEDGER_SECRETKEY_ED25519: ${LEDGER_SECRETKEY_ED25519:-}
+      LEDGER_LOG_PATH: /app/data/log.jsonl
+    volumes:
+      - ledger_data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:4001/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) })"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - trident_net
+    restart: unless-stopped
+    # No ports exposed - accessed via nginx reverse proxy
+
+  # =============================================================================
+  # API Service
+  # =============================================================================
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api/Dockerfile
+    container_name: trident-pilot-api
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://trident:trident_prod@postgres:5432/trident}
+      PORT: ${PORT:-4000}
+      # API base URL: with single-origin routing, this is the public nginx URL
+      # Internal service communication uses service names (ledger:4001)
+      TRIDENT_API_BASE_URL: ${TRIDENT_API_BASE_URL:-http://localhost}
+      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://ledger:4001}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      AUTH_TOKENS: ${AUTH_TOKENS:-}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-100}
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+      USE_DEBATE_ENGINE: ${USE_DEBATE_ENGINE:-true}
+      USE_REAL_MODELS: ${USE_REAL_MODELS:-false}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-stub}
+      MODEL_NAME: ${MODEL_NAME:-stub-model}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:4000/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) })"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - trident_net
+    restart: unless-stopped
+    # No ports exposed - accessed via nginx reverse proxy
+
+  # =============================================================================
+  # UI Service
+  # =============================================================================
+  ui:
+    build:
+      context: ../..
+      dockerfile: infra/docker/ui/Dockerfile
+    container_name: trident-pilot-ui
+    environment:
+      # UI runtime config: URLs should point to nginx proxy
+      # Default to localhost (can be overridden via .env for production)
+      # Format: http://nginx-host/v1 for API, http://nginx-host/ledger/v1 for Ledger
+      VITE_TRIDENT_API_BASE_URL: ${VITE_TRIDENT_API_BASE_URL:-http://localhost/v1}
+      VITE_TRIDENT_LEDGER_BASE_URL: ${VITE_TRIDENT_LEDGER_BASE_URL:-http://localhost/ledger/v1}
+      VITE_TRIDENT_AUTH_TOKEN: ${VITE_TRIDENT_AUTH_TOKEN:-}
+      VITE_ENABLE_DEBUG_PANEL: ${VITE_ENABLE_DEBUG_PANEL:-false}
+      VITE_ENABLE_LOCAL_CACHE: ${VITE_ENABLE_LOCAL_CACHE:-true}
+      VITE_ENABLE_FULL_VERIFIER: ${VITE_ENABLE_FULL_VERIFIER:-true}
+      VITE_VERIFIER_PUBLIC_KEY: ${VITE_VERIFIER_PUBLIC_KEY:-}
+      VITE_CACHE_TTL_MS: ${VITE_CACHE_TTL_MS:-86400000}
+      VITE_REQUEST_TIMEOUT_MS: ${VITE_REQUEST_TIMEOUT_MS:-30000}
+      VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
+    depends_on:
+      api:
+        condition: service_healthy
+      ledger:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    networks:
+      - trident_net
+    restart: unless-stopped
+    # No ports exposed - accessed via nginx reverse proxy
+
+  # =============================================================================
+  # Caddy Reverse Proxy (Automatic TLS)
+  # =============================================================================
+  caddy:
+    image: caddy:2-alpine
+    container_name: trident-pilot-caddy
+    volumes:
+      # Caddyfile (relative to compose file location)
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Caddy data (certificates, keys) - persistent volume
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"  # For HTTP/3 (QUIC)
+    depends_on:
+      api:
+        condition: service_healthy
+      ledger:
+        condition: service_healthy
+      ui:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    networks:
+      - trident_net
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  ledger_data:
+    driver: local
+  caddy_data:
+    driver: local
+    # Stores Let's Encrypt certificates and keys
+  caddy_config:
+    driver: local
+    # Stores Caddy configuration cache
+
+networks:
+  trident_net:
+    driver: bridge
+    name: trident_net
