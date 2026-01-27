@@ -141,8 +141,11 @@ cd Socratic-Trident
 pnpm install
 
 # Build all packages (required before running services)
-# On Windows, if you encounter NODIST_PREFIX errors, use: bash scripts/build-windows.sh
-pnpm build
+# Windows: Use Windows build script to handle NODIST_PREFIX errors
+bash scripts/build-windows.sh
+
+# Linux/Mac: Can use standard build
+# pnpm build
 
 # Start database
 docker-compose up postgres -d
@@ -169,7 +172,9 @@ pnpm --filter @trident/api dev     # Terminal 2: http://localhost:4000
 pnpm --filter @trident/ui dev      # Terminal 3: http://localhost:8080
 ```
 
-**Important**: Always run `pnpm build` before starting services. Some packages (like `@trident/prompts`) export compiled JavaScript that other packages import at runtime.
+**Important**: Always build all packages before starting services. Some packages (like `@trident/prompts`) export compiled JavaScript that other packages import at runtime.
+- **Windows**: Use `bash scripts/build-windows.sh` (handles NODIST_PREFIX errors)
+- **Linux/Mac**: Use `pnpm build`
 
 **See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete instructions, troubleshooting, and all workflows.**
 
