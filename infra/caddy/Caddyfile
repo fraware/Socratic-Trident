@@ -1,0 +1,240 @@
+# Caddyfile for Socratic Trident Pilot Deployment
+# Automatic TLS with Let's Encrypt via Caddy
+#
+# Usage:
+#   - For automatic TLS: Uncomment and configure the HTTPS server block below
+#   - For localhost/testing: Use the HTTP server block (already configured)
+#
+# Caddy automatically:
+#   - Obtains Let's Encrypt certificates
+#   - Renews certificates automatically
+#   - Handles HTTP -> HTTPS redirects
+#   - Provides OCSP stapling
+
+# Global options
+{
+    # Email for Let's Encrypt (required for production)
+    # Uncomment and set your email:
+    # email your-email@example.com
+    
+    # Automatic HTTPS (enabled by default)
+    # For localhost/testing, you can disable:
+    # auto_https off
+    
+    # Log level
+    log {
+        output stdout
+        format console
+        level INFO
+    }
+}
+
+# HTTP server (for localhost/testing or redirects to HTTPS)
+:80 {
+    # Health check endpoint
+    respond /health 200 {
+        body "ok"
+        close
+    }
+    
+    # For production with TLS: uncomment to redirect HTTP to HTTPS
+    # @http {
+    #     not path /health
+    # }
+    # redir @http https://{host}{uri} permanent
+    
+    # UI routes: / → UI service (SPA)
+    @ui {
+        path / /config.json /assets/*
+        not path /v1/* /api/* /ledger/*
+    }
+    handle @ui {
+        reverse_proxy ui:80 {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+        }
+    }
+    
+    # API routes: /v1/* → API service
+    # Preserve /v1 prefix when forwarding to API
+    handle /v1/* {
+        reverse_proxy api:4000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+            header_up X-Request-ID {http.request.header.X-Request-ID}
+            
+            # Expose headers to browser
+            header_down Access-Control-Expose-Headers "X-Request-ID, X-API-Version, X-Schemas-Version, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset"
+        }
+    }
+    
+    # API health check
+    handle /api/health {
+        reverse_proxy api:4000/health {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+            header_up X-Request-ID {http.request.header.X-Request-ID}
+            header_down Access-Control-Expose-Headers "X-Request-ID"
+        }
+    }
+    
+    # Ledger routes: /ledger/* → Ledger service
+    # Strip /ledger prefix when forwarding to ledger
+    handle_path /ledger/* {
+        reverse_proxy ledger:4001 {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+            header_up X-Request-ID {http.request.header.X-Request-ID}
+            
+            # Expose headers to browser
+            header_down Access-Control-Expose-Headers "X-Request-ID"
+        }
+    }
+    
+    # Ledger health check
+    handle /ledger/health {
+        reverse_proxy ledger:4001/health {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+            header_up X-Request-ID {http.request.header.X-Request-ID}
+            header_down Access-Control-Expose-Headers "X-Request-ID"
+        }
+    }
+    
+    # Fallback: serve UI for all other paths (SPA routing)
+    handle {
+        reverse_proxy ui:80 {
+            header_up Host {host}
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-For {remote}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+        }
+    }
+}
+
+# HTTPS server (automatic TLS with Let's Encrypt)
+# Uncomment and configure for production with a real domain
+# Replace 'yourdomain.com' with your actual domain
+#
+# yourdomain.com {
+#     # Automatic TLS (Let's Encrypt)
+#     # Caddy automatically:
+#     #   - Obtains certificate
+#     #   - Renews certificate (before expiry)
+#     #   - Handles HTTP -> HTTPS redirect
+#     
+#     # Security headers
+#     header {
+#         X-Frame-Options "SAMEORIGIN"
+#         X-Content-Type-Options "nosniff"
+#         X-XSS-Protection "1; mode=block"
+#         Referrer-Policy "strict-origin-when-cross-origin"
+#         Strict-Transport-Security "max-age=31536000; includeSubDomains"
+#     }
+#     
+#     # Health check endpoint
+#     respond /health 200 {
+#         body "ok"
+#         close
+#     }
+#     
+#     # UI routes: / → UI service (SPA)
+#     @ui {
+#         path / /config.json /assets/*
+#         not path /v1/* /api/* /ledger/*
+#     }
+#     handle @ui {
+#         reverse_proxy ui:80 {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote}
+#             header_up X-Forwarded-For {remote}
+#             header_up X-Forwarded-Proto https
+#             header_up X-Forwarded-Host {host}
+#         }
+#     }
+#     
+#     # API routes: /v1/* → API service
+#     handle /v1/* {
+#         uri strip_prefix /v1
+#         reverse_proxy api:4000 {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote}
+#             header_up X-Forwarded-For {remote}
+#             header_up X-Forwarded-Proto https
+#             header_up X-Forwarded-Host {host}
+#             header_up X-Request-ID {http.request.header.X-Request-ID}
+#             
+#             # Expose headers to browser
+#             header_down Access-Control-Expose-Headers "X-Request-ID, X-API-Version, X-Schemas-Version, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset"
+#         }
+#     }
+#     
+#     # API health check
+#     handle /api/health {
+#         reverse_proxy api:4000/health {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote}
+#             header_up X-Forwarded-For {remote}
+#             header_up X-Forwarded-Proto https
+#             header_up X-Forwarded-Host {host}
+#             header_up X-Request-ID {http.request.header.X-Request-ID}
+#             header_down Access-Control-Expose-Headers "X-Request-ID"
+#         }
+#     }
+#     
+#     # Ledger routes: /ledger/* → Ledger service
+#     handle /ledger/* {
+#         uri strip_prefix /ledger
+#         reverse_proxy ledger:4001 {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote}
+#             header_up X-Forwarded-For {remote}
+#             header_up X-Forwarded-Proto https
+#             header_up X-Forwarded-Host {host}
+#             header_up X-Request-ID {http.request.header.X-Request-ID}
+#             
+#             # Expose headers to browser
+#             header_down Access-Control-Expose-Headers "X-Request-ID"
+#         }
+#     }
+#     
+#     # Ledger health check
+#     handle /ledger/health {
+#         reverse_proxy ledger:4001/health {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote}
+#             header_up X-Forwarded-For {remote}
+#             header_up X-Forwarded-Proto https
+#             header_up X-Forwarded-Host {host}
+#             header_up X-Request-ID {http.request.header.X-Request-ID}
+#             header_down Access-Control-Expose-Headers "X-Request-ID"
+#         }
+#     }
+#     
+#     # Fallback: serve UI for all other paths (SPA routing)
+#     handle {
+#         reverse_proxy ui:80 {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote}
+#             header_up X-Forwarded-For {remote}
+#             header_up X-Forwarded-Proto https
+#             header_up X-Forwarded-Host {host}
+#         }
+#     }
+# }

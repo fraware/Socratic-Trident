@@ -1,0 +1,101 @@
+version: "3.8"
+
+# Docker Compose configuration for E2E testing with real backend
+# Usage: docker-compose -f docker-compose.e2e.yml up -d
+# Then run: pnpm test:e2e:real
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: socratic-trident-postgres-e2e
+    environment:
+      POSTGRES_USER: trident
+      POSTGRES_PASSWORD: trident_dev
+      POSTGRES_DB: trident
+      POSTGRES_HOST_AUTH_METHOD: md5
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_e2e_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trident"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - trident-e2e-network
+
+  ledger:
+    build:
+      context: .
+      dockerfile: apps/ledger/Dockerfile
+    container_name: socratic-trident-ledger-e2e
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: ${LEDGER_PORT:-4001}
+      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://localhost:4001}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:3000,http://localhost:5173,http://localhost:8081}
+      LEDGER_PUBLISHER_ID: ${LEDGER_PUBLISHER_ID:-}
+      LEDGER_PUBLISHER_PRIVATE_KEY: ${LEDGER_PUBLISHER_PRIVATE_KEY:-}
+    ports:
+      - "4001:4001"
+    networks:
+      - trident-e2e-network
+    volumes:
+      - ./apps/ledger:/app/apps/ledger
+      - ./packages:/app/packages
+      - /app/node_modules
+    command: pnpm --filter=@trident/ledger dev
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:4001/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: socratic-trident-api-e2e
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: postgresql://trident:trident_dev@postgres:5432/trident
+      PORT: ${PORT:-4000}
+      TRIDENT_API_BASE_URL: ${TRIDENT_API_BASE_URL:-http://localhost:4000}
+      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://ledger:4001}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:3000,http://localhost:5173,http://localhost:8081}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-stub}
+      MODEL_NAME: ${MODEL_NAME:-stub-model}
+      USE_REAL_MODELS: ${USE_REAL_MODELS:-false}
+      USE_DEBATE_ENGINE: ${USE_DEBATE_ENGINE:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ledger:
+        condition: service_healthy
+    networks:
+      - trident-e2e-network
+    volumes:
+      - ./apps/api:/app/apps/api
+      - ./packages:/app/packages
+      - /app/node_modules
+    command: sh -c "cd packages/db && pnpm db:generate && pnpm db:migrate:deploy && cd ../.. && pnpm --filter=@trident/api dev"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:4000/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  postgres_e2e_data:
+
+networks:
+  trident-e2e-network:
+    driver: bridge

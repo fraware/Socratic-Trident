@@ -28,11 +28,26 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      - name: Security audit
+        run: pnpm audit --audit-level=moderate
+        continue-on-error: false
+        # Fails on moderate+ severity vulnerabilities
+        # Review and fix before merging
+
       - name: Lint
         run: pnpm lint
 
       - name: Typecheck
         run: pnpm typecheck
+
+      - name: Validate Schema Compatibility
+        run: pnpm validate:schemas
+        # This step blocks merges if UI contracts drift from canonical schemas
+
+      - name: Contract Tests
+        run: pnpm --filter @trident/spec test
+        # This step blocks merges if contract tests fail
+        # Ensures API/UI contract is maintained and breaking changes require version bumps
 
       - name: Test
         run: pnpm test
@@ -46,10 +61,19 @@ jobs:
 
       - name: Install Playwright Browsers
         run: pnpm --filter @trident/ui exec playwright install --with-deps
-        continue-on-error: true
 
       - name: UI E2E Tests (Mock Mode)
-        run: pnpm --filter @trident/ui test:e2e
-        continue-on-error: true
-        # E2E tests run in mock mode by default for deterministic CI results
-        # Real backend E2E tests should be run manually or in staging environment
+        run: pnpm --filter @trident/ui test:e2e:mock
+        # E2E tests run in mock mode for deterministic CI results
+        # Real backend E2E tests should be run manually: pnpm e2e:real
+
+      - name: Upload Playwright Artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            apps/ui/playwright-report/
+            apps/ui/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

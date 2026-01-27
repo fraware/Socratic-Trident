@@ -72,11 +72,26 @@ When mock mode is enabled:
 
 All environment variables are prefixed with `VITE_` and must be set at build time.
 
+**Setup:**
+1. Copy `env.example` to `.env.local` (or `.env`)
+2. Configure the backend service URLs if different from defaults
+
+**Canonical Defaults:**
+- API: `http://localhost:4000` (via `VITE_TRIDENT_API_BASE_URL`)
+- Ledger: `http://localhost:4001` (via `VITE_TRIDENT_LEDGER_BASE_URL`)
+- UI Dev Server: `8080` (via `PORT`)
+
 **Required:**
 - `VITE_TRIDENT_API_BASE_URL`: Backend API base URL (default: `http://localhost:4000`)
 
 **Optional:**
 - `VITE_TRIDENT_LEDGER_BASE_URL`: Ledger service URL (default: `http://localhost:4001`)
+- `VITE_TRIDENT_AUTH_TOKEN`: Bearer token for authenticated requests
+- `VITE_TRIDENT_MOCK_API`: Enable mock API mode (`true`/`false`)
+- `VITE_ENABLE_DEBUG_PANEL`: Enable debug panel (`true`/`false`)
+- `VITE_ENABLE_FULL_VERIFIER`: Enable full cryptographic verification (`true`/`false`)
+
+See `env.example` for complete configuration options.
 - `VITE_TRIDENT_AUTH_TOKEN`: Bearer token for authenticated requests
 - `VITE_TRIDENT_MOCK_API`: Enable mock API mode (default: `false`)
 - `VITE_ENABLE_DEBUG_PANEL`: Show debug panel (default: `true` in dev, `false` in prod)
@@ -109,44 +124,51 @@ pnpm --filter @trident/ui test:watch
 
 ### E2E Tests (Playwright)
 
-**Mock Mode (Default - CI Safe):**
+Playwright tests are split into two projects for different testing scenarios:
 
-E2E tests run against the Mock API mode for deterministic, backend-free testing:
+**Mock Project (Default - CI Safe):**
+
+Runs against MSW (Mock Service Worker) for deterministic, backend-free testing. This is the default and runs in CI:
 
 ```bash
-# Run all E2E tests (mock mode is default)
+# Run mock E2E tests (default)
 pnpm --filter @trident/ui test:e2e
+# or explicitly:
+pnpm --filter @trident/ui test:e2e:mock
 
 # Run with UI mode for debugging
-pnpm --filter @trident/ui test:e2e --ui
+pnpm --filter @trident/ui test:e2e:mock --ui
 
 # Run a specific test file
-pnpm --filter @trident/ui test:e2e e2e/critical-flow.spec.ts
+pnpm --filter @trident/ui test:e2e:mock e2e/critical-flow.spec.ts
 ```
 
-**Real API Mode (Local Integration Testing):**
+**Real Project (Opt-in - Integration Testing):**
 
-Once you have a real backend running, you can run E2E tests against it:
+Runs against a live backend (API + Ledger) for integration validation. Requires backend services to be running:
 
 ```bash
-# Run against local backend
-E2E_REAL_API=true \
-  VITE_TRIDENT_API_BASE_URL=http://localhost:4000 \
-  pnpm --filter @trident/ui test:e2e
+# Option 1: Use the convenience script (recommended)
+# This starts docker-compose services, runs tests, and cleans up
+pnpm e2e:real
 
-# With authentication token
-E2E_REAL_API=true \
-  VITE_TRIDENT_API_BASE_URL=http://localhost:4000 \
-  VITE_TRIDENT_AUTH_TOKEN=your-token \
-  pnpm --filter @trident/ui test:e2e
+# Option 2: Manual setup
+# Start backend services first:
+docker-compose -f docker-compose.e2e.yml up -d
+# Wait for services to be ready, then:
+pnpm --filter @trident/ui test:e2e:real
 
 # With UI mode for debugging
-E2E_REAL_API=true \
-  VITE_TRIDENT_API_BASE_URL=http://localhost:4000 \
-  pnpm --filter @trident/ui test:e2e --ui
+pnpm --filter @trident/ui test:e2e:real --ui
+
+# Cleanup after manual setup
+docker-compose -f docker-compose.e2e.yml down
 ```
 
-**Note:** Real API mode is automatically disabled in CI to keep builds deterministic.
+**Note:** 
+- Mock project runs in CI and gates PRs
+- Real project is opt-in and requires backend infrastructure
+- Real API mode is automatically disabled in CI to keep builds deterministic
 
 ### Test Coverage
 
@@ -283,6 +305,8 @@ See `apps/ui/SECURITY_NOTES.md` for complete security documentation.
 ## Troubleshooting
 
 ### Port Already in Use
+
+**Port Conflicts:**
 
 If port 8080 is already in use:
 

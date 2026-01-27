@@ -37,8 +37,8 @@ export function ErrorPresenter({
 
   // Track error display on mount
   useEffect(() => {
-    trackErrorDisplayed(error.code, error.message, error.requestId ?? undefined);
-  }, [error.code, error.message, error.requestId]);
+    trackErrorDisplayed(error.code);
+  }, [error.code]);
 
   const copyErrorDetails = useCallback(() => {
     const details = {

@@ -1,8 +1,7 @@
-import { createRequire } from "module";
-
-const require = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const serialize = require("canonicalize") as (input: unknown) => string | undefined;
+// Import canonicalize - it's a CommonJS module with default export
+// TypeScript needs a type assertion because CommonJS default exports
+// are typed as namespaces in ES module context
+import canonicalizeModule from "canonicalize";
 
 /**
  * RFC8785-style JSON Canonicalization (subset) used across the project.
@@ -19,7 +18,10 @@ export function jcs(value: unknown): string {
   const normalized = normalizeStrings(value);
 
   // Use canonicalize library for RFC8785-style canonicalization
-  const out = serialize(normalized as any);
+  // canonicalize is a CommonJS default export function
+  // TypeScript sees it as a namespace, so we assert it's a function
+  const canonicalize = (canonicalizeModule as unknown as (input: unknown) => string | undefined);
+  const out = canonicalize(normalized as any);
   if (typeof out !== "string") {
     throw new Error("JCS canonicalization failed: value is not JSON-serializable");
   }

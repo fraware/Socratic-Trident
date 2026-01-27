@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import type { ResponseBundle, CommitReceipt } from "@/lib/types";
+import { CACHE_TTL_MS, ENABLE_LOCAL_CACHE } from "@/lib/config";
 
 const CACHE_PREFIX = "st-debate-cache-";
-const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 
 interface CachedDebateResult {
   bundle: ResponseBundle;
@@ -29,15 +29,16 @@ export function useDebateCache(sessionId: string | undefined): DebateCacheResult
 
   // Load from cache on mount
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || !ENABLE_LOCAL_CACHE) return;
 
     try {
       const key = getCacheKey(sessionId);
       const stored = localStorage.getItem(key);
       if (stored) {
         const cached: CachedDebateResult = JSON.parse(stored);
-        // Check TTL
-        if (Date.now() - cached.cachedAt < CACHE_TTL) {
+        // Check TTL using config value
+        const age = Date.now() - cached.cachedAt;
+        if (age < CACHE_TTL_MS && age >= 0) {
           setBundle(cached.bundle);
           setReceipt(cached.receipt);
           setIsFromCache(true);
@@ -54,7 +55,7 @@ export function useDebateCache(sessionId: string | undefined): DebateCacheResult
   // Cache new results
   const cacheDebateResult = useCallback(
     (newBundle: ResponseBundle, newReceipt: CommitReceipt) => {
-      if (!sessionId) return;
+      if (!sessionId || !ENABLE_LOCAL_CACHE) return;
 
       setBundle(newBundle);
       setReceipt(newReceipt);

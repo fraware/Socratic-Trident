@@ -2,10 +2,14 @@
  * Fastify server for the API orchestrator.
  */
 
+// Ensure NODE_ENV defaults to development for local dev
+if (!process.env.NODE_ENV) {
+  process.env.NODE_ENV = "development";
+}
+
 import Fastify, { type FastifyRequest, type FastifyReply } from "fastify";
 import cors from "@fastify/cors";
-import { createSession, getSession, updateSession } from "@trident/db/src/sessions.js";
-import { disconnectPrisma, getPrismaClient } from "@trident/db/src/index.js";
+import { createSession, getSession, updateSession, disconnectPrisma, getPrismaClient } from "@trident/db";
 import { generateQuestions } from "./inquiry.js";
 import { assembleBundle, computeBundleCommitment, generateDebateOutput, type DebateOutputWithConfig } from "./bundle.js";
 import type { DebateInput } from "@trident/debate-engine";
@@ -649,6 +653,12 @@ fastify.get<{ Params: { id: string } }>("/v1/sessions/:id", async (request, repl
 
 export async function start() {
   try {
+    // Validate environment variables BEFORE binding ports
+    // This ensures fast failure with aggregated error messages
+    const { validateEnvOrThrow } = await import("@trident/common");
+    const { API_ENV_SCHEMA } = await import("./env-schema.js");
+    validateEnvOrThrow(API_ENV_SCHEMA);
+
     // Register CORS plugin
     await fastify.register(cors, {
       origin: getAllowedOrigins(),

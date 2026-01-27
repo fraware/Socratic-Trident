@@ -1,9 +1,0 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://socratic-trident.org/schemas/rb.v1.schema.json",
-  "title": "Socratic Trident Response Bundle (rb.v1)",
-  "type": "object",
-  "additionalProperties": true
-}
-
-

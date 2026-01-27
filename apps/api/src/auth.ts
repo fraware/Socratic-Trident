@@ -3,7 +3,7 @@
  */
 
 import type { FastifyRequest, FastifyReply } from "fastify";
-import { getPrismaClient } from "@trident/db/src/index.js";
+import { getPrismaClient } from "@trident/db";
 
 /**
  * Auth configuration.

@@ -5,27 +5,26 @@ import { dirname, join } from "node:path";
 /**
  * Playwright E2E Configuration for Socratic Trident
  * 
- * Supports two modes:
- * 1. Mock Mode (default): Uses MSW for deterministic, offline testing
- * 2. Real API Mode: Tests against a live backend for integration validation
+ * Two projects:
+ * 1. mock: CI-safe, MSW enabled, deterministic (default)
+ * 2. real: Opt-in, requires API+ledger running, integration tests
  * 
- * To run against real API (PowerShell):
- *   $env:E2E_REAL_API="true"; $env:VITE_TRIDENT_API_BASE_URL="http://localhost:4000"; pnpm test:e2e
- * 
- * To run against real API (Bash/Unix):
- *   E2E_REAL_API=true VITE_TRIDENT_API_BASE_URL=http://localhost:4000 pnpm test:e2e
- * 
- * CI always uses mock mode for deterministic results.
+ * Usage:
+ *   pnpm test:e2e              # Runs mock project (default)
+ *   pnpm test:e2e:mock         # Explicitly run mock project
+ *   pnpm test:e2e:real         # Run real project (requires backend)
  */
 
-const isRealApiMode = process.env.E2E_REAL_API === "true" && !process.env.CI;
 const apiBaseUrl = process.env.VITE_TRIDENT_API_BASE_URL || "http://localhost:4000";
 
 // Build web server configuration based on mode
-function getWebServerConfig() {
+function getWebServerConfig(mockMode: boolean) {
   const env: Record<string, string> = {};
 
-  if (isRealApiMode) {
+  if (mockMode) {
+    // Mock mode: enable MSW
+    env.VITE_TRIDENT_MOCK_API = "true";
+  } else {
     // Real API mode: disable MSW, use configured API URL
     env.VITE_TRIDENT_MOCK_API = "false";
     env.VITE_TRIDENT_API_BASE_URL = apiBaseUrl;
@@ -34,9 +33,6 @@ function getWebServerConfig() {
     if (process.env.VITE_TRIDENT_AUTH_TOKEN) {
       env.VITE_TRIDENT_AUTH_TOKEN = process.env.VITE_TRIDENT_AUTH_TOKEN;
     }
-  } else {
-    // Mock mode (default): enable MSW
-    env.VITE_TRIDENT_MOCK_API = "true";
   }
 
   // Get the directory where this config file is located (apps/ui)
@@ -44,7 +40,6 @@ function getWebServerConfig() {
   const __dirname = dirname(__filename);
 
   // Build environment object with explicit PORT override
-  // We set PORT last to ensure it's always 8081 for E2E tests
   const serverEnv: Record<string, string> = {
     ...process.env, // Get system vars like PATH
     ...env, // Add our VITE_* vars
@@ -70,40 +65,65 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : 1, // Use 1 worker to avoid conflicts
-  reporter: "html",
+  
+  // Reporters: HTML for local, list for CI, plus artifacts
+  reporter: process.env.CI
+    ? [
+        ["list"],
+        ["html", { outputFolder: "playwright-report" }],
+        ["junit", { outputFile: "playwright-report/junit.xml" }],
+      ]
+    : [["html", { outputFolder: "playwright-report" }]],
 
-  // Longer timeout for real API mode
-  timeout: isRealApiMode ? 60000 : 30000,
-
-  // Global setup to verify server is ready
-  globalSetup: undefined, // We rely on webServer to start the server
+  // Global timeout
+  timeout: 30000,
 
   use: {
     baseURL: "http://localhost:8081",
-    trace: "on-first-retry",
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
     screenshot: "only-on-failure",
-    // Wait for network to be idle before considering page loaded
+    video: "retain-on-failure",
     actionTimeout: 30000,
     navigationTimeout: 30000,
-    // Capture console errors for debugging
-    video: "retain-on-failure",
   },
 
   projects: [
+    // Mock project: CI-safe, deterministic, MSW enabled
     {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      name: "mock",
+      testMatch: /.*\.spec\.ts$/,
+      use: {
+        ...devices["Desktop Chrome"],
+      },
+      webServer: {
+        ...getWebServerConfig(true),
+        url: "http://localhost:8081",
+        reuseExistingServer: !process.env.CI,
+        timeout: 120 * 1000,
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    },
+    // Real project: Opt-in, requires backend, MSW disabled
+    {
+      name: "real",
+      testMatch: /.*\.spec\.ts$/,
+      use: {
+        ...devices["Desktop Chrome"],
+      },
+      timeout: 60000, // Longer timeout for real API calls
+      webServer: {
+        ...getWebServerConfig(false),
+        url: "http://localhost:8081",
+        reuseExistingServer: !process.env.CI,
+        timeout: 180 * 1000, // Longer timeout for backend startup
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+      // Set environment variable so test-utils can detect real API mode
+      env: {
+        E2E_REAL_API: "true",
+      },
     },
   ],
-
-  webServer: {
-    ...getWebServerConfig(),
-    url: "http://localhost:8081",
-    reuseExistingServer: !process.env.CI,
-    timeout: isRealApiMode ? 180 * 1000 : 120 * 1000,
-    stdout: "pipe",
-    stderr: "pipe",
-    // Playwright will wait for the server to respond with 200 at the url before starting tests
-    // This ensures the dev server is fully ready
-  },
 });

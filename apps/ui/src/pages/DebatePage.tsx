@@ -24,6 +24,7 @@ import { useToast } from "@/components/Toast";
 import { VerificationDrawer } from "@/components/VerificationDrawer";
 import { RevisionHistory } from "@/components/RevisionHistory";
 import { DebugPanel } from "@/components/DebugPanel";
+import { ENABLE_DEBUG_PANEL } from "@/lib/config";
 import { ShareControls } from "@/components/ShareControls";
 import { PrintExportView } from "@/components/PrintExportView";
 import { CompatibilityBanner, CompatibilityBlock } from "@/components/CompatibilityBanner";
@@ -1184,8 +1185,10 @@ export default function DebatePage() {
           evidencePack={evidencePack}
         />
 
-        {/* Debug Panel */}
-        <DebugPanel debugInfo={debugInfo} onClear={clearDebugInfo} />
+        {/* Debug Panel - only rendered if explicitly enabled */}
+        {ENABLE_DEBUG_PANEL && (
+          <DebugPanel debugInfo={debugInfo} onClear={clearDebugInfo} />
+        )}
       </div>
     </Layout>
   );

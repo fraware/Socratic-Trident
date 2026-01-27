@@ -29,7 +29,7 @@ import {
   isVerifierAvailable,
   type FullVerificationResult,
   type VerificationCheckResult,
-} from "@/lib/verifier-shim";
+} from "@/lib/verifier-canonical";
 import type {
   ResponseBundle,
   CommitReceipt,
@@ -184,7 +184,7 @@ function VerificationModeBanner({ mode }: { mode: "full" | "fallback" }) {
       <div>
         <p className="text-sm font-medium text-foreground">Fallback Verification Mode</p>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Only hash and structural checks performed. For full cryptographic verification 
+          Only hash and structural checks performed. For full cryptographic verification
           (signatures + Merkle proofs), use the CLI tool or enable full verifier.
         </p>
       </div>
@@ -234,13 +234,12 @@ function VerificationReport({
 
   return (
     <div
-      className={`rounded-lg border p-4 space-y-4 ${
-        result.level === "full"
+      className={`rounded-lg border p-4 space-y-4 ${result.level === "full"
           ? "bg-pro/5 border-pro/30"
           : result.success
-          ? "bg-warning/5 border-warning/30"
-          : "bg-destructive/5 border-destructive/30"
-      }`}
+            ? "bg-warning/5 border-warning/30"
+            : "bg-destructive/5 border-destructive/30"
+        }`}
     >
       {/* Header */}
       <div className="flex items-start justify-between">
@@ -257,8 +256,8 @@ function VerificationReport({
               {result.level === "full"
                 ? "Full Verification Passed"
                 : result.success
-                ? "Partial Verification Passed"
-                : "Verification Failed"}
+                  ? "Partial Verification Passed"
+                  : "Verification Failed"}
             </p>
             <p className="text-xs text-muted-foreground">
               {passedCount}/{totalCount} checks passed • Mode: {result.verifierMode}
@@ -288,13 +287,12 @@ function VerificationReport({
         </div>
 
         {/* Publisher Signature */}
-        <div className={`p-2 rounded-lg border ${
-          result.publisherSignature.verified === true 
-            ? "bg-pro/5 border-pro/20" 
+        <div className={`p-2 rounded-lg border ${result.publisherSignature.verified === true
+            ? "bg-pro/5 border-pro/20"
             : result.publisherSignature.verified === false
-            ? "bg-destructive/5 border-destructive/20"
-            : "bg-muted/50 border-border"
-        }`}>
+              ? "bg-destructive/5 border-destructive/20"
+              : "bg-muted/50 border-border"
+          }`}>
           <div className="flex items-center gap-1.5 mb-1">
             {result.publisherSignature.verified === true ? (
               <CheckCircle className="h-3.5 w-3.5 text-pro" />
@@ -306,24 +304,23 @@ function VerificationReport({
             <span className="text-xs font-medium">Publisher Sig</span>
           </div>
           <p className="text-xs text-muted-foreground">
-            {result.publisherSignature.verified === true 
-              ? "Verified" 
+            {result.publisherSignature.verified === true
+              ? "Verified"
               : result.publisherSignature.verified === false
-              ? "Failed"
-              : result.publisherSignature.present 
-              ? "Needs CLI" 
-              : "Missing"}
+                ? "Failed"
+                : result.publisherSignature.present
+                  ? "Needs CLI"
+                  : "Missing"}
           </p>
         </div>
 
         {/* STH Signature */}
-        <div className={`p-2 rounded-lg border ${
-          result.sthSignature.verified === true 
-            ? "bg-pro/5 border-pro/20" 
+        <div className={`p-2 rounded-lg border ${result.sthSignature.verified === true
+            ? "bg-pro/5 border-pro/20"
             : result.sthSignature.verified === false
-            ? "bg-destructive/5 border-destructive/20"
-            : "bg-muted/50 border-border"
-        }`}>
+              ? "bg-destructive/5 border-destructive/20"
+              : "bg-muted/50 border-border"
+          }`}>
           <div className="flex items-center gap-1.5 mb-1">
             {result.sthSignature.verified === true ? (
               <CheckCircle className="h-3.5 w-3.5 text-pro" />
@@ -335,24 +332,23 @@ function VerificationReport({
             <span className="text-xs font-medium">STH Sig</span>
           </div>
           <p className="text-xs text-muted-foreground">
-            {result.sthSignature.verified === true 
-              ? "Verified" 
+            {result.sthSignature.verified === true
+              ? "Verified"
               : result.sthSignature.verified === false
-              ? "Failed"
-              : result.sthSignature.present 
-              ? "Needs CLI" 
-              : "Missing"}
+                ? "Failed"
+                : result.sthSignature.present
+                  ? "Needs CLI"
+                  : "Missing"}
           </p>
         </div>
 
         {/* Inclusion Proof */}
-        <div className={`p-2 rounded-lg border ${
-          result.inclusionProof.verified === true 
-            ? "bg-pro/5 border-pro/20" 
+        <div className={`p-2 rounded-lg border ${result.inclusionProof.verified === true
+            ? "bg-pro/5 border-pro/20"
             : result.inclusionProof.verified === false
-            ? "bg-destructive/5 border-destructive/20"
-            : "bg-muted/50 border-border"
-        }`}>
+              ? "bg-destructive/5 border-destructive/20"
+              : "bg-muted/50 border-border"
+          }`}>
           <div className="flex items-center gap-1.5 mb-1">
             {result.inclusionProof.verified === true ? (
               <CheckCircle className="h-3.5 w-3.5 text-pro" />
@@ -364,13 +360,13 @@ function VerificationReport({
             <span className="text-xs font-medium">Inclusion</span>
           </div>
           <p className="text-xs text-muted-foreground">
-            {result.inclusionProof.verified === true 
-              ? `${result.inclusionProof.nodeCount} nodes` 
+            {result.inclusionProof.verified === true
+              ? `${result.inclusionProof.nodeCount} nodes`
               : result.inclusionProof.verified === false
-              ? "Failed"
-              : result.inclusionProof.present 
-              ? "Needs CLI" 
-              : "Missing"}
+                ? "Failed"
+                : result.inclusionProof.present
+                  ? "Needs CLI"
+                  : "Missing"}
           </p>
         </div>
       </div>
@@ -415,9 +411,8 @@ function VerificationReport({
                 {checks.map((check, i) => (
                   <div
                     key={i}
-                    className={`flex items-start gap-2 text-sm p-2 rounded ${
-                      check.passed ? "bg-pro/5" : "bg-destructive/5"
-                    }`}
+                    className={`flex items-start gap-2 text-sm p-2 rounded ${check.passed ? "bg-pro/5" : "bg-destructive/5"
+                      }`}
                   >
                     {check.passed ? (
                       <CheckCircle className="h-4 w-4 text-pro shrink-0 mt-0.5" />
@@ -665,8 +660,8 @@ function CLIInstructionsPanel({ sessionId }: { sessionId: string }) {
 // Main Verification Drawer
 // ============================================
 
-export function VerificationDrawer({ 
-  bundle, 
+export function VerificationDrawer({
+  bundle,
   receipt,
   onVerificationComplete,
 }: VerificationDrawerProps) {
@@ -698,7 +693,7 @@ export function VerificationDrawer({
     try {
       const result = await verifyReceipt(bundle, receipt);
       setVerificationResult(result);
-      
+
       // Determine status based on result
       if (result.level === "full") {
         setVerificationStatus("verified");
@@ -767,7 +762,7 @@ export function VerificationDrawer({
                     Run receipt verification
                   </p>
                   <p className="text-sm text-muted-foreground mt-1">
-                    {verifierAvailable 
+                    {verifierAvailable
                       ? "Performs full cryptographic verification including signatures and Merkle proofs."
                       : "Computes bundle hash and verifies structural integrity. For full cryptographic verification, use CLI."}
                   </p>

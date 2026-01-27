@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Runtime configuration (contains environment-specific values, never commit)
+public/config.json
+dist/config.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -2,6 +2,16 @@
 
 **Ask-before-answer, adversarial debate, transparency log** — A transparency-first system for generating verifiable, source-backed arguments with default dissent.
 
+## Documentation
+
+- **[docs/RUNBOOK.md](docs/RUNBOOK.md)** - **Start here**: Complete operational runbook for all workflows
+- [docs/DEV.md](docs/DEV.md) - Development guide (deprecated, see runbook)
+- [DATABASE_SETUP.md](DATABASE_SETUP.md) - Database setup instructions
+- [docs/DEPLOY_UI.md](docs/DEPLOY_UI.md) - UI deployment guide
+- [docs/DEPLOY_PILOT.md](docs/DEPLOY_PILOT.md) - Pilot deployment guide
+- [docs/DOCKER_ARCHITECTURE.md](docs/DOCKER_ARCHITECTURE.md) - Docker container architecture and build process
+- [docs/SECURITY.md](docs/SECURITY.md) - Security documentation
+
 ## Project Overview
 
 Socratic Trident is a web application that enforces epistemic hygiene through three core mechanisms:
@@ -27,8 +37,8 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 ├── apps/
 │   ├── api/          # Orchestrator service (Fastify)
 │   ├── ledger/       # Transparency log service (Fastify)
-│   ├── ui/           # Frontend (Vite + React)
-│   └── web/          # Next.js shell (optional, future)
+│   ├── ui/           # Frontend (Vite + React) - **Canonical UI application**
+│   └── web/          # Next.js shell (deprecated for v0, see apps/web/DEPRECATED.md)
 ├── packages/
 │   ├── canonical/    # JCS, SHA-256, Merkle operations
 │   ├── common/       # Shared utilities (JCS, SHA-256, Ed25519)
@@ -111,315 +121,120 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 - Deterministic scoring heuristics
 - Judge result types and calibration utilities
 
-## Local Development Quickstart
+## Quick Start
 
-### Prerequisites
+**For complete operational instructions, see [docs/RUNBOOK.md](docs/RUNBOOK.md).**
 
-- Node.js 20+ (64-bit recommended)
-- pnpm 9+
-- PostgreSQL 16+ (or use Docker Compose)
-- Playwright browsers (for E2E tests): `pnpm --filter @trident/ui test:e2e:install`
+The runbook provides step-by-step instructions for:
+- Local development setup
+- Running API + Ledger + UI
+- Running mock and real E2E tests
+- Producing exports
+- Verifying with CLI and in UI
 
-### Setup
+### Minimal Setup
 
 ```bash
-# Clone repository
+# Clone and install
 git clone <repo-url>
 cd Socratic-Trident
-
-# Install dependencies
 pnpm install
 
-# Build all packages
+# Build all packages (required before running services)
+# On Windows, if you encounter NODIST_PREFIX errors, use: bash scripts/build-windows.sh
 pnpm build
 
-# Set up database (if using Docker Compose)
-docker-compose up postgres -d
-pnpm db:migrate
-```
-
-### Running Services
-
-**Terminal 1: Start Ledger**
-```bash
-pnpm --filter @trident/ledger dev
-# Ledger runs on http://localhost:4001
-```
-
-**Terminal 2: Start API**
-```bash
-# Set up database (if using Docker Compose)
+# Start database
 docker-compose up postgres -d
 
-# Or use local Postgres (set DATABASE_URL)
+# Wait for database to be ready
+bash scripts/wait-for-db.sh
+
+# Run migrations
+# Windows: Use Docker-based script (bypasses networking issues)
+bash scripts/migrate-docker.sh
+
+# Linux/Mac: Can use direct pnpm command
+# export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+# pnpm db:migrate
+
+# (Optional) Seed database
+# Windows: bash scripts/db-seed-windows.sh
+# Linux/Mac: export DATABASE_URL="..." && pnpm db:seed
+
+# Start services (in separate terminals)
+pnpm --filter @trident/ledger dev  # Terminal 1: http://localhost:4001
 export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
-pnpm db:migrate
-
-# Start API
-pnpm --filter @trident/api dev
-# API runs on http://localhost:4000
+pnpm --filter @trident/api dev     # Terminal 2: http://localhost:4000
+pnpm --filter @trident/ui dev      # Terminal 3: http://localhost:8080
 ```
 
-See `DATABASE_SETUP.md` for detailed database setup instructions.
+**Important**: Always run `pnpm build` before starting services. Some packages (like `@trident/prompts`) export compiled JavaScript that other packages import at runtime.
 
-**Terminal 3: Start UI**
-```bash
-# Start UI development server
-pnpm --filter @trident/ui dev
-# UI runs on http://localhost:8080 (default) or PORT environment variable
-```
-
-The UI automatically connects to:
-- API: `http://localhost:4000` (configurable via `VITE_TRIDENT_API_BASE_URL`)
-- Ledger: `http://localhost:4001` (configurable via `VITE_TRIDENT_LEDGER_BASE_URL`)
+**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete instructions, troubleshooting, and all workflows.**
 
 ### End-to-End Workflow
 
-**1. Create a session:**
+**Complete workflow instructions are in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
+
+Quick example:
 ```bash
+# 1. Create session
 curl -X POST http://localhost:4000/v1/sessions \
   -H "Content-Type: application/json" \
   -d '{"query": "Should government fund X as a public good?"}'
-```
 
-Response:
-```json
-{
-  "session_id": "sess_00000001",
-  "created_at": "2026-01-15T00:00:00Z"
-}
-```
+# 2. Generate inquiry questions
+curl -X POST http://localhost:4000/v1/sessions/{session_id}/inquiry/questions
 
-**2. Get inquiry questions:**
-```bash
-curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/questions
-```
-
-Optional: Include constraints in request body:
-```bash
-curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/questions \
+# 3. Submit answers
+curl -X POST http://localhost:4000/v1/sessions/{session_id}/inquiry/answers \
   -H "Content-Type: application/json" \
-  -d '{
-    "constraints": {
-      "min_questions": 3,
-      "max_questions": 7,
-      "focus_areas": ["jurisdiction", "time_horizon"]
-    }
-  }'
-```
+  -d '{"answers": [...]}'
 
-**3. Submit answers:**
-```bash
-curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/answers \
+# 4. Run debate
+curl -X POST http://localhost:4000/v1/sessions/{session_id}/debate/run \
   -H "Content-Type: application/json" \
-  -d '{
-    "answers": [
-      {"q_id": "q1", "answer": "OECD democracy"},
-      {"q_id": "q2", "answer": "Both efficiency and equity"},
-      {"q_id": "q3", "answer": "Strict evidence standard"}
-    ]
-  }'
-```
-
-**4. Run debate:**
-```bash
-curl -X POST http://localhost:4000/v1/sessions/sess_00000001/debate/run \
-  -H "Content-Type: application/json" \
-  -d '{
-    "debate_config": {
-      "evidence_strictness": "warn",
-      "synthesis_style": "crux_focused"
-    }
-  }' \
+  -d '{"debate_config": {...}}' \
   -o response.json
-```
 
-**Response (200):**
-```json
-{
-  "bundle": {
-    "bundle_id": "rb_00000001",
-    "bundle_version": "rb.v1",
-    "meta": {
-      "api_version": "1.0.0",
-      "schemas_version": "rb.v1,receipt.v1"
-    },
-    "commitment": {
-      "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
-      "merkle_root": "sha256:5e0e161a2ce89b21ce89b7276a4f37cf4aa48741a1866c3cf42d3d03ac5b33c0"
-    },
-    "debate": {
-      "debate_output": {
-        "positions": [
-          {
-            "stance_id": "stance_PROPONENT_45c90c2568",
-            "stance": "PROPONENT",
-            "thesis": "Public funding can correct underinvestment when benefits are diffuse and non-excludable."
-          },
-          {
-            "stance_id": "stance_DEVILS_ADVOCATE_e65c8a620b",
-            "stance": "DEVILS_ADVOCATE",
-            "thesis": "Public funding risks misallocation and capture; private provision plus targeted regulation may dominate."
-          }
-        ],
-        "synthesis": {
-          "minimal_answer": "Public funding can be justified if X's spillovers are large and persistently underprovided; otherwise, targeted regulation and narrower support may be preferable.",
-          "cruxes": [
-            {
-              "crux_id": "sx_4a9cd3d032",
-              "text": "Empirical magnitude of spillovers and social returns to X."
-            }
-          ]
-        }
-      }
-    },
-    "evidence_context": {
-      "pack": {
-        "provided": [],
-        "retrieved": [],
-        "decoy": []
-      }
-    },
-    "revision": {
-      "parent_bundle_hash": null,
-      "revision_reason": "user_followup",
-      "what_changed": [],
-      "json_patch_rfc6902": []
-    }
-  },
-  "receipt": {
-    "receipt_version": "receipt.v1",
-    "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
-    "commit_id": "cmt_00000001",
-    "commitment_record": {
-      "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
-      "commit_id": "cmt_00000001",
-      "publisher": {
-        "publisher_id": "socratic-trident-demo",
-        "pubkey_ed25519": "[REDACTED]",
-        "sig_ed25519": "[REDACTED]"
-      },
-      "submitted_at": "2026-01-15T00:00:02Z"
-    },
-    "inclusion_proof": {
-      "audit_path": ["sha256:279afc7c55cf55554ae765adff693a199d296fe07a4c4ae8850c37a880757be3"],
-      "leaf_hash": "sha256:ec00b9a4d329bf0104304bd81c72d1584457a909b6f1c7a60dcfad0b8fd2b901",
-      "leaf_index": 0,
-      "tree_size": 2
-    },
-    "merkle_root": "sha256:5e0e161a2ce89b21ce89b7276a4f37cf4aa48741a1866c3cf42d3d03ac5b33c0",
-    "sth": {
-      "pubkey_ed25519": "[REDACTED]",
-      "root_hash": "sha256:ed8ea0a548fccdd3968556db3b8e2455500fcf7e7c49256add2cc6665f0efa6c",
-      "signature": "[REDACTED]",
-      "timestamp": "2026-01-15T00:00:05Z",
-      "tree_size": 2
-    }
-  }
-}
-```
-
-**Response Headers:**
-```
-X-API-Version: 1.0.0
-X-Schemas-Version: rb.v1,receipt.v1
-X-Request-ID: a1b2c3d4e5f6g7h8
-```
-
-**5. Verify receipt:**
-```bash
-# Extract bundle and receipt
+# 5. Verify receipt
 jq '.bundle' response.json > bundle.json
 jq '.receipt' response.json > receipt.json
-
-# Verify using st-verify CLI
 pnpm --filter @trident/verifier st-verify receipt \
-  --bundle bundle.json \
-  --receipt receipt.json
+  --bundle bundle.json --receipt receipt.json
 ```
 
-Expected output:
-```
-✓ Receipt verification passed
-```
-
-**Note:** The bundle and receipt shown above are real examples from the conformance fixtures. Cryptographic signatures and keys have been redacted for security. The actual response includes complete cryptographic commitments and proofs.
+**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete API workflow, export instructions, and verification details.**
 
 ## Testing
 
-### Conformance Vectors
+**Complete testing instructions are in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
 
-Conformance vectors are **immutable test fixtures** that define the expected behavior of the system. They serve as:
-
-1. **Specification**: Authoritative examples of valid bundles, receipts, and proofs
-2. **Test vectors**: Automated tests that verify implementations match the spec
-3. **Merge gates**: CI blocks merges if any conformance test fails
-
-### Contract Tests
-
-Contract tests (`packages/spec/test/contract.spec.ts`) validate API responses against JSON schemas and ensure required bundle paths exist for UI consumption. These tests gate merges and prevent API/UI drift.
-
-### Integration Tests
-
-API integration tests (`apps/api/test/integration/`) validate runtime behavior:
-- Full API flow (session → inquiry → debate)
-- Evidence strictness modes (log_only, warn, hard_fail)
-- Synthesis style differences (minimal, detailed, crux_focused)
-- Evidence retrieval behavior and graceful fallback
-- Error shape stability
-
-See `apps/api/test/integration/README.md` for details.
-
-### E2E Tests
-
-UI E2E tests (`apps/ui/e2e/`) use Playwright to test the full user workflow:
-- **Mock mode (default)**: Uses MSW for deterministic, backend-free testing
-- **Real API mode**: Tests against live backend for integration validation
-- Test coverage: critical flows, accessibility, error handling, verification UI
-
-See `apps/ui/README.md` for E2E testing details.
-
-### Vector Structure
-
-Vectors are located in `packages/verifier/test/vectors/`:
-
-- **0001**: Minimal bundle + receipt
-- **0002**: Redacted bundle + disclosed leaves + receipt
-- **0003**: Odd ledger size (duplicate-last rule)
-- **0004-0005**: Revision chain (parent + child bundles)
-
-Each vector includes:
-- `conformance_bundle_*.json` - Bundle artifacts
-- `conformance_receipt_*.json` - Receipts with proofs
-- `conformance_vector_tv_*.json` - Test vector metadata
-
-### Why They Are Merge Gates
-
-The conformance tests (`packages/verifier/test/verifier.conformance.spec.ts`) run in CI and:
-
-- Enumerate all vectors systematically
-- Call verifier functions and assert `ok === true`
-- Include negative tests (mutations must be detected)
-- **Block merges on any failure**
-
-This ensures that:
-- Cryptographic invariants are never broken
-- Hash computations remain deterministic
-- Signature verification stays correct
-- Merkle proof logic doesn't regress
-
-### Running Conformance Tests
+### Quick Reference
 
 ```bash
 # All tests
 pnpm test
 
-# Specific package
-pnpm --filter @trident/verifier test
+# Mock E2E (CI-safe)
+pnpm test:e2e:mock
 
-# Watch mode
-pnpm --filter @trident/verifier test --watch
+# Real E2E (integration)
+pnpm e2e:real
+
+# Smoke test (full system)
+pnpm smoke-e2e
 ```
+
+### Test Types
+
+- **Conformance Tests**: Immutable test fixtures that verify cryptographic invariants (merge gates)
+- **Contract Tests**: Validate API responses against JSON schemas (prevents API/UI drift)
+- **Integration Tests**: Full API flow, evidence strictness, synthesis styles
+- **E2E Tests**: UI workflows with Playwright (mock mode in CI, real mode for integration)
+
+**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete testing workflows and troubleshooting.**
 
 ## Coding Standards
 
@@ -646,108 +461,22 @@ pnpm --filter @trident/ui dev      # Terminal 3
 
 **Run the smoke test to verify the entire system works:**
 ```bash
-# Run smoke test (starts services, calls API, verifies receipt)
-./scripts/smoke-e2e.sh
-```
-
-**What it does:**
-1. Starts PostgreSQL (via docker-compose if not running)
-2. Starts Ledger and API services
-3. Creates a session
-4. Generates inquiry questions
-5. Submits inquiry answers
-6. Runs debate and gets bundle + receipt
-7. Verifies receipt using `st-verify`
-
-**Prerequisites:**
-- Docker (for PostgreSQL)
-- pnpm installed
-- curl installed
-- jq or python3 (for JSON parsing; jq recommended)
-- Bash shell (use WSL, Git Bash, or similar on Windows)
-
-**Usage:**
-```bash
-# Run smoke test
-./scripts/smoke-e2e.sh
-
-# Or via pnpm
 pnpm smoke-e2e
-
-# Custom output directory
-SMOKE_OUTPUT_DIR=./test-output ./scripts/smoke-e2e.sh
 ```
 
-**Output:**
-- All artifacts saved to `/tmp/smoke-e2e/` (or `$SMOKE_OUTPUT_DIR`)
-- Exits with code 0 on success, non-zero on failure
-- Cleans up background processes on exit
-
-**What gets tested:**
-- PostgreSQL connection and migrations
-- Ledger service startup and health
-- API service startup and health
-- Full API workflow (session → inquiry → debate)
-- Bundle and receipt generation
-- Receipt verification via `st-verify`
+**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete smoke test documentation and usage.**
 
 ## Development Workflow
 
-### Running Tests
+**All development workflows are documented in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
 
-```bash
-# All tests
-pnpm test
+Quick reference:
+- **Testing**: `pnpm test`, `pnpm test:e2e:mock`, `pnpm e2e:real`
+- **Type Checking**: `pnpm typecheck`
+- **Linting**: `pnpm lint`
+- **Building**: `pnpm build`
 
-# Specific package
-pnpm --filter @trident/verifier test
-pnpm --filter @trident/debate-engine test
-pnpm --filter @trident/ui test
-
-# Watch mode
-pnpm --filter @trident/verifier test --watch
-```
-
-### Type Checking
-
-```bash
-# All packages
-pnpm typecheck
-
-# Specific package
-pnpm --filter @trident/api typecheck
-```
-
-### Linting
-
-```bash
-pnpm lint
-```
-
-### Building
-
-```bash
-# All packages
-pnpm build
-
-# Specific package
-pnpm --filter @trident/verifier build
-```
-
-### E2E Testing (UI)
-
-```bash
-# Install Playwright browsers (first time only)
-pnpm --filter @trident/ui test:e2e:install
-
-# Run E2E tests in mock mode (default, CI-safe)
-pnpm --filter @trident/ui test:e2e
-
-# Run against real API (requires backend running)
-E2E_REAL_API=true \
-  VITE_TRIDENT_API_BASE_URL=http://localhost:4000 \
-  pnpm --filter @trident/ui test:e2e
-```
+**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete development workflows.**
 
 ## Feature Flags
 

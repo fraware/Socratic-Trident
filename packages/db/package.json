@@ -4,15 +4,21 @@
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./src/sessions.js": "./dist/sessions.js",
+    "./src/index.js": "./dist/index.js"
+  },
   "scripts": {
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:migrate:deploy": "prisma migrate deploy",
-    "db:migrate:reset": "prisma migrate reset",
+    "db:generate": "prisma generate --schema=./prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema=./prisma/schema.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema=./prisma/schema.prisma",
+    "db:migrate:reset": "prisma migrate reset --schema=./prisma/schema.prisma",
     "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio",
-    "build": "prisma generate && tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:studio": "prisma studio --schema=./prisma/schema.prisma",
+    "postinstall": "test -f ./prisma/schema.prisma && prisma generate --schema=./prisma/schema.prisma || echo 'Skipping Prisma generation (schema not found, will be generated during build)'",
+    "build": "prisma generate --schema=./prisma/schema.prisma && npx tsc -p tsconfig.json",
+    "typecheck": "npx tsc -p tsconfig.json --noEmit",
     "lint": "node -e \"console.log('db lint stub')\""
   },
   "dependencies": {

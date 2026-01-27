@@ -7,16 +7,29 @@ Socratic Trident uses PostgreSQL for persistent session storage, supporting 100+
 ### Option 1: Docker Compose (Recommended)
 
 ```bash
-# Start Postgres
+# 1. Build all packages first (required for local development)
+pnpm build
+
+# 2. Start Postgres
 docker-compose up postgres -d
 
-# Run migrations
-export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
-pnpm db:migrate
+# 3. Wait for database to be ready
+bash scripts/wait-for-db.sh
 
-# Start API (uses DATABASE_URL from environment)
+# 4. Run migrations
+# Windows: Use Docker-based script (bypasses networking issues)
+bash scripts/migrate-docker.sh
+
+# Linux/Mac: Can use direct pnpm command
+# export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+# pnpm db:migrate
+
+# 5. Start API (uses DATABASE_URL from environment)
+export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
 pnpm --filter=@trident/api dev
 ```
+
+**Note**: Always run `pnpm build` before starting services to ensure all workspace packages are compiled.
 
 ### Option 2: Local Postgres
 
@@ -72,11 +85,36 @@ pnpm --filter=@trident/api dev
 
 ## Development Commands
 
+### Windows Users
+
+Due to Windows/Docker Desktop networking limitations, direct database connections from the host often fail. Use Docker-based scripts for operations that require database access:
+
+```bash
+# Run migrations (Windows)
+# Installs dependencies, generates Prisma client, and applies migrations
+bash scripts/migrate-docker.sh
+
+# Seed database (Windows)
+# Installs dependencies, generates Prisma client, and runs seed script
+bash scripts/db-seed-windows.sh
+
+# Prisma Studio works from host (connects via HTTP, no database connection needed)
+pnpm db:studio
+
+# Generate Prisma client (works from host, no database connection needed)
+pnpm db:generate
+```
+
+**Note**: The Docker-based scripts automatically handle dependency installation and Prisma client generation, so you don't need to run `pnpm install` or `pnpm db:generate` separately when using them.
+
+### Linux/Mac Users
+
 ```bash
 # Generate Prisma client
 pnpm db:generate
 
 # Create new migration
+export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
 pnpm db:migrate
 
 # Deploy migrations (production)
@@ -136,12 +174,69 @@ For manual migration:
 pnpm db:migrate:deploy
 ```
 
+## Windows-Specific Notes
+
+**Important**: On Windows with Docker Desktop, direct connections from the host to PostgreSQL containers often fail due to networking limitations. Use Docker-based scripts instead:
+
+- **Migrations**: `bash scripts/migrate-docker.sh` (or `docker-compose run --rm migrate`)
+- **Seeding**: `bash scripts/db-seed-windows.sh`
+- **Prisma Studio**: Works from host (`pnpm db:studio`) - connects via HTTP
+
+These scripts run Prisma commands inside Docker containers that connect via the Docker network (`postgres:5432`), bypassing Windows host networking issues.
+
 ## Troubleshooting
 
-**Connection refused:**
-- Ensure Postgres is running: `docker-compose ps`
-- Check `DATABASE_URL` matches your setup
-- Verify network connectivity
+**Connection refused or Authentication failed:**
+
+**Windows Users**: If `pnpm db:migrate` fails with authentication errors, use the Docker-based migration script:
+```bash
+bash scripts/migrate-docker.sh
+```
+
+**Linux/Mac Users**: If direct connections fail:
+
+**Note**: The `docker-compose.yml` includes `POSTGRES_HOST_AUTH_METHOD: md5` to allow password authentication from external hosts. If you're using a custom PostgreSQL setup, ensure `pg_hba.conf` allows password authentication.
+
+**Diagnostics**: Run `bash scripts/diagnose-postgres.sh` to check PostgreSQL configuration and connection status.
+
+**If password authentication fails from host** (even with `POSTGRES_HOST_AUTH_METHOD` set):
+```bash
+# Reset the user password explicitly
+bash scripts/fix-postgres-auth.sh
+```
+
+This script resets the PostgreSQL user password and verifies the connection works.
+
+1. **Reset database volume** (most common fix if credentials don't match):
+   ```bash
+   docker-compose down -v  # Removes volumes (WARNING: deletes all data)
+   docker-compose up postgres -d  # Recreates with correct credentials
+   bash scripts/wait-for-db.sh  # Wait for database to be ready
+   ```
+
+2. **Verify container is running**:
+   ```bash
+   docker ps --filter "name=postgres"
+   ```
+
+3. **Check database readiness**:
+   ```bash
+   docker exec socratic-trident-postgres pg_isready -U trident
+   ```
+
+4. **Check container logs**:
+   ```bash
+   docker logs socratic-trident-postgres --tail 50
+   ```
+
+5. **Verify credentials match `docker-compose.yml`**:
+   - User: `trident`
+   - Password: `trident_dev`
+   - Database: `trident`
+
+6. **Check `DATABASE_URL` matches your setup**:
+   - Use `localhost` for local connections: `postgresql://trident:trident_dev@localhost:5432/trident`
+   - Use `postgres` for Docker network: `postgresql://trident:trident_dev@postgres:5432/trident`
 
 **Migration errors:**
 - Reset database: `pnpm db:migrate:reset`

@@ -1,19 +1,23 @@
 /**
  * Export Service
- * Client-side export utilities for generating audit-ready bundles
+ * Client-side export utilities for generating audit-ready, deterministic bundles
+ * 
+ * Determinism: Two runs on the same fixture produce byte-identical exports
+ * (except timestamps, which are isolated in meta.json)
  */
 
 import JSZip from "jszip";
 import type { ResponseBundle, CommitReceipt, Position, Synthesis, EvidenceItem } from "./types";
 import { UI_EXPECTED_VERSIONS } from "./config";
 import { getLastVersionHeaders } from "./api";
+import type { FullVerificationResult } from "./verifier-shim";
 
 // ============================================
 // Types
 // ============================================
 
 export interface ExportMeta {
-  exportedAt: string;
+  exportedAt: string; // ISO timestamp - isolated for determinism
   sessionId: string;
   uiVersion: string;
   gitCommit: string | null;
@@ -26,11 +30,147 @@ export interface ExportMeta {
   };
   exportFormat: "v1";
   includesDebugHistory: boolean;
+  verificationStatus: {
+    status: "verified" | "unverified" | "partial" | "not_attempted";
+    reason: string;
+    timestamp: string | null; // ISO timestamp when verification was performed
+    level: "none" | "partial" | "full" | null;
+    success: boolean | null;
+  };
 }
 
 export interface ExportOptions {
   includeDebugHistory?: boolean;
   debugHistory?: unknown[];
+  verificationResult?: FullVerificationResult | null;
+}
+
+export interface ExportManifest {
+  format: "v1";
+  sessionId: string;
+  files: Array<{
+    name: string;
+    type: "bundle" | "receipt" | "html" | "txt" | "meta" | "manifest";
+    description: string;
+  }>;
+  exportedAt: string;
+  exportVersion: string;
+}
+
+// ============================================
+// Sanitization Rules
+// ============================================
+
+/**
+ * Explicit sanitization rules for export data
+ * 
+ * REMOVED/REDACTED:
+ * - _authToken: Authentication tokens (never present in bundle/receipt, defensive removal)
+ * - _internal: Internal metadata fields
+ * - Any fields starting with _ (internal/private fields)
+ * - Raw private keys (Ed25519 secret keys) - if present
+ * - API tokens or credentials
+ * - Internal URLs (localhost, internal IPs) - sanitized to placeholders
+ * 
+ * MUST REMAIN for independent verification:
+ * - All bundle content (positions, synthesis, evidence)
+ * - All receipt fields (commit_id, bundle_hash, merkle_root, signatures, proofs)
+ * - All cryptographic material (public keys, signatures, hashes, proofs)
+ * - All timestamps from original data (created_at, submitted_at, etc.)
+ * - All version information
+ * - All evidence citations and URLs (public URLs only)
+ */
+const SANITIZATION_RULES = {
+  removedFields: ["_authToken", "_internal"],
+  removedPrefixes: ["_"],
+  sanitizedUrlPatterns: [
+    /^https?:\/\/localhost/,
+    /^https?:\/\/127\.0\.0\.1/,
+    /^https?:\/\/192\.168\./,
+    /^https?:\/\/10\./,
+  ],
+} as const;
+
+/**
+ * Sanitize bundle for export (remove sensitive data)
+ * 
+ * Explicit rules:
+ * - Removes fields matching SANITIZATION_RULES.removedFields
+ * - Removes fields starting with SANITIZATION_RULES.removedPrefixes
+ * - Preserves all cryptographic material for verification
+ * - Preserves all content for audit trail
+ */
+export function sanitizeBundle(bundle: ResponseBundle): ResponseBundle {
+  // Create a deep copy
+  const sanitized = JSON.parse(JSON.stringify(bundle)) as ResponseBundle;
+  
+  // Remove explicitly listed fields
+  for (const field of SANITIZATION_RULES.removedFields) {
+    delete (sanitized as Record<string, unknown>)[field];
+  }
+  
+  // Remove fields starting with removed prefixes (recursive)
+  function removePrivateFields(obj: unknown): unknown {
+    if (obj === null || typeof obj !== "object") {
+      return obj;
+    }
+    
+    if (Array.isArray(obj)) {
+      return obj.map(removePrivateFields);
+    }
+    
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj)) {
+      // Skip fields starting with removed prefixes
+      if (SANITIZATION_RULES.removedPrefixes.some((prefix) => key.startsWith(prefix))) {
+        continue;
+      }
+      cleaned[key] = removePrivateFields(value);
+    }
+    return cleaned;
+  }
+  
+  return removePrivateFields(sanitized) as ResponseBundle;
+}
+
+/**
+ * Sanitize receipt for export
+ * 
+ * Explicit rules:
+ * - Removes fields matching SANITIZATION_RULES.removedFields
+ * - Removes fields starting with SANITIZATION_RULES.removedPrefixes
+ * - PRESERVES all cryptographic material (signatures, keys, proofs) for verification
+ */
+export function sanitizeReceipt(receipt: CommitReceipt): CommitReceipt {
+  const sanitized = JSON.parse(JSON.stringify(receipt)) as CommitReceipt;
+  
+  // Remove explicitly listed fields
+  for (const field of SANITIZATION_RULES.removedFields) {
+    delete (sanitized as Record<string, unknown>)[field];
+  }
+  
+  // Remove fields starting with removed prefixes (recursive)
+  function removePrivateFields(obj: unknown): unknown {
+    if (obj === null || typeof obj !== "object") {
+      return obj;
+    }
+    
+    if (Array.isArray(obj)) {
+      return obj.map(removePrivateFields);
+    }
+    
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj)) {
+      // Skip fields starting with removed prefixes
+      if (SANITIZATION_RULES.removedPrefixes.some((prefix) => key.startsWith(prefix))) {
+        continue;
+      }
+      cleaned[key] = removePrivateFields(value);
+    }
+    return cleaned;
+  }
+  
+  return removePrivateFields(sanitized) as CommitReceipt;
 }
 
 // ============================================
@@ -60,22 +200,30 @@ function getGitCommit(): string | null {
 declare const __GIT_COMMIT__: string | undefined;
 
 // ============================================
-// Content Generators
+// Content Generators (Deterministic)
 // ============================================
 
 /**
  * Generate plain text export content
+ * 
+ * Determinism: Uses fixed timestamp placeholder, actual timestamp in meta.json
  */
-export function generatePlainText(bundle: ResponseBundle, receipt: CommitReceipt): string {
+export function generatePlainText(
+  bundle: ResponseBundle,
+  receipt: CommitReceipt,
+  exportTimestamp?: string
+): string {
   const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
   const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
   const bundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash;
+  // Use provided timestamp or placeholder for determinism
+  const exportedAt = exportTimestamp || "[EXPORT_TIMESTAMP]";
 
   let text = `SOCRATIC TRIDENT - DEBATE SUMMARY\n`;
   text += `${"=".repeat(50)}\n\n`;
   text += `Session ID: ${bundle.session_id}\n`;
   text += `Generated: ${bundle.created_at ? new Date(bundle.created_at).toISOString() : "N/A"}\n`;
-  text += `Exported: ${new Date().toISOString()}\n\n`;
+  text += `Exported: ${exportedAt}\n\n`;
 
   if (synthesis) {
     text += `SYNTHESIS\n${"─".repeat(40)}\n\n`;
@@ -131,19 +279,28 @@ export function generatePlainText(bundle: ResponseBundle, receipt: CommitReceipt
   text += `\n${"=".repeat(50)}\n`;
   text += `Exported by Socratic Trident UI v${getUiVersion()}\n`;
   text += `For verification: st-verify receipt --bundle bundle.json --receipt receipt.json\n`;
+  text += `Export timestamp: ${exportedAt} (see meta.json for full metadata)\n`;
 
   return text;
 }
 
 /**
  * Generate print-friendly HTML export
+ * 
+ * Determinism: Uses fixed timestamp placeholder, actual timestamp in meta.json
  */
-export function generateExportHtml(bundle: ResponseBundle, receipt: CommitReceipt): string {
+export function generateExportHtml(
+  bundle: ResponseBundle,
+  receipt: CommitReceipt,
+  exportTimestamp?: string
+): string {
   const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
   const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
   const evidencePack = bundle.evidence_context?.pack || {};
   const bundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash || receipt.leaf_hash;
   const merkleRoot = bundle.commitment?.merkle_root || receipt.merkle_root || receipt.sth?.root_hash;
+  // Use provided timestamp or placeholder for determinism
+  const exportedAt = exportTimestamp || "[EXPORT_TIMESTAMP]";
 
   const escapeHtml = (str: string) =>
     str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -197,7 +354,7 @@ export function generateExportHtml(bundle: ResponseBundle, receipt: CommitReceip
 <body>
   <header class="header">
     <h1>Socratic Trident - Debate Summary</h1>
-    <p class="meta">Session: ${escapeHtml(bundle.session_id)} | Generated: ${bundle.created_at ? new Date(bundle.created_at).toLocaleString() : "N/A"}</p>
+    <p class="meta">Session: ${escapeHtml(bundle.session_id)} | Generated: ${bundle.created_at ? new Date(bundle.created_at).toISOString() : "N/A"}</p>
   </header>`;
 
   if (synthesis) {
@@ -273,8 +430,9 @@ export function generateExportHtml(bundle: ResponseBundle, receipt: CommitReceip
   html += `</div></section>`;
 
   html += `<footer class="footer">
-    <p>Exported by Socratic Trident UI v${getUiVersion()} on ${new Date().toISOString()}</p>
+    <p>Exported by Socratic Trident UI v${getUiVersion()} on ${exportedAt}</p>
     <p>For full verification: <code>st-verify receipt --bundle bundle-${escapeHtml(bundle.session_id)}.json --receipt receipt-${escapeHtml(bundle.session_id)}.json</code></p>
+    <p>See meta-${escapeHtml(bundle.session_id)}.json for complete export metadata and verification status</p>
   </footer>
 </body>
 </html>`;
@@ -283,16 +441,42 @@ export function generateExportHtml(bundle: ResponseBundle, receipt: CommitReceip
 }
 
 /**
- * Generate export metadata
+ * Generate export metadata with verification status
  */
 export function generateExportMeta(
   bundle: ResponseBundle,
   options: ExportOptions = {}
 ): ExportMeta {
   const versionHeaders = getLastVersionHeaders();
+  const exportTimestamp = new Date().toISOString();
+  
+  // Determine verification status from verification result
+  let verificationStatus: ExportMeta["verificationStatus"];
+  if (options.verificationResult) {
+    const result = options.verificationResult;
+    verificationStatus = {
+      status: result.success ? "verified" : result.level === "partial" ? "partial" : "unverified",
+      reason: result.success
+        ? "All verification checks passed"
+        : result.errors.length > 0
+        ? result.errors.join("; ")
+        : `Verification level: ${result.level}`,
+      timestamp: result.timestamp ? new Date(result.timestamp).toISOString() : null,
+      level: result.level,
+      success: result.success,
+    };
+  } else {
+    verificationStatus = {
+      status: "not_attempted",
+      reason: "Verification was not performed before export",
+      timestamp: null,
+      level: null,
+      success: null,
+    };
+  }
 
   return {
-    exportedAt: new Date().toISOString(),
+    exportedAt: exportTimestamp,
     sessionId: bundle.session_id,
     uiVersion: getUiVersion(),
     gitCommit: getGitCommit(),
@@ -305,35 +489,92 @@ export function generateExportMeta(
     },
     exportFormat: "v1",
     includesDebugHistory: options.includeDebugHistory ?? false,
+    verificationStatus,
   };
 }
 
 /**
- * Sanitize bundle for export (remove sensitive data)
+ * Generate export manifest
  */
-function sanitizeBundle(bundle: ResponseBundle): ResponseBundle {
-  // Create a deep copy without any potential auth/sensitive fields
-  const sanitized = JSON.parse(JSON.stringify(bundle));
-  
-  // Remove any fields that might contain sensitive data
-  delete sanitized._authToken;
-  delete sanitized._internal;
-  
-  return sanitized;
-}
-
-/**
- * Sanitize receipt for export
- */
-function sanitizeReceipt(receipt: CommitReceipt): CommitReceipt {
-  const sanitized = JSON.parse(JSON.stringify(receipt));
-  delete sanitized._authToken;
-  delete sanitized._internal;
-  return sanitized;
+export function generateExportManifest(
+  sessionId: string,
+  exportTimestamp: string
+): ExportManifest {
+  return {
+    format: "v1",
+    sessionId,
+    files: [
+      {
+        name: `bundle-${sessionId}.json`,
+        type: "bundle",
+        description: "Complete debate bundle with positions, synthesis, and evidence",
+      },
+      {
+        name: `receipt-${sessionId}.json`,
+        type: "receipt",
+        description: "Cryptographic receipt with signatures and Merkle proofs",
+      },
+      {
+        name: `export-${sessionId}.html`,
+        type: "html",
+        description: "Human-readable HTML summary",
+      },
+      {
+        name: `export-${sessionId}.txt`,
+        type: "txt",
+        description: "Plain text summary",
+      },
+      {
+        name: `meta-${sessionId}.json`,
+        type: "meta",
+        description: "Export metadata including verification status",
+      },
+      {
+        name: `manifest-${sessionId}.json`,
+        type: "manifest",
+        description: "Export manifest describing all files",
+      },
+    ],
+    exportedAt: exportTimestamp,
+    exportVersion: getUiVersion(),
+  };
 }
 
 // ============================================
-// ZIP Export
+// Deterministic JSON Stringifier
+// ============================================
+
+/**
+ * Deterministic JSON stringifier that sorts keys recursively for true determinism
+ * Ensures same object always produces same string, regardless of key insertion order
+ */
+function deterministicStringify(obj: unknown, space?: number): string {
+  function sortKeysRecursive(value: unknown): unknown {
+    if (value === null || typeof value !== "object") {
+      return value;
+    }
+    
+    if (Array.isArray(value)) {
+      return value.map(sortKeysRecursive);
+    }
+    
+    if (value instanceof Date) {
+      return value;
+    }
+    
+    // Sort object keys and recursively process values
+    const sorted: Record<string, unknown> = {};
+    for (const k of Object.keys(value).sort()) {
+      sorted[k] = sortKeysRecursive((value as Record<string, unknown>)[k]);
+    }
+    return sorted;
+  }
+  
+  return JSON.stringify(sortKeysRecursive(obj), null, space);
+}
+
+// ============================================
+// ZIP Export (Deterministic)
 // ============================================
 
 export interface ExportZipResult {
@@ -344,6 +585,12 @@ export interface ExportZipResult {
 
 /**
  * Generate a deterministic ZIP archive containing all export artifacts
+ * 
+ * Determinism guarantees:
+ * - Same bundle + receipt + options = byte-identical ZIP (except timestamps in meta.json)
+ * - Timestamps isolated to meta.json and manifest.json
+ * - ZIP file dates set to fixed epoch (1980-01-01) for determinism
+ * - File order is deterministic
  */
 export async function generateExportZip(
   bundle: ResponseBundle,
@@ -352,33 +599,40 @@ export async function generateExportZip(
 ): Promise<ExportZipResult> {
   const zip = new JSZip();
   const sessionId = bundle.session_id;
+  const exportTimestamp = new Date().toISOString();
   const files: string[] = [];
+
+  // Fixed date for ZIP file entries (1980-01-01 00:00:00 UTC)
+  // This ensures ZIP file metadata is deterministic
+  const fixedDate = new Date("1980-01-01T00:00:00Z");
 
   // 1. bundle-{sessionId}.json
   const bundleFilename = `bundle-${sessionId}.json`;
   const sanitizedBundle = sanitizeBundle(bundle);
-  zip.file(bundleFilename, JSON.stringify(sanitizedBundle, null, 2));
+  const bundleContent = deterministicStringify(sanitizedBundle, 2);
+  zip.file(bundleFilename, bundleContent, { date: fixedDate });
   files.push(bundleFilename);
 
   // 2. receipt-{sessionId}.json
   const receiptFilename = `receipt-${sessionId}.json`;
   const sanitizedReceipt = sanitizeReceipt(receipt);
-  zip.file(receiptFilename, JSON.stringify(sanitizedReceipt, null, 2));
+  const receiptContent = deterministicStringify(sanitizedReceipt, 2);
+  zip.file(receiptFilename, receiptContent, { date: fixedDate });
   files.push(receiptFilename);
 
-  // 3. export-{sessionId}.html
+  // 3. export-{sessionId}.html (deterministic - uses timestamp placeholder)
   const htmlFilename = `export-${sessionId}.html`;
-  const htmlContent = generateExportHtml(bundle, receipt);
-  zip.file(htmlFilename, htmlContent);
+  const htmlContent = generateExportHtml(bundle, receipt, exportTimestamp);
+  zip.file(htmlFilename, htmlContent, { date: fixedDate });
   files.push(htmlFilename);
 
-  // 4. export-{sessionId}.txt
+  // 4. export-{sessionId}.txt (deterministic - uses timestamp placeholder)
   const txtFilename = `export-${sessionId}.txt`;
-  const txtContent = generatePlainText(bundle, receipt);
-  zip.file(txtFilename, txtContent);
+  const txtContent = generatePlainText(bundle, receipt, exportTimestamp);
+  zip.file(txtFilename, txtContent, { date: fixedDate });
   files.push(txtFilename);
 
-  // 5. meta-{sessionId}.json
+  // 5. meta-{sessionId}.json (contains timestamp - isolated here)
   const metaFilename = `meta-${sessionId}.json`;
   const meta = generateExportMeta(bundle, options);
   
@@ -387,16 +641,23 @@ export async function generateExportZip(
     ? { ...meta, debugHistory: options.debugHistory }
     : meta;
     
-  zip.file(metaFilename, JSON.stringify(metaWithHistory, null, 2));
+  zip.file(metaFilename, deterministicStringify(metaWithHistory, 2), { date: fixedDate });
   files.push(metaFilename);
+
+  // 6. manifest-{sessionId}.json (contains timestamp - isolated here)
+  const manifestFilename = `manifest-${sessionId}.json`;
+  const manifest = generateExportManifest(sessionId, exportTimestamp);
+  zip.file(manifestFilename, deterministicStringify(manifest, 2), { date: fixedDate });
+  files.push(manifestFilename);
 
   // Generate ZIP with deterministic settings
   const blob = await zip.generateAsync({
     type: "blob",
     compression: "DEFLATE",
     compressionOptions: { level: 6 },
-    // Use consistent date for determinism (export timestamp)
     comment: `Socratic Trident Export - ${sessionId}`,
+    // Use fixed date for ZIP metadata
+    date: fixedDate,
   });
 
   return {

@@ -62,11 +62,38 @@ export function logStructured(
   logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void },
   entry: StructuredLog
 ): void {
-  const logFn = logger[entry.level] || logger.info;
-  if (logFn) {
-    logFn(entry);
-  } else {
+  try {
+    // Use the appropriate log level method
+    switch (entry.level) {
+      case "warn":
+        if (logger.warn) {
+          logger.warn(entry);
+          return;
+        }
+        break;
+      case "error":
+        if (logger.error) {
+          logger.error(entry);
+          return;
+        }
+        break;
+      case "debug":
+        if (logger.debug) {
+          logger.debug(entry);
+          return;
+        }
+        break;
+      case "info":
+      default:
+        logger.info(entry);
+        return;
+    }
+    // Fallback to info if level method doesn't exist
     logger.info(entry);
+  } catch (err) {
+    // Fallback to console if logger fails
+    // eslint-disable-next-line no-console
+    console.log(entry);
   }
 }
 

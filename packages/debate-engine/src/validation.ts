@@ -6,8 +6,8 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import type { Position, Synthesis, DebateOutput } from "./types.js";
 
-const ajv = new Ajv.default({ allErrors: true, strict: false });
-addFormats.default(ajv);
+const ajv = new Ajv({ allErrors: true, strict: false });
+addFormats(ajv);
 
 // Position schema
 const positionSchema = {

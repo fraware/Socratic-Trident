@@ -34,3 +34,6 @@ export async function disconnectPrisma(): Promise<void> {
 // Re-export Prisma types
 export type { Session, Artifact, Revision } from "@prisma/client";
 export { PrismaClient } from "@prisma/client";
+
+// Re-export session functions
+export { createSession, getSession, updateSession } from "./sessions.js";

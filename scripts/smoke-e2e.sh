@@ -53,6 +53,7 @@ check_command() {
 wait_for_service() {
   local url=$1
   local name=$2
+  local log_file="${3:-}"
   local max_attempts=$TIMEOUT
   local attempt=0
 
@@ -66,6 +67,12 @@ wait_for_service() {
     sleep 1
   done
 
+  # Show logs if available
+  if [ -n "$log_file" ] && [ -f "$log_file" ]; then
+    warn "$name failed to start after ${TIMEOUT}s. Last 50 lines of logs:"
+    tail -n 50 "$log_file" | sed 's/^/  /' || true
+  fi
+  
   error "$name failed to start after ${TIMEOUT}s. Check logs for details."
 }
 
@@ -155,11 +162,27 @@ start_ledger() {
     return 0
   fi
   
+  # Ensure NODE_ENV is set to development for smoke tests
+  export NODE_ENV="${NODE_ENV:-development}"
+  
   # Start ledger in background
-  pnpm --filter @trident/ledger dev > /tmp/ledger.log 2>&1 &
+  LEDGER_LOG="/tmp/ledger.log"
+  pnpm --filter @trident/ledger dev > "$LEDGER_LOG" 2>&1 &
   LEDGER_PID=$!
   
-  wait_for_service "$LEDGER_URL" "Ledger"
+  # Give it a moment to start
+  sleep 2
+  
+  # Check if process is still running
+  if ! kill -0 "$LEDGER_PID" 2>/dev/null; then
+    warn "Ledger process exited immediately. Checking logs..."
+    if [ -f "$LEDGER_LOG" ]; then
+      cat "$LEDGER_LOG" | sed 's/^/  /'
+    fi
+    error "Ledger service failed to start. Check logs above for details."
+  fi
+  
+  wait_for_service "$LEDGER_URL" "Ledger" "$LEDGER_LOG"
 }
 
 # Start API service
@@ -176,11 +199,27 @@ start_api() {
   info "Running database migrations..."
   pnpm db:migrate:deploy || warn "Migration failed, continuing anyway..."
   
+  # Ensure NODE_ENV is set to development for smoke tests
+  export NODE_ENV="${NODE_ENV:-development}"
+  
   # Start API in background
-  pnpm --filter @trident/api dev > /tmp/api.log 2>&1 &
+  API_LOG="/tmp/api.log"
+  pnpm --filter @trident/api dev > "$API_LOG" 2>&1 &
   API_PID=$!
   
-  wait_for_service "$API_URL" "API"
+  # Give it a moment to start
+  sleep 2
+  
+  # Check if process is still running
+  if ! kill -0 "$API_PID" 2>/dev/null; then
+    warn "API process exited immediately. Checking logs..."
+    if [ -f "$API_LOG" ]; then
+      cat "$API_LOG" | sed 's/^/  /'
+    fi
+    error "API service failed to start. Check logs above for details."
+  fi
+  
+  wait_for_service "$API_URL" "API" "$API_LOG"
 }
 
 # Make API call and check response

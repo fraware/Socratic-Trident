@@ -12,9 +12,14 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --project=mock",
+    "test:e2e:mock": "playwright test --project=mock",
+    "test:e2e:real": "playwright test --project=real",
     "test:e2e:install": "playwright install --with-deps",
-    "ci": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "ci": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "deploy:staging": "node scripts/deploy.js staging",
+    "deploy:prod": "node scripts/deploy.js production",
+    "build:ui": "vite build"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -72,7 +77,9 @@
     "vaul": "^0.9.9",
     "zod": "^3.25.76",
     "zustand": "^5.0.10",
-    "@trident/verifier": "workspace:*"
+    "@trident/verifier": "workspace:*",
+    "@trident/spec": "workspace:*",
+    "buffer": "^6.0.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
@@ -89,7 +96,6 @@
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
     "jsdom": "^20.0.3",
-    "lovable-tagger": "^1.1.13",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",

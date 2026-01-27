@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { initRuntimeConfig } from "./lib/runtime-config";
 
 async function bootstrap() {
   const rootElement = document.getElementById("root");
@@ -8,6 +9,13 @@ async function bootstrap() {
     console.error("[Bootstrap] Root element not found");
     return;
   }
+
+  // Load runtime configuration first (non-blocking, uses defaults if fails)
+  // This allows same build artifact to work across environments
+  initRuntimeConfig().catch((error) => {
+    console.warn("[Bootstrap] Runtime config load failed, using defaults:", error);
+    // Continue - app will use build-time defaults
+  });
 
   // Initialize mock API if enabled (non-blocking)
   // If MSW fails, the app should still render
@@ -21,7 +29,7 @@ async function bootstrap() {
       });
   }
 
-  // Render the app immediately - don't wait for MSW
+  // Render the app immediately - don't wait for config or MSW
   createRoot(rootElement).render(<App />);
 }
 

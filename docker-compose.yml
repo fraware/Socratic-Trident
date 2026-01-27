@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -8,10 +6,12 @@ services:
       POSTGRES_USER: trident
       POSTGRES_PASSWORD: trident_dev
       POSTGRES_DB: trident
+      # POSTGRES_HOST_AUTH_METHOD removed - using custom init script instead
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infra/docker/postgres/init-pg-hba.sh:/docker-entrypoint-initdb.d/init-pg-hba.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U trident"]
       interval: 5s
@@ -31,7 +31,7 @@ services:
       PORT: ${PORT:-4000}
       TRIDENT_API_BASE_URL: ${TRIDENT_API_BASE_URL:-http://localhost:4000}
       TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://ledger:4001}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:3000,http://localhost:5173}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-stub}
       MODEL_NAME: ${MODEL_NAME:-stub-model}
       USE_REAL_MODELS: ${USE_REAL_MODELS:-false}
@@ -61,7 +61,7 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: ${LEDGER_PORT:-4001}
       TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://localhost:4001}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:3000,http://localhost:5173}
       LEDGER_PUBLISHER_ID: ${LEDGER_PUBLISHER_ID:-}
       LEDGER_PUBLISHER_PRIVATE_KEY: ${LEDGER_PUBLISHER_PRIVATE_KEY:-}
     ports:
@@ -95,6 +95,26 @@ services:
       - ./packages:/app/packages
       - /app/node_modules
     command: pnpm --filter=@trident/web dev
+
+  migrate:
+    image: node:20-alpine
+    container_name: socratic-trident-migrate
+    environment:
+      DATABASE_URL: postgresql://trident:trident_dev@postgres:5432/trident
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - trident-network
+    volumes:
+      - ./package.json:/app/package.json:ro
+      - ./pnpm-lock.yaml:/app/pnpm-lock.yaml:ro
+      - ./pnpm-workspace.yaml:/app/pnpm-workspace.yaml:ro
+      - ./packages:/app/packages
+      - /app/node_modules
+      - /app/packages/*/node_modules
+    working_dir: /app
+    command: sh -c "apk add --no-cache openssl && npm install -g pnpm@9.15.4 && pnpm install --frozen-lockfile --filter='@trident/db' --filter='!@trident/ui' --filter='!@trident/api' --filter='!@trident/web' && cd packages/db && npx --yes prisma migrate dev --schema=./prisma/schema.prisma"
 
 volumes:
   postgres_data:

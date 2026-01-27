@@ -5,6 +5,16 @@ dist
 .env
 .env.local
 .DS_Store
+.pnpm-store
+
+# Secrets and keys (NEVER COMMIT)
+*.secrets
+*.keys
+secrets.env
+/etc/socratic-trident/secrets.env
+infra/compose/.env
+*.env.backup
+*.env.*.backup
 
 # Database
 *.db

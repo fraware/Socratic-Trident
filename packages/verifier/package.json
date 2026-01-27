@@ -10,17 +10,25 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
     "./src/types.js": {
       "types": "./dist/types.d.ts",
       "default": "./dist/types.js"
+    },
+    "./src/bundle.browser.js": {
+      "types": "./dist/bundle.browser.d.ts",
+      "default": "./dist/bundle.browser.js"
     }
   },
   "bin": {
     "st-verify": "./dist/cli.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npx tsc -p tsconfig.json",
+    "typecheck": "npx tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "node -e \"console.log('verifier lint stub')\""
   },

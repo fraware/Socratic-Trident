@@ -3,12 +3,26 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "main": "./dist/invariants.js",
+  "exports": {
+    ".": "./dist/invariants.js",
+    "./invariants.js": "./dist/invariants.js",
+    "./ui-contract/bundle.schema.json": "./ui-contract/bundle.schema.json",
+    "./ui-contract/receipt.schema.json": "./ui-contract/receipt.schema.json",
+    "./ui-contract/openapi.yaml": "./ui-contract/openapi.yaml"
+  },
   "scripts": {
-    "build": "node ./scripts/validate-fixtures.js",
-    "typecheck": "node ./scripts/validate-fixtures.js",
+    "build": "npx tsc -p tsconfig.json && node ./scripts/validate-fixtures.js",
+    "typecheck": "npx tsc -p tsconfig.json --noEmit && node ./scripts/validate-fixtures.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest run --coverage",
     "lint": "node -e \"console.log('spec lint stub')\""
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
@@ -17,5 +31,3 @@
     "vitest": "^2.1.8"
   }
 }
-
-

@@ -26,3 +26,16 @@ export {
 
 // Ed25519 (re-exported from existing implementation)
 export * from "./ed25519.js";
+
+// Browser-compatible utilities
+export * from "./buffer-utils.js";
+export { sha256Browser, sha256HexBrowser } from "./sha256.browser.js";
+export {
+  leafHashBrowser,
+  bundleNodeBrowser,
+  bundleMerkleRootBrowser,
+  bundleHashBrowser,
+  logLeafHashBrowser,
+  logNodeBrowser,
+  verifyLogProofBrowser
+} from "./merkle.browser.js";

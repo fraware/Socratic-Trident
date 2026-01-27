@@ -2,6 +2,11 @@
  * Fastify server for the transparency log ledger.
  */
 
+// Ensure NODE_ENV defaults to development for local dev
+if (!process.env.NODE_ENV) {
+  process.env.NODE_ENV = "development";
+}
+
 import Fastify, { type FastifyRequest, type FastifyReply } from "fastify";
 import cors from "@fastify/cors";
 import { createStorage, type LogStorage } from "./storage.js";
@@ -44,7 +49,12 @@ const storage: LogStorage = createStorage(
 );
 
 // Get ledger key pair
+// eslint-disable-next-line no-console
+console.log("Initializing ledger key pair...");
 const ledgerKeys = getLedgerKeyPair();
+// eslint-disable-next-line no-console
+// Never log actual key values - only confirm initialization
+console.log("Ledger key pair initialized (keys loaded from environment)");
 
 /**
  * POST /v1/append
@@ -71,7 +81,7 @@ fastify.post<{ Body: { commitment_record: CommitmentRecord } }>(
     const allRecords = storage.readAll();
     const newRecordIndex = allRecords.length - 1;
 
-    // Generate STH
+    // Generate STH (ledgerKeys already set at module level)
     const sth = generateSTH(allRecords, ledgerKeys.publicKey, ledgerKeys.secretKey);
 
     // Generate inclusion proof for the newly appended record
@@ -177,6 +187,14 @@ fastify.get("/health", async () => {
 
 export async function start() {
   try {
+    // Validate environment variables BEFORE binding ports
+    // This ensures fast failure with aggregated error messages
+    const { validateEnvOrThrow } = await import("@trident/common");
+    const { LEDGER_ENV_SCHEMA } = await import("./env-schema.js");
+    validateEnvOrThrow(LEDGER_ENV_SCHEMA);
+
+    // eslint-disable-next-line no-console
+    console.log("Registering CORS...");
     // Register CORS plugin
     await fastify.register(cors, {
       origin: getAllowedOrigins(),
@@ -196,6 +214,7 @@ export async function start() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  void start();
-}
+// Start server when run directly
+// eslint-disable-next-line no-console
+console.log("Starting ledger server...");
+void start();

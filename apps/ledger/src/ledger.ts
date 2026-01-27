@@ -166,33 +166,66 @@ let cachedDevKeyPair: Ed25519KeyPair | null = null;
 
 /**
  * Get or generate ledger key pair from environment or use dev key.
+ * 
+ * In development/test mode, auto-generates a dev key pair.
+ * In production, requires LEDGER_PUBKEY_ED25519 and LEDGER_SECRETKEY_ED25519 to be set.
  */
+/**
+ * Validate that a key is not a dev key (production gating).
+ */
+function isDevKey(key: string): boolean {
+  const devMarkers = ["dev_", "test_", "example_", "TEST_", "EXAMPLE_"];
+  return devMarkers.some((marker) => key.startsWith(marker));
+}
+
 export function getLedgerKeyPair(): { publicKey: string; secretKey: string } {
   const pubkeyEnv = process.env.LEDGER_PUBKEY_ED25519;
   const secretEnv = process.env.LEDGER_SECRETKEY_ED25519;
 
+  // Default to development mode if NODE_ENV is not explicitly set to "production"
+  const nodeEnv = process.env.NODE_ENV || "development";
+  const isProduction = nodeEnv === "production";
+
   if (pubkeyEnv && secretEnv) {
+    // In production, reject dev keys
+    if (isProduction) {
+      if (isDevKey(pubkeyEnv)) {
+        throw new Error(
+          "LEDGER_PUBKEY_ED25519 contains dev key marker but NODE_ENV=production. " +
+          "Dev keys are only allowed in development/test environments."
+        );
+      }
+      if (isDevKey(secretEnv)) {
+        throw new Error(
+          "LEDGER_SECRETKEY_ED25519 contains dev key marker but NODE_ENV=production. " +
+          "Dev keys are only allowed in development/test environments."
+        );
+      }
+    }
+    
     return {
       publicKey: pubkeyEnv,
       secretKey: secretEnv
     };
   }
 
-  // Dev key (deterministic for testing)
-  // In production, this should be an error
-  if (process.env.NODE_ENV === "test" || process.env.NODE_ENV === "development") {
-    // Generate a deterministic dev key pair for testing
-    // Cache it so we use the same key throughout a test run
-    if (!cachedDevKeyPair) {
-      cachedDevKeyPair = ed25519GenerateKeyPair();
-    }
-    return {
-      publicKey: cachedDevKeyPair.publicKeyB64u,
-      secretKey: cachedDevKeyPair.secretKeyB64u
-    };
+  // If keys are not provided
+  if (isProduction) {
+    throw new Error(
+      "LEDGER_PUBKEY_ED25519 and LEDGER_SECRETKEY_ED25519 must be set in production. " +
+      "Generate keys using: ./infra/scripts/gen_keys_ed25519.sh"
+    );
   }
 
-  throw new Error(
-    "LEDGER_PUBKEY_ED25519 and LEDGER_SECRETKEY_ED25519 must be set in production"
-  );
+  // Dev/test mode: auto-generate dev key
+  // Dev key (deterministic for testing)
+  // Generate a deterministic dev key pair for testing
+  // Cache it so we use the same key throughout a test run
+  if (!cachedDevKeyPair) {
+    cachedDevKeyPair = ed25519GenerateKeyPair();
+  }
+  return {
+    publicKey: cachedDevKeyPair.publicKeyB64u,
+    secretKey: cachedDevKeyPair.secretKeyB64u
+  };
 }

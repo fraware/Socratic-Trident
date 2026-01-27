@@ -17,6 +17,7 @@ import type {
   Synthesis,
   EvidenceItem,
 } from "@/lib/types";
+import type { FullVerificationResult } from "@/lib/verifier-shim";
 
 // ============================================
 // Types
@@ -25,6 +26,7 @@ import type {
 interface PrintExportViewProps {
   bundle: ResponseBundle;
   receipt: CommitReceipt;
+  verificationResult?: FullVerificationResult | null;
 }
 
 // ============================================
@@ -329,7 +331,7 @@ function PrintContent({
 // Main Print/Export Component
 // ============================================
 
-export function PrintExportView({ bundle, receipt }: PrintExportViewProps) {
+export function PrintExportView({ bundle, receipt, verificationResult }: PrintExportViewProps) {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -426,6 +428,7 @@ export function PrintExportView({ bundle, receipt }: PrintExportViewProps) {
         includeDebugHistory,
         // Note: actual debug history would be passed from parent if enabled
         debugHistory: includeDebugHistory ? [] : undefined,
+        verificationResult: verificationResult || undefined,
       });
       toast.success(
         "Bundle exported",
@@ -437,7 +440,7 @@ export function PrintExportView({ bundle, receipt }: PrintExportViewProps) {
     } finally {
       setIsExporting(false);
     }
-  }, [bundle, receipt, includeDebugHistory, toast]);
+  }, [bundle, receipt, includeDebugHistory, verificationResult, toast]);
 
   // PDF export via print dialog
   const handleExportPdf = useCallback(() => {

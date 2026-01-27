@@ -9,11 +9,31 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./src/buffer-utils.js": {
+      "types": "./dist/buffer-utils.d.ts",
+      "default": "./dist/buffer-utils.js"
+    },
+    "./src/merkle.browser.js": {
+      "types": "./dist/merkle.browser.d.ts",
+      "default": "./dist/merkle.browser.js"
+    },
+    "./src/sha256.browser.js": {
+      "types": "./dist/sha256.browser.d.ts",
+      "default": "./dist/sha256.browser.js"
+    },
+    "./src/jcs.js": {
+      "types": "./dist/jcs.d.ts",
+      "default": "./dist/jcs.js"
+    },
+    "./src/ed25519.js": {
+      "types": "./dist/ed25519.d.ts",
+      "default": "./dist/ed25519.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npx tsc -p tsconfig.json",
+    "typecheck": "npx tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "node -e \"console.log('canonical lint stub')\""
   },
@@ -28,5 +48,3 @@
     "vitest": "^2.1.8"
   }
 }
-
-

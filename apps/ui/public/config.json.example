@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Runtime configuration for Socratic Trident UI. Copy this file to config.json and customize for your environment.",
+  "type": "object",
+  "properties": {
+    "apiBaseUrl": {
+      "type": "string",
+      "description": "Base URL for the Trident API server",
+      "example": "https://api.example.com"
+    },
+    "ledgerBaseUrl": {
+      "type": "string",
+      "description": "Base URL for the Trident Ledger/Transparency server",
+      "example": "https://ledger.example.com"
+    },
+    "authToken": {
+      "type": "string",
+      "description": "Bearer token for authenticated API requests (optional, never commit to version control)",
+      "example": "your-auth-token-here"
+    },
+    "enableDebugPanel": {
+      "type": "boolean",
+      "description": "Enable debug panel in UI (default: false in production)",
+      "default": false
+    },
+    "enableLocalCache": {
+      "type": "boolean",
+      "description": "Enable local caching of debate results",
+      "default": true
+    },
+    "enableFullVerifier": {
+      "type": "boolean",
+      "description": "Enable full receipt verification",
+      "default": true
+    },
+    "verifierPublicKey": {
+      "type": "string",
+      "description": "Ed25519 public key for verifying publisher signatures",
+      "example": "base64-encoded-public-key"
+    },
+    "cacheTtlMs": {
+      "type": "number",
+      "description": "TTL for cached debate results in milliseconds",
+      "default": 86400000,
+      "example": 86400000
+    },
+    "requestTimeoutMs": {
+      "type": "number",
+      "description": "API request timeout in milliseconds",
+      "default": 30000,
+      "example": 30000
+    },
+    "basePath": {
+      "type": "string",
+      "description": "Base path for routing (e.g., '/app' for subdirectory deployments)",
+      "default": "/",
+      "example": "/"
+    }
+  },
+  "additionalProperties": false
+}

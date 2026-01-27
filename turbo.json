@@ -3,25 +3,41 @@
   "tasks": {
     "dev": {
       "cache": false,
+      "persistent": true,
       "env": [
         "NODIST_PREFIX",
-        "NODIST_X64"
+        "NODIST_X64",
+        "PORT",
+        "LEDGER_PORT",
+        "DATABASE_URL",
+        "VITE_TRIDENT_API_BASE_URL",
+        "VITE_TRIDENT_LEDGER_BASE_URL",
+        "VITE_TRIDENT_MOCK_API"
       ]
     },
     "lint": {
       "outputs": []
     },
     "typecheck": {
+      "dependsOn": [
+        "^build"
+      ],
       "outputs": []
     },
     "test": {
+      "dependsOn": [
+        "^build"
+      ],
       "outputs": []
     },
     "test:e2e": {
       "dependsOn": [
         "build"
       ],
-      "outputs": []
+      "outputs": [
+        "playwright-report/**",
+        "test-results/**"
+      ]
     },
     "build": {
       "dependsOn": [
@@ -30,6 +46,12 @@
       "outputs": [
         "dist/**",
         ".next/**"
+      ]
+    },
+    "build:ui": {
+      "cache": false,
+      "outputs": [
+        "dist/**"
       ]
     }
   }

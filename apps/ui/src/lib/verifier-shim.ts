@@ -1,4 +1,12 @@
 /**
+ * @deprecated Use @trident/verifier/browser via verifier-canonical.ts instead.
+ * 
+ * This file is deprecated and will be removed in a future version.
+ * The canonical verifier now has a browser-compatible implementation that
+ * produces identical results to the CLI tool (st-verify).
+ * 
+ * Migration: Import from "@/lib/verifier-canonical" instead of "@/lib/verifier-shim"
+ * 
  * Verifier Shim for @trident/verifier
  * 
  * This module provides a browser-compatible verification implementation.

@@ -50,10 +50,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     // Track the error
     if (this.state.error) {
-      trackErrorDisplayed(
-        this.state.error.code,
-        this.state.error.message
-      );
+      trackErrorDisplayed(this.state.error.code);
     }
   }
 

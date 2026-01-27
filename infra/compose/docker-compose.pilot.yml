@@ -1,5 +1,3 @@
-version: "3.8"
-
 # Socratic Trident Pilot Deployment
 # One-command deploy stack with nginx reverse proxy
 #
@@ -21,6 +19,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-trident}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trident_prod}
       POSTGRES_DB: ${POSTGRES_DB:-trident}
+      POSTGRES_HOST_AUTH_METHOD: md5
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -41,6 +40,7 @@ services:
     build:
       context: ../..
       dockerfile: infra/docker/ledger/Dockerfile
+    image: trident-pilot-ledger:latest
     container_name: trident-pilot-ledger
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -72,7 +72,10 @@ services:
     build:
       context: ../..
       dockerfile: infra/docker/api/Dockerfile
+    image: trident-pilot-api:latest
     container_name: trident-pilot-api
+    env_file:
+      - .env
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: ${DATABASE_URL:-postgresql://trident:trident_prod@postgres:5432/trident}

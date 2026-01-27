@@ -1,9 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": ".",
-    "outDir": "dist"
+    "outDir": "dist",
+    "composite": true
   },
-  "include": ["test/**/*.ts", "scripts/**/*.ts"],
+  "include": ["test/**/*.ts", "scripts/**/*.ts", "invariants.ts"],
   "exclude": ["node_modules"]
 }

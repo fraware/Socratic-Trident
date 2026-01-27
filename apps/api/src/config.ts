@@ -36,13 +36,14 @@ export function getAllowedOrigins(): string[] {
   const allowedOriginsEnv = process.env.ALLOWED_ORIGINS;
 
   if (isDev || isTest) {
-    // In dev/test, allow localhost origins (Next.js default: 3000, Vite default: 5173)
+    // In dev/test, allow localhost origins
+    // Canonical ports: UI (8080), Next.js web (3000), Vite default (5173)
     const devOrigins = [
-      "http://localhost:3000",
-      "http://localhost:3001",
+      "http://localhost:8080", // Canonical UI port
+      "http://localhost:3000", // Next.js web port
       "http://localhost:5173", // Vite default port
+      "http://127.0.0.1:8080",
       "http://127.0.0.1:3000",
-      "http://127.0.0.1:3001",
       "http://127.0.0.1:5173"
     ];
 
