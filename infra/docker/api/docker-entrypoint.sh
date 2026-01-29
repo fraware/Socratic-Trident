@@ -35,9 +35,12 @@ validate_env() {
 
   info "Validating environment variables..."
 
+  # Collect all validation errors for aggregated reporting
+  local validation_errors=""
+
   # Always required
   if [ -z "${DATABASE_URL:-}" ]; then
-    error "DATABASE_URL is required but not set"
+    validation_errors="${validation_errors}DATABASE_URL is required but not set. "
   fi
 
   # Production-specific requirements
@@ -46,47 +49,65 @@ validate_env() {
 
     # ALLOWED_ORIGINS is required in production
     if [ -z "${ALLOWED_ORIGINS:-}" ]; then
-      error "ALLOWED_ORIGINS is required in production. Set it to a comma-separated list of allowed origins."
+      validation_errors="${validation_errors}ALLOWED_ORIGINS is required in production. Set it to a comma-separated list of allowed origins. "
     fi
 
-    # If AUTH_ENABLED is true, AUTH_TOKENS must be set
+    # Safe auth posture: If AUTH_ENABLED is true, AUTH_TOKENS must be set
     if [ "${AUTH_ENABLED:-}" = "true" ]; then
       if [ -z "${AUTH_TOKENS:-}" ]; then
-        error "AUTH_ENABLED=true but AUTH_TOKENS is not set. Provide at least one token."
+        validation_errors="${validation_errors}AUTH_ENABLED=true but AUTH_TOKENS is not set. Provide at least one token. "
+      else
+        # Validate tokens are not empty (POSIX-compliant)
+        # Check if AUTH_TOKENS contains at least one non-whitespace character
+        local trimmed_tokens=$(echo "${AUTH_TOKENS}" | tr -d '[:space:]')
+        if [ -z "$trimmed_tokens" ]; then
+          validation_errors="${validation_errors}AUTH_ENABLED=true but AUTH_TOKENS contains no valid tokens. Provide at least one non-empty token. "
+        else
+          # Count tokens (simple comma-separated count)
+          local token_count=1
+          local remaining="${AUTH_TOKENS}"
+          while echo "$remaining" | grep -q ','; do
+            token_count=$((token_count + 1))
+            remaining=$(echo "$remaining" | cut -d',' -f2-)
+          done
+          info "Authentication enabled with $token_count token(s)"
+        fi
       fi
-
-      # Validate tokens are not empty (POSIX-compliant)
-      # Check if AUTH_TOKENS contains at least one non-whitespace character
-      local trimmed_tokens=$(echo "${AUTH_TOKENS}" | tr -d '[:space:]')
-      if [ -z "$trimmed_tokens" ]; then
-        error "AUTH_ENABLED=true but AUTH_TOKENS contains no valid tokens. Provide at least one non-empty token."
-      fi
-
-      # Count tokens (simple comma-separated count)
-      local token_count=1
-      local remaining="${AUTH_TOKENS}"
-      while echo "$remaining" | grep -q ','; do
-        token_count=$((token_count + 1))
-        remaining=$(echo "$remaining" | cut -d',' -f2-)
-      done
-
-      info "Authentication enabled with $token_count token(s)"
     fi
 
     # Validate dev keys are not used in production
-    if [ -n "${OPENAI_API_KEY:-}" ] && echo "${OPENAI_API_KEY}" | grep -q "^dev_"; then
-      error "OPENAI_API_KEY contains dev key but NODE_ENV=production. Dev keys are only allowed in development/test environments."
-    fi
-
-    if [ -n "${ANTHROPIC_API_KEY:-}" ] && echo "${ANTHROPIC_API_KEY}" | grep -q "^dev_"; then
-      error "ANTHROPIC_API_KEY contains dev key but NODE_ENV=production. Dev keys are only allowed in development/test environments."
-    fi
-
-    if [ -n "${TAVILY_API_KEY:-}" ] && echo "${TAVILY_API_KEY}" | grep -q "^dev_"; then
-      error "TAVILY_API_KEY contains dev key but NODE_ENV=production. Dev keys are only allowed in development/test environments."
+    # Dev Key Detection Rule: Keys are rejected in production if they start with any of these prefixes:
+    #   - dev_ (lowercase)
+    #   - test_ (lowercase)
+    #   - example_ (lowercase)
+    #   - TEST_ (uppercase)
+    #   - EXAMPLE_ (uppercase)
+    # This ensures production deployments use properly generated API keys, not test/development keys.
+    local dev_markers="dev_ test_ example_ TEST_ EXAMPLE_"
+    local dev_key_errors=""
+    
+    for marker in $dev_markers; do
+      if [ -n "${OPENAI_API_KEY:-}" ] && echo "${OPENAI_API_KEY}" | grep -q "^${marker}"; then
+        dev_key_errors="${dev_key_errors}OPENAI_API_KEY contains dev key marker '${marker}' but NODE_ENV=production. "
+      fi
+      if [ -n "${ANTHROPIC_API_KEY:-}" ] && echo "${ANTHROPIC_API_KEY}" | grep -q "^${marker}"; then
+        dev_key_errors="${dev_key_errors}ANTHROPIC_API_KEY contains dev key marker '${marker}' but NODE_ENV=production. "
+      fi
+      if [ -n "${TAVILY_API_KEY:-}" ] && echo "${TAVILY_API_KEY}" | grep -q "^${marker}"; then
+        dev_key_errors="${dev_key_errors}TAVILY_API_KEY contains dev key marker '${marker}' but NODE_ENV=production. "
+      fi
+    done
+    
+    if [ -n "$dev_key_errors" ]; then
+      validation_errors="${validation_errors}${dev_key_errors}Dev keys are only allowed in development/test environments. "
     fi
   else
     warn "Non-production mode (NODE_ENV=${NODE_ENV:-development}) - some validations are relaxed"
+  fi
+
+  # Report all validation errors at once (aggregated)
+  if [ -n "$validation_errors" ]; then
+    error "Environment validation failed: ${validation_errors}"
   fi
 
   info "Environment validation passed"

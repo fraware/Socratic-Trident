@@ -1,5 +1,25 @@
 # Socratic Trident Pilot Deployment
-# One-command deploy stack with nginx reverse proxy
+# Canonical Docker Compose stack for pilot deployments
+#
+# Architecture:
+#   - PostgreSQL: Database (internal, volume-persisted)
+#   - Ledger: Transparency log service (internal, volume-persisted)
+#   - API: Orchestrator service (internal)
+#   - UI: Frontend application (internal)
+#   - Caddy: Reverse proxy (public ports 80/443 only)
+#
+# Networking:
+#   - All services on internal Docker network (trident_net)
+#   - Only Caddy exposes ports 80/443 publicly
+#   - Internal services communicate via service names (api:4000, ledger:4001, etc.)
+#
+# Routing (via Caddy):
+#   / → UI service
+#   /v1/* → API service (preserves /v1 prefix)
+#   /ledger/* → Ledger service (strips /ledger prefix, forwards /v1/*)
+#   /api/health → API health check
+#   /ledger/health → Ledger health check
+#   /health → Caddy health check
 #
 # Usage:
 #   docker compose -f infra/compose/docker-compose.pilot.yml --env-file infra/compose/.env up -d
@@ -46,16 +66,26 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: ${LEDGER_PORT:-4001}
       # Ledger base URL: internal service communication (not exposed publicly)
-      # Public access is via nginx at /ledger/
-      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://localhost:4001}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      # Public access is via Caddy at /ledger/*
+      # Internal: http://ledger:4001 (service name resolves in Docker network)
+      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://ledger:4001}
+      # CORS: Single-origin routing - set to exactly the UI origin (no wildcards)
+      # Example: http://localhost (for localhost) or https://yourdomain.com (for production)
+      # All services (UI, API, Ledger) are accessible from the same origin via path routing
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost}
       LEDGER_PUBKEY_ED25519: ${LEDGER_PUBKEY_ED25519:-}
       LEDGER_SECRETKEY_ED25519: ${LEDGER_SECRETKEY_ED25519:-}
       LEDGER_LOG_PATH: /app/data/log.jsonl
     volumes:
       - ledger_data:/app/data
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:4001/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) })"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://localhost:4001/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) })",
+        ]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -63,7 +93,7 @@ services:
     networks:
       - trident_net
     restart: unless-stopped
-    # No ports exposed - accessed via nginx reverse proxy
+    # No ports exposed - accessed via Caddy reverse proxy
 
   # =============================================================================
   # API Service
@@ -80,11 +110,17 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: ${DATABASE_URL:-postgresql://trident:trident_prod@postgres:5432/trident}
       PORT: ${PORT:-4000}
-      # API base URL: with single-origin routing, this is the public nginx URL
+      # API base URL: public URL via Caddy reverse proxy (for CORS and logging)
       # Internal service communication uses service names (ledger:4001)
+      # Format: http://caddy-host (Caddy routes /v1/* to API)
       TRIDENT_API_BASE_URL: ${TRIDENT_API_BASE_URL:-http://localhost}
+      # Ledger base URL: internal service communication (API calls ledger directly)
+      # Format: http://ledger:4001 (service name resolves in Docker network)
       TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://ledger:4001}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      # CORS: Single-origin routing - set to exactly the UI origin (no wildcards)
+      # Example: http://localhost (for localhost) or https://yourdomain.com (for production)
+      # All services (UI, API, Ledger) are accessible from the same origin via path routing
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost}
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
       AUTH_TOKENS: ${AUTH_TOKENS:-}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
@@ -102,7 +138,13 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:4000/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) })"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://localhost:4000/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) })",
+        ]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -110,7 +152,7 @@ services:
     networks:
       - trident_net
     restart: unless-stopped
-    # No ports exposed - accessed via nginx reverse proxy
+    # No ports exposed - accessed via Caddy reverse proxy
 
   # =============================================================================
   # UI Service
@@ -121,26 +163,35 @@ services:
       dockerfile: infra/docker/ui/Dockerfile
     container_name: trident-pilot-ui
     environment:
-      # UI runtime config: URLs should point to nginx proxy
-      # Default to localhost (can be overridden via .env for production)
-      # Format: http://nginx-host/v1 for API, http://nginx-host/ledger/v1 for Ledger
-      VITE_TRIDENT_API_BASE_URL: ${VITE_TRIDENT_API_BASE_URL:-http://localhost/v1}
-      VITE_TRIDENT_LEDGER_BASE_URL: ${VITE_TRIDENT_LEDGER_BASE_URL:-http://localhost/ledger/v1}
-      VITE_TRIDENT_AUTH_TOKEN: ${VITE_TRIDENT_AUTH_TOKEN:-}
-      VITE_ENABLE_DEBUG_PANEL: ${VITE_ENABLE_DEBUG_PANEL:-false}
-      VITE_ENABLE_LOCAL_CACHE: ${VITE_ENABLE_LOCAL_CACHE:-true}
-      VITE_ENABLE_FULL_VERIFIER: ${VITE_ENABLE_FULL_VERIFIER:-true}
-      VITE_VERIFIER_PUBLIC_KEY: ${VITE_VERIFIER_PUBLIC_KEY:-}
-      VITE_CACHE_TTL_MS: ${VITE_CACHE_TTL_MS:-86400000}
-      VITE_REQUEST_TIMEOUT_MS: ${VITE_REQUEST_TIMEOUT_MS:-30000}
-      VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
+      # UI runtime config: URLs should point to Caddy reverse proxy
+      # Support both VITE_ prefixed (backward compatibility) and non-prefixed (runtime clarity)
+      # Non-prefixed takes precedence if both are set
+      # Format: http://caddy-host/v1 for API, http://caddy-host/ledger/v1 for Ledger
+      TRIDENT_API_BASE_URL: ${TRIDENT_API_BASE_URL:-${VITE_TRIDENT_API_BASE_URL:-http://localhost/v1}}
+      TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-${VITE_TRIDENT_LEDGER_BASE_URL:-http://localhost/ledger/v1}}
+      TRIDENT_AUTH_TOKEN: ${TRIDENT_AUTH_TOKEN:-${VITE_TRIDENT_AUTH_TOKEN:-}}
+      ENABLE_DEBUG_PANEL: ${ENABLE_DEBUG_PANEL:-${VITE_ENABLE_DEBUG_PANEL:-false}}
+      ENABLE_LOCAL_CACHE: ${ENABLE_LOCAL_CACHE:-${VITE_ENABLE_LOCAL_CACHE:-true}}
+      ENABLE_FULL_VERIFIER: ${ENABLE_FULL_VERIFIER:-${VITE_ENABLE_FULL_VERIFIER:-true}}
+      VERIFIER_PUBLIC_KEY: ${VERIFIER_PUBLIC_KEY:-${VITE_VERIFIER_PUBLIC_KEY:-}}
+      CACHE_TTL_MS: ${CACHE_TTL_MS:-${VITE_CACHE_TTL_MS:-86400000}}
+      REQUEST_TIMEOUT_MS: ${REQUEST_TIMEOUT_MS:-${VITE_REQUEST_TIMEOUT_MS:-30000}}
+      BASE_PATH: ${BASE_PATH:-${VITE_BASE_PATH:-/}}
     depends_on:
       api:
         condition: service_healthy
       ledger:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--quiet",
+          "--tries=1",
+          "--spider",
+          "http://localhost/health",
+        ]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -148,11 +199,19 @@ services:
     networks:
       - trident_net
     restart: unless-stopped
-    # No ports exposed - accessed via nginx reverse proxy
+    # No ports exposed - accessed via Caddy reverse proxy
 
   # =============================================================================
   # Caddy Reverse Proxy (Automatic TLS)
   # =============================================================================
+  # Only service exposed publicly (ports 80/443)
+  # Routes:
+  #   / → UI service
+  #   /v1/* → API service (preserves /v1 prefix)
+  #   /ledger/* → Ledger service (strips /ledger prefix)
+  #   /api/health → API health check
+  #   /ledger/health → Ledger health check
+  #   /health → Caddy health check
   caddy:
     image: caddy:2-alpine
     container_name: trident-pilot-caddy
@@ -163,9 +222,9 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"  # For HTTP/3 (QUIC)
+      - "80:80" # HTTP (public)
+      - "443:443" # HTTPS (public)
+      - "443:443/udp" # HTTP/3 QUIC (public)
     depends_on:
       api:
         condition: service_healthy
@@ -174,7 +233,15 @@ services:
       ui:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--quiet",
+          "--tries=1",
+          "--spider",
+          "http://localhost/health",
+        ]
       interval: 30s
       timeout: 3s
       retries: 3

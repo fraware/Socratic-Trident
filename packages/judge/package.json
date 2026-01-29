@@ -18,7 +18,6 @@
     "lint": "node -e \"console.log('judge lint stub')\""
   },
   "dependencies": {
-    "@trident/debate-engine": "workspace:*",
     "@trident/evidence-pack": "workspace:*",
     "@trident/model-providers": "workspace:*"
   },

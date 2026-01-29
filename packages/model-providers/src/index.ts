@@ -25,17 +25,38 @@ import { AnthropicMessagesProvider } from "./anthropic.js";
  */
 export function createProviderInstance(providerName: string): ModelProvider {
   const useRealModels = process.env.USE_REAL_MODELS === "true";
+  
+  // eslint-disable-next-line no-console
+  console.log(`[MODEL_PROVIDERS] Creating provider instance: ${providerName}, USE_REAL_MODELS=${useRealModels}`);
 
   if (!useRealModels) {
+    // eslint-disable-next-line no-console
+    console.log(`[MODEL_PROVIDERS] Using StubProvider (USE_REAL_MODELS=false)`);
     return new StubProvider();
   }
 
   switch (providerName.toLowerCase()) {
     case "openai":
-      return new OpenAIProvider();
+      // eslint-disable-next-line no-console
+      console.log(`[MODEL_PROVIDERS] Creating OpenAIProvider`);
+      try {
+        const provider = new OpenAIProvider();
+        // eslint-disable-next-line no-console
+        console.log(`[MODEL_PROVIDERS] OpenAIProvider created successfully`);
+        return provider;
+      } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        // eslint-disable-next-line no-console
+        console.error(`[MODEL_PROVIDERS] Failed to create OpenAIProvider:`, errorMsg);
+        throw error;
+      }
     case "anthropic":
+      // eslint-disable-next-line no-console
+      console.log(`[MODEL_PROVIDERS] Creating AnthropicMessagesProvider`);
       return new AnthropicMessagesProvider();
     default:
+      // eslint-disable-next-line no-console
+      console.error(`[MODEL_PROVIDERS] Unknown provider: ${providerName}`);
       throw new Error(`Unknown provider: ${providerName}`);
   }
 }

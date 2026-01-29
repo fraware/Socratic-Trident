@@ -1,9 +1,9 @@
 {
   "bundle_hash": "sha256:e965904e141af8ac5e6a6c1f43c2fb26c60a71ecee7d895535f1ce51fb02d80b",
-  "commit_id": "cmt_7_07",
+    "commit_id": "cmt_00000007",
   "commitment_record": {
     "bundle_hash": "sha256:e965904e141af8ac5e6a6c1f43c2fb26c60a71ecee7d895535f1ce51fb02d80b",
-    "commit_id": "cmt_7_07",
+    "commit_id": "cmt_00000007",
     "commit_version": "log.v1",
     "dataset_tag": null,
     "merkle_root": "sha256:d224798d7596ddfb0937d1e9b452591aad4b7f01619fc734ac92240860829b5d",

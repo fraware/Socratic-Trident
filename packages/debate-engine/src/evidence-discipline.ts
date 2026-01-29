@@ -2,7 +2,7 @@
  * Evidence discipline checker: enforces that factual/causal claims cite evidence.
  */
 
-import type { Position, EvidenceItem } from "./types.js";
+import type { Position, EvidenceItem, ArgumentGraph, ClaimNode, EvidenceNode } from "./types.js";
 import type { EvidenceRef } from "@trident/evidence-pack";
 
 export type EvidenceViolationType =
@@ -191,5 +191,130 @@ export function checkEvidenceDisciplineForPositions(
     valid: allErrors.length === 0,
     errors: allErrors,
     violations: allViolations
+  };
+}
+
+/**
+ * Check evidence discipline for argument graph.
+ * Validates that all evidence_ids referenced in claim nodes exist in evidence nodes.
+ * 
+ * This is a separate check from position-level evidence discipline because:
+ * - The graph may have been constructed from multiple rounds
+ * - Graph nodes may reference evidence that was added/removed between rounds
+ * - We want to catch graph-specific referential integrity issues
+ */
+export function checkEvidenceDisciplineForArgumentGraph(
+  argumentGraph: ArgumentGraph,
+  evidencePack: EvidenceItem[] | EvidenceRef[]
+): EvidenceDisciplineResult {
+  const errors: EvidenceDisciplineError[] = [];
+  const violations: EvidenceViolation[] = [];
+
+  // Build set of valid evidence IDs from evidence pack
+  const evidenceIds = new Set<string>();
+  const decoyIds = new Set<string>();
+
+  for (const e of evidencePack) {
+    const item = e as { evidence_id: string; provenance?: { source?: string } };
+    evidenceIds.add(item.evidence_id);
+    if (item.provenance?.source === "decoy") {
+      decoyIds.add(item.evidence_id);
+    }
+  }
+
+  // Build set of evidence node IDs from graph
+  const evidenceNodeIds = new Set<string>();
+  for (const node of argumentGraph.nodes) {
+    if (node.kind === "evidence") {
+      const evNode = node as EvidenceNode;
+      evidenceNodeIds.add(evNode.evidence_id);
+    }
+  }
+
+  // Check all claim nodes for evidence ID referential integrity
+  for (const node of argumentGraph.nodes) {
+    if (node.kind === "claim") {
+      const claimNode = node as ClaimNode;
+
+      // Check each evidence_id referenced by this claim
+      for (const evidenceId of claimNode.evidence_ids) {
+        // Check 1: Evidence ID must exist in evidence pack
+        if (!evidenceIds.has(evidenceId)) {
+          const errorMsg = `Graph claim references unknown evidence_id: ${evidenceId}`;
+          errors.push({
+            claim_id: claimNode.claim_id,
+            claim_text: claimNode.claim_text,
+            error: errorMsg
+          });
+          violations.push({
+            type: "unknown_evidence_id",
+            stance_id: claimNode.position_id,
+            claim_id: claimNode.claim_id,
+            claim_text: claimNode.claim_text,
+            evidence_id: evidenceId,
+            message: errorMsg
+          });
+        }
+
+        // Check 2: Evidence ID must exist as an evidence node in the graph
+        if (!evidenceNodeIds.has(evidenceId)) {
+          const errorMsg = `Graph claim references evidence_id ${evidenceId} that is not present as an evidence node in the graph`;
+          errors.push({
+            claim_id: claimNode.claim_id,
+            claim_text: claimNode.claim_text,
+            error: errorMsg
+          });
+          violations.push({
+            type: "unknown_evidence_id",
+            stance_id: claimNode.position_id,
+            claim_id: claimNode.claim_id,
+            claim_text: claimNode.claim_text,
+            evidence_id: evidenceId,
+            message: errorMsg
+          });
+        }
+
+        // Check 3: Evidence ID must not be decoy
+        if (decoyIds.has(evidenceId)) {
+          const errorMsg = `Graph claim references decoy evidence_id: ${evidenceId}`;
+          errors.push({
+            claim_id: claimNode.claim_id,
+            claim_text: claimNode.claim_text,
+            error: errorMsg
+          });
+          violations.push({
+            type: "decoy_citation",
+            stance_id: claimNode.position_id,
+            claim_id: claimNode.claim_id,
+            claim_text: claimNode.claim_text,
+            evidence_id: evidenceId,
+            message: errorMsg
+          });
+        }
+      }
+
+      // Check 4: Claim must have either evidence_ids[] or uncertainty marker
+      if (claimNode.evidence_ids.length === 0 && !claimNode.has_uncertainty_marker) {
+        const errorMsg = `Graph claim has no evidence_ids and no uncertainty marker`;
+        errors.push({
+          claim_id: claimNode.claim_id,
+          claim_text: claimNode.claim_text,
+          error: errorMsg
+        });
+        violations.push({
+          type: "missing_citation",
+          stance_id: claimNode.position_id,
+          claim_id: claimNode.claim_id,
+          claim_text: claimNode.claim_text,
+          message: errorMsg
+        });
+      }
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    violations
   };
 }

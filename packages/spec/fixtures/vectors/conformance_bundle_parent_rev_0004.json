@@ -1,6 +1,10 @@
 {
-  "bundle_id": "rb_rev_parent_0004",
+  "bundle_id": "rb_00000004",
   "bundle_version": "rb.v1",
+  "meta": {
+    "api_version": "1.0.0",
+    "schemas_version": "rb.v1,receipt.v1"
+  },
   "commitment": {
     "bundle_hash": "sha256:cf96cf78888cd4d6af80ef87dc715eca631d75405920ef159bad0b8b38cf8f8d",
     "canonicalization": "RFC8785_JCS",
@@ -40,7 +44,20 @@
         "schema_valid": true,
         "violations": []
       },
-      "positions": [],
+      "positions": [
+        {
+          "stance_id": "stance_PROPONENT_rev_0004",
+          "stance": "PROPONENT",
+          "thesis": "Revision test position for parent bundle.",
+          "key_claims": []
+        },
+        {
+          "stance_id": "stance_DEVILS_ADVOCATE_rev_0004",
+          "stance": "DEVILS_ADVOCATE",
+          "thesis": "Revision test counter position for parent bundle.",
+          "key_claims": []
+        }
+      ],
       "request_fingerprint": "sha256:5632f034af36c321514fc8b0991cb5294ee3095b2cd5b4d5b519ed6871437e15",
       "synthesis": {
         "common_ground": [
@@ -86,7 +103,6 @@
   },
   "evidence_context": {
     "pack": {
-      "decoys": [],
       "provided": [
         {
           "evidence_id": "ev_01",
@@ -97,7 +113,8 @@
           "uri": "https://example.org/evidence/ev01"
         }
       ],
-      "withheld": []
+      "retrieved": [],
+      "decoy": []
     },
     "usage_summary": {
       "cited_evidence_ids": [

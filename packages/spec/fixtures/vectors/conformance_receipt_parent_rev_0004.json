@@ -1,9 +1,9 @@
 {
   "bundle_hash": "sha256:cf96cf78888cd4d6af80ef87dc715eca631d75405920ef159bad0b8b38cf8f8d",
-  "commit_id": "cmt_rev_01",
+    "commit_id": "cmt_00000001",
   "commitment_record": {
     "bundle_hash": "sha256:cf96cf78888cd4d6af80ef87dc715eca631d75405920ef159bad0b8b38cf8f8d",
-    "commit_id": "cmt_rev_01",
+    "commit_id": "cmt_00000001",
     "commit_version": "log.v1",
     "dataset_tag": null,
     "merkle_root": "sha256:23007756dd38a7564655abdf864fc541971a29018efb45d4e29f07319c22b02f",

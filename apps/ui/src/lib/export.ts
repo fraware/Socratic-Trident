@@ -234,7 +234,10 @@ export function generatePlainText(
       text += `Common Ground:\n${synthesis.common_ground.map((g) => `  • ${g}`).join("\n")}\n\n`;
     }
     if (synthesis.cruxes?.length) {
-      text += `Key Cruxes:\n${synthesis.cruxes.map((c) => `  • ${c}`).join("\n")}\n\n`;
+      text += `Key Cruxes:\n${synthesis.cruxes.map((c) => {
+        const cruxText = typeof c === "string" ? c : c?.text || "";
+        return `  • ${cruxText}`;
+      }).join("\n")}\n\n`;
     }
     if (synthesis.next_questions?.length) {
       text += `Questions for Further Inquiry:\n${synthesis.next_questions.map((q) => `  • ${q}`).join("\n")}\n\n`;
@@ -296,7 +299,37 @@ export function generateExportHtml(
 ): string {
   const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
   const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
-  const evidencePack = bundle.evidence_context?.pack || {};
+  
+  // Flatten evidence pack from arrays (provided/retrieved/decoy) to map by evidence_id
+  const packRaw = bundle.evidence_context?.pack || {};
+  let evidencePack: Record<string, EvidenceItem> = {};
+  
+  // Handle both formats: flat map or arrays
+  if (Array.isArray(packRaw.provided) || Array.isArray(packRaw.retrieved) || Array.isArray(packRaw.decoy) || Array.isArray(packRaw.decoys) || Array.isArray(packRaw.withheld)) {
+    // Flatten arrays into a map
+    const allEvidence: Array<{ evidence_id?: string; id?: string; [key: string]: unknown }> = [
+      ...(Array.isArray(packRaw.provided) ? packRaw.provided : []),
+      ...(Array.isArray(packRaw.retrieved) ? packRaw.retrieved : []),
+      ...(Array.isArray(packRaw.decoy) ? packRaw.decoy : []),
+      ...(Array.isArray(packRaw.decoys) ? packRaw.decoys : []),
+      ...(Array.isArray(packRaw.withheld) ? packRaw.withheld : []),
+    ];
+    
+    evidencePack = allEvidence.reduce((acc, item) => {
+      const evidenceId = item.evidence_id || item.id;
+      if (evidenceId) {
+        acc[evidenceId] = {
+          id: evidenceId,
+          evidence_id: evidenceId,
+          ...item,
+        } as EvidenceItem;
+      }
+      return acc;
+    }, {} as Record<string, EvidenceItem>);
+  } else {
+    // Already a flat map
+    evidencePack = packRaw as Record<string, EvidenceItem>;
+  }
   const bundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash || receipt.leaf_hash;
   const merkleRoot = bundle.commitment?.merkle_root || receipt.merkle_root || receipt.sth?.root_hash;
   // Use provided timestamp or placeholder for determinism
@@ -366,7 +399,10 @@ export function generateExportHtml(
       html += `<h3>Common Ground</h3><ul>${synthesis.common_ground.map((g) => `<li>${escapeHtml(g)}</li>`).join("")}</ul>`;
     }
     if (synthesis.cruxes?.length) {
-      html += `<h3>Key Cruxes</h3><ul>${synthesis.cruxes.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
+      html += `<h3>Key Cruxes</h3><ul>${synthesis.cruxes.map((c) => {
+        const cruxText = typeof c === "string" ? c : c?.text || "";
+        return `<li>${escapeHtml(cruxText)}</li>`;
+      }).join("")}</ul>`;
     }
     if (synthesis.next_questions?.length) {
       html += `<h3>Questions for Further Inquiry</h3><ul>${synthesis.next_questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>`;
@@ -402,7 +438,10 @@ export function generateExportHtml(
 
     const vulnerabilities = pos.vulnerabilities || pos.what_would_change_mind || [];
     if (vulnerabilities.length > 0) {
-      html += `<h3>What Would Change This View</h3><ul>${vulnerabilities.map((v) => `<li>${escapeHtml(v)}</li>`).join("")}</ul>`;
+      html += `<h3>What Would Change This View</h3><ul>${vulnerabilities.map((v) => {
+        const vulnText = typeof v === "string" ? v : v?.text || "";
+        return `<li>${escapeHtml(vulnText)}</li>`;
+      }).join("")}</ul>`;
     }
     html += `</article>`;
   });

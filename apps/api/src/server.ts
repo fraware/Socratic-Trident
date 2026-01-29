@@ -2,6 +2,72 @@
  * Fastify server for the API orchestrator.
  */
 
+// Load environment variables from .env file (if it exists)
+// This allows using a .env file in the project root for local development
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+// Load environment variables from .env file (if it exists)
+// This allows using a .env file in the project root for local development
+try {
+  // Find project root (where .env file should be)
+  const currentDir = dirname(fileURLToPath(import.meta.url));
+  const projectRoot = join(currentDir, "../../..");
+  const envPath = join(projectRoot, ".env");
+  
+  if (existsSync(envPath)) {
+    try {
+      const envContent = readFileSync(envPath, "utf-8");
+      const lines = envContent.split("\n");
+      let loadedCount = 0;
+      
+      for (const line of lines) {
+        const trimmed = line.trim();
+        // Skip comments and empty lines
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        
+        // Parse KEY=VALUE
+        const match = trimmed.match(/^([^=]+)=(.*)$/);
+        if (match) {
+          const key = match[1];
+          const valueRaw = match[2];
+          if (key === undefined || valueRaw === undefined) continue;
+          let value = valueRaw.trim();
+          
+          // Remove quotes if present
+          if ((value.startsWith('"') && value.endsWith('"')) || 
+              (value.startsWith("'") && value.endsWith("'"))) {
+            value = value.slice(1, -1);
+          }
+          
+          // Only set if not already set (env vars take precedence)
+          const keyStr = key.trim();
+          if (!process.env[keyStr]) {
+            process.env[keyStr] = value;
+            loadedCount++;
+          }
+        }
+      }
+      
+      // Log in dev mode
+      if (process.env.NODE_ENV !== "production") {
+        // eslint-disable-next-line no-console
+        console.log(`[ENV] Loaded ${loadedCount} variables from .env file`);
+      }
+    } catch (err) {
+      // .env file exists but can't be read - log warning
+      if (process.env.NODE_ENV !== "production") {
+        // eslint-disable-next-line no-console
+        console.warn(`[ENV] Warning: Could not read .env file: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+} catch (err) {
+  // If file operations fail, continue without .env loading
+  // This is fine - environment variables can be set manually
+}
+
 // Ensure NODE_ENV defaults to development for local dev
 if (!process.env.NODE_ENV) {
   process.env.NODE_ENV = "development";
@@ -15,8 +81,6 @@ import { assembleBundle, computeBundleCommitment, generateDebateOutput, type Deb
 import type { DebateInput } from "@trident/debate-engine";
 import type { EvidencePack } from "@trident/evidence-pack";
 import type { JudgeResult } from "@trident/judge";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createCommitmentRecord, submitToLedger } from "./commitment.js";
 import type { Bundle, Receipt } from "@trident/verifier/src/types.js";
 import { getAllowedOrigins, initConfig } from "./config.js";
@@ -24,12 +88,35 @@ import { requestIdHook, logRequestStart, logRequestEnd, getRequestId } from "./l
 import { metricsStore } from "./metrics.js";
 import { rateLimitMiddleware } from "./rate-limit.js";
 import { authMiddleware } from "./auth.js";
+import { validateEnvOrThrow } from "@trident/common";
+import { API_ENV_SCHEMA } from "./env-schema.js";
 
 // Initialize and validate configuration
+// eslint-disable-next-line no-console
+console.log("[SERVER] Module loaded, initializing config...");
 initConfig();
+// eslint-disable-next-line no-console
+console.log("[SERVER] Config initialized, about to call start()...");
 
 const fastify = Fastify({
   logger: true
+});
+
+// Configure Fastify to allow empty JSON bodies (for optional body endpoints)
+// Remove default JSON parser and add custom one that handles empty bodies
+fastify.removeContentTypeParser("application/json");
+fastify.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {
+  try {
+    // Allow empty body - return empty object
+    if (!body || body === "" || body === null || body === undefined) {
+      done(null, {});
+      return;
+    }
+    const json = JSON.parse(body as string);
+    done(null, json);
+  } catch (err) {
+    done(err as Error, undefined);
+  }
 });
 
 // Add request ID hook
@@ -38,7 +125,11 @@ fastify.addHook("onRequest", async (request, reply) => {
   const startTime = Date.now();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (request as any).startTime = startTime;
-  logRequestStart(fastify.log, request);
+  
+  // Only log if logger is available
+  if (fastify.log && typeof fastify.log.info === "function") {
+    logRequestStart(fastify.log, request);
+  }
 
   // Add rate limiting
   await rateLimitMiddleware(request, reply);
@@ -51,7 +142,10 @@ fastify.addHook("onResponse", async (request, reply) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const startTime = (request as any).startTime as number | undefined;
   if (startTime) {
-    logRequestEnd(fastify.log, request, reply, startTime);
+    // Only log if logger is available
+    if (fastify.log && typeof fastify.log.info === "function") {
+      logRequestEnd(fastify.log, request, reply, startTime);
+    }
 
     // Record latency metric
     const duration = Date.now() - startTime;
@@ -67,10 +161,14 @@ fastify.addHook("onResponse", async (request, reply) => {
  */
 fastify.post<{ Body: { query?: string } }>("/v1/sessions", async (request, reply) => {
   try {
+    // Handle empty or missing body gracefully
+    const body = request.body || {};
+    const query = typeof body === "object" && "query" in body ? body.query : undefined;
+    
     const session = await createSession(
-      request.body?.query
+      query && query.trim()
         ? {
-          user_query: request.body.query,
+          user_query: query.trim(),
           context: {}
         }
         : undefined
@@ -297,10 +395,13 @@ fastify.post<{
       domain_allowlist?: string[];
       min_confidence?: number;
       recency_days?: number;
+      max_evidence_items?: number;
+      min_provider_diversity?: number;
     };
     evidence_pack?: {
       provided?: Array<{ uri: string; title?: string; snippet?: string }>;
       constraints?: { max_provided?: number; max_retrieved?: number; max_decoy?: number };
+      retrieval_config?: { max_evidence_items?: number; min_provider_diversity?: number };
     };
     ablation?: {
       num_stances?: number;
@@ -394,7 +495,15 @@ fastify.post<{
               domain_allowlist: retrievalConfig.domain_allowlist,
               min_confidence: retrievalConfig.min_confidence,
               recency_days: retrievalConfig.recency_days
-            }
+            },
+            retrieval_config: (() => {
+              const max = userRetrievalConfig?.max_evidence_items ?? evidencePackInput?.retrieval_config?.max_evidence_items;
+              const min = userRetrievalConfig?.min_provider_diversity ?? evidencePackInput?.retrieval_config?.min_provider_diversity;
+              return {
+                ...(max !== undefined ? { max_evidence_items: max } : {}),
+                ...(min !== undefined ? { min_provider_diversity: min } : {})
+              };
+            })()
           },
           (() => {
             // Merge new debate_config with deprecated ablation config
@@ -444,6 +553,20 @@ fastify.post<{
             .code(500)
             .send({
               error: "Failed to generate debate output"
+            });
+        }
+
+        const doPositions = (debateOutput as { positions?: unknown[] })?.positions;
+        if (!Array.isArray(doPositions) || doPositions.length < 2) {
+          metricsStore.incrementProviderError();
+          return reply
+            .header("X-API-Version", "1.0.0")
+            .header("X-Schemas-Version", "rb.v1,receipt.v1")
+            .code(500)
+            .send({
+              error: "Default dissent not satisfied",
+              code: "DEFAULT_DISSENT",
+              details: `Debate must contain at least 2 positions, got ${Array.isArray(doPositions) ? doPositions.length : 0}`
             });
         }
 
@@ -590,10 +713,18 @@ fastify.post<{
  * Health check endpoint.
  */
 fastify.get("/health", async (request, reply) => {
-  return reply.code(200).send({
-    status: "ok",
-    timestamp: new Date().toISOString()
-  });
+  try {
+    return reply.code(200).send({
+      status: "ok",
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    // Fallback if logger is not available
+    return reply.code(200).send({
+      status: "ok",
+      timestamp: new Date().toISOString()
+    });
+  }
 });
 
 /**
@@ -652,14 +783,20 @@ fastify.get<{ Params: { id: string } }>("/v1/sessions/:id", async (request, repl
 
 
 export async function start() {
+  // eslint-disable-next-line no-console
+  console.log("=== API Server Starting ===");
   try {
     // Validate environment variables BEFORE binding ports
     // This ensures fast failure with aggregated error messages
-    const { validateEnvOrThrow } = await import("@trident/common");
-    const { API_ENV_SCHEMA } = await import("./env-schema.js");
+    // eslint-disable-next-line no-console
+    console.log("Validating environment variables...");
     validateEnvOrThrow(API_ENV_SCHEMA);
+    // eslint-disable-next-line no-console
+    console.log("Environment validation passed");
 
     // Register CORS plugin
+    // eslint-disable-next-line no-console
+    console.log("Registering CORS...");
     await fastify.register(cors, {
       origin: getAllowedOrigins(),
       credentials: true,
@@ -669,6 +806,10 @@ export async function start() {
     });
 
     // Verify database connection
+    // eslint-disable-next-line no-console
+    console.log("Connecting to database...");
+    // eslint-disable-next-line no-console
+    console.log(`DATABASE_URL: ${process.env.DATABASE_URL ? process.env.DATABASE_URL.replace(/:[^:@]+@/, ':****@') : 'NOT SET'}`);
     const prisma = getPrismaClient();
     await prisma.$connect();
     // eslint-disable-next-line no-console
@@ -697,6 +838,7 @@ export async function start() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  void start();
-}
+// Start server when run directly (like ledger server)
+// eslint-disable-next-line no-console
+console.log("[SERVER] Calling start() function...");
+void start();

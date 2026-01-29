@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export function loadPrompt(name: string): string {
-  const path = join(__dirname, `${name}.txt`);
+  // Resolve from package root (parent of dist) so .txt templates are found when running from dist
+  const path = join(__dirname, "..", `${name}.txt`);
   return readFileSync(path, "utf8");
 }
 
@@ -21,7 +22,9 @@ export const PROMPTS = {
   SYNTHESIS_MINIMAL: "synthesis-minimal",
   SYNTHESIS_DETAILED: "synthesis-detailed",
   SYNTHESIS_CRUX_FOCUSED: "synthesis-crux-focused",
-  SCHEMA_REPAIR: "schema-repair"
+  SCHEMA_REPAIR: "schema-repair",
+  CRITIQUE: "critique",
+  REVISION: "revision"
 } as const;
 
 export function getPrompt(promptName: keyof typeof PROMPTS): string {

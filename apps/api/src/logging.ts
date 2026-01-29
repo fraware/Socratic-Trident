@@ -59,14 +59,43 @@ export function createLogEntry(
  * Log structured entry.
  */
 export function logStructured(
-  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void },
+  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void } | undefined,
   entry: StructuredLog
 ): void {
-  const logFn = logger[entry.level] || logger.info;
-  if (logFn) {
-    logFn(entry);
-  } else {
-    logger.info(entry);
+  if (!logger || typeof logger.info !== "function") {
+    // Fallback to console if logger is not available
+    console.log(JSON.stringify(entry));
+    return;
+  }
+  
+  // Call the logger method directly with proper context (don't extract method)
+  // Pino logger methods need 'this' context, so we must call them directly
+  switch (entry.level) {
+    case "error":
+      if (logger.error && typeof logger.error === "function") {
+        logger.error(entry);
+      } else {
+        logger.info(entry);
+      }
+      break;
+    case "warn":
+      if (logger.warn && typeof logger.warn === "function") {
+        logger.warn(entry);
+      } else {
+        logger.info(entry);
+      }
+      break;
+    case "debug":
+      if (logger.debug && typeof logger.debug === "function") {
+        logger.debug(entry);
+      } else {
+        logger.info(entry);
+      }
+      break;
+    case "info":
+    default:
+      logger.info(entry);
+      break;
   }
 }
 
@@ -84,10 +113,13 @@ export async function requestIdHook(request: FastifyRequest, reply: FastifyReply
  * Log request start.
  */
 export function logRequestStart(
-  logger: { info: (obj: unknown) => void },
+  logger: { info: (obj: unknown) => void } | undefined,
   request: FastifyRequest,
   metadata?: Record<string, unknown>
 ): void {
+  if (!logger || typeof logger.info !== "function") {
+    return; // Skip logging if logger is not available
+  }
   const requestId = getRequestId(request);
   const entry = createLogEntry(
     "info",
@@ -108,12 +140,15 @@ export function logRequestStart(
  * Log request end.
  */
 export function logRequestEnd(
-  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void },
+  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void } | undefined,
   request: FastifyRequest,
   reply: FastifyReply,
   startTime: number,
   metadata?: Record<string, unknown>
 ): void {
+  if (!logger || typeof logger.info !== "function") {
+    return; // Skip logging if logger is not available
+  }
   const requestId = getRequestId(request);
   const duration = Date.now() - startTime;
   const level = reply.statusCode >= 500 ? "error" : reply.statusCode >= 400 ? "warn" : "info";

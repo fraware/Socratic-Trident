@@ -69,6 +69,7 @@ export interface Position {
   safety: {
     policy_flags: string[];
   };
+  revision_note?: string; // Present in revised positions
 }
 
 export interface Hinge {
@@ -89,21 +90,97 @@ export interface Synthesis {
   minimal_answer: string;
 }
 
-export interface GraphNode {
+/**
+ * Argument graph node types.
+ */
+export type GraphNodeKind = "claim" | "evidence" | "counterclaim" | "assumption";
+
+/**
+ * Argument graph edge types.
+ */
+export type GraphEdgeKind = "supports" | "attacks" | "depends_on";
+
+/**
+ * Base graph node structure.
+ */
+export interface GraphNodeBase {
   id: string;
-  kind: "claim" | "evidence";
-  claim?: AtomicClaim;
-  evidence_id?: string;
-  stance_id: string;
+  kind: GraphNodeKind;
+  position_id: string; // stance_id of the position this node belongs to
 }
 
+/**
+ * Claim node: represents a key claim from a position.
+ * Must reference evidence_ids[] or have explicit uncertainty marker.
+ */
+export interface ClaimNode extends GraphNodeBase {
+  kind: "claim";
+  claim_id: string;
+  claim_text: string;
+  claim_type: ClaimType;
+  claim_strength: ClaimStrength;
+  evidence_ids: string[]; // Evidence IDs that support this claim (empty if uncertainty_note present)
+  has_uncertainty_marker: boolean; // True if claim has uncertainty_note (alternative to evidence_ids)
+  uncertainty_note?: string | null; // Present if has_uncertainty_marker is true
+  assumptions: string[]; // Assumption IDs this claim depends on
+}
+
+/**
+ * Evidence node: represents an evidence item.
+ */
+export interface EvidenceNode extends GraphNodeBase {
+  kind: "evidence";
+  evidence_id: string;
+  uri: string;
+  title?: string | null;
+  source_type: SourceType;
+}
+
+/**
+ * Counterclaim node: represents a counterargument or vulnerability.
+ */
+export interface CounterclaimNode extends GraphNodeBase {
+  kind: "counterclaim";
+  counterclaim_id: string;
+  counterclaim_text: string;
+  targets_claim_id: string; // The claim_id this counterclaim targets
+}
+
+/**
+ * Assumption node: represents an assumption that claims depend on.
+ */
+export interface AssumptionNode extends GraphNodeBase {
+  kind: "assumption";
+  assumption_id: string;
+  assumption_text: string;
+}
+
+/**
+ * Union type for all graph nodes.
+ */
+export type GraphNode = ClaimNode | EvidenceNode | CounterclaimNode | AssumptionNode;
+
+/**
+ * Graph edge connecting nodes.
+ */
 export interface GraphEdge {
-  from: string;
-  to: string;
-  kind: "supports" | "attacks" | "cites";
+  from: string; // Node ID
+  to: string; // Node ID
+  kind: GraphEdgeKind;
 }
 
+/**
+ * Argument graph v1: structured representation of the debate's argument structure.
+ * 
+ * Nodes represent claims, evidence, counterclaims, and assumptions.
+ * Edges represent supports, attacks, and dependencies.
+ * 
+ * Schema requirements:
+ * - Every claim node must reference position_id, claim_id, and evidence_ids[] (or uncertainty marker)
+ * - Evidence discipline: all evidence_ids in claim nodes must exist in evidence nodes
+ */
 export interface ArgumentGraph {
+  version: "argument_graph.v1";
   nodes: GraphNode[];
   edges: GraphEdge[];
 }
@@ -130,6 +207,41 @@ export interface DebateScorecard {
   selected_for_display: string[]; // stance_id[]
 }
 
+/** Critique of a position by another stance (multi-round). */
+export interface Critique {
+  critique_id: string;
+  critic_stance_id: string;
+  target_stance_id: string;
+  summary: string;
+  key_criticisms: Array<{
+    criticism_id: string;
+    claim_id?: string | null;
+    text: string;
+    type: "missing_evidence" | "logical_gap" | "unstated_assumption" | "counterexample" | "weak_reasoning";
+    severity: "high" | "medium" | "low";
+    evidence_cited: string[];
+    uncertainty_note?: string | null;
+  }>;
+  suggested_improvements: string[];
+  model_ref: { provider: string; model: string; version?: string | null };
+}
+
+/** Single round in a multi-round debate (position_generation, critique, or revision). */
+export interface DebateRound {
+  round_number: number;
+  round_type: "position_generation" | "critique" | "revision";
+  timestamp?: string;
+  model_run_lock?: unknown;
+  prompt_version?: string;
+  outputs: Array<{
+    stance_id: string;
+    output_type: string;
+    output: unknown;
+  }>;
+  patches?: unknown[];
+  stop_reason?: "no_material_changes" | "convergence_threshold" | "max_rounds" | "max_tokens";
+}
+
 export interface DebateTrace {
   errors: string[];
   persona_calls: Array<{
@@ -142,8 +254,12 @@ export interface DebateTrace {
   timings_ms: {
     total: number;
   };
-  truncation: string[];
+  truncation: Array<{
+    component: string;
+    reason: string;
+  }>;
   repair_rate?: number; // Average repairs per call
+  rounds?: DebateRound[]; // Multi-round debate flow
 }
 
 export interface DebateInput {
@@ -162,7 +278,30 @@ export interface DebateInput {
     min_positions: number;
     target_positions: number;
     personas: Stance[];
-    rounds: number;
+    /**
+     * Multi-round orchestration config.
+     *
+     * Deterministic only in v1: no randomization, no LLM-based stop decisions.
+     */
+    rounds?: {
+      max_rounds?: number;
+      stop_condition?: {
+        type: "no_material_changes" | "convergence_threshold" | "max_tokens";
+        threshold?: number; // convergence_threshold: similarity score (0-1), max_tokens: token count
+        similarity_metric?: "jaccard" | "cosine" | "edit_distance";
+      };
+    };
+    /**
+     * Back-compat fields (deprecated): prefer rounds.
+     * These are still accepted because they may already exist in persisted configs.
+     */
+    rounds_legacy?: number;
+    max_rounds?: number;
+    stop_condition?: {
+      type: "no_material_changes" | "convergence_threshold" | "max_tokens";
+      threshold?: number;
+      similarity_metric?: "jaccard" | "cosine" | "edit_distance";
+    };
     retrieval?: {
       enabled: boolean;
       k: number;
@@ -187,6 +326,8 @@ export interface DebateInput {
     };
     evidence_strictness?: "log_only" | "warn" | "hard_fail";
     synthesis_style?: "minimal" | "detailed" | "crux_focused";
+    tournament_method?: "round_robin_small_n" | "swiss" | "single_elim";
+    tournament_k?: number; // Number of top positions to select (optional)
   };
   evidence_pack: EvidenceItem[]; // Legacy: kept for backward compatibility
   evidence_pack_refs?: Array<{
@@ -215,6 +356,41 @@ export interface DebateOutput {
     evidence_id?: string;
     message: string;
   }>;
+  tournament?: {
+    version: string; // e.g., "tournament.v1"
+    method: string; // Tournament method used
+    rankings: Array<{
+      stance_id: string;
+      rank: number;
+      wins: number;
+      losses: number;
+      ties: number;
+      win_rate: number;
+      total_score: number;
+      average_confidence: number;
+    }>;
+    matches: Array<{
+      position_a_id: string;
+      position_b_id: string;
+      winner: "a" | "b" | "tie";
+      rationale: string;
+      confidence: number;
+      judge_metadata: {
+        method: "llm" | "heuristic";
+        timestamp: string;
+        model_used?: {
+          provider: string;
+          model: string;
+        };
+      };
+    }>;
+    metadata: {
+      timestamp: string;
+      total_matches: number;
+      positions_count: number;
+    };
+  };
+  rounds?: DebateRound[]; // Multi-round debate flow (optional for backwards compatibility)
 }
 
 export interface DebateError {

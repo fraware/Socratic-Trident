@@ -10,6 +10,57 @@ import { buildEvidencePack, flattenEvidencePack, type EvidencePack } from "@trid
 import { judgeDebateOutput, type JudgeResult } from "@trident/judge";
 import type { Bundle } from "@trident/verifier/src/types.js";
 
+/** Contract shape for a single vulnerability (bundle schema). */
+interface VulnerabilityItem {
+  severity: string;
+  text: string;
+  what_would_change_mind: string;
+}
+
+/** Engine shape: object with string arrays. */
+interface EngineVulnerabilities {
+  best_counterarguments?: string[];
+  disconfirming_evidence_needed?: string[];
+  known_failure_modes?: string[];
+}
+
+/**
+ * Normalize position.vulnerabilities to bundle contract shape.
+ * Contract expects an array of { severity, text, what_would_change_mind }.
+ * Engine returns { best_counterarguments, disconfirming_evidence_needed, known_failure_modes }.
+ */
+function normalizeVulnerabilities(vuln: unknown): VulnerabilityItem[] {
+  if (Array.isArray(vuln)) {
+    return vuln.map((v): VulnerabilityItem => {
+      if (typeof v === "string") {
+        return { severity: "medium", text: v, what_would_change_mind: "" };
+      }
+      if (v != null && typeof v === "object" && "text" in v && typeof (v as VulnerabilityItem).text === "string") {
+        const item = v as VulnerabilityItem;
+        return {
+          severity: typeof item.severity === "string" ? item.severity : "medium",
+          text: item.text,
+          what_would_change_mind: typeof item.what_would_change_mind === "string" ? item.what_would_change_mind : ""
+        };
+      }
+      return { severity: "medium", text: String(v), what_would_change_mind: "" };
+    });
+  }
+  if (!vuln || typeof vuln !== "object") return [];
+  const o = vuln as EngineVulnerabilities;
+  const out: VulnerabilityItem[] = [];
+  for (const t of o.best_counterarguments ?? []) {
+    out.push({ severity: "high", text: t, what_would_change_mind: "" });
+  }
+  for (const t of o.disconfirming_evidence_needed ?? []) {
+    out.push({ severity: "medium", text: `Disconfirming evidence needed: ${t}`, what_would_change_mind: t });
+  }
+  for (const t of o.known_failure_modes ?? []) {
+    out.push({ severity: "medium", text: t, what_would_change_mind: "" });
+  }
+  return out;
+}
+
 /**
  * Load debate output from fixture.
  */
@@ -54,6 +105,10 @@ export async function generateDebateOutput(
       min_confidence?: number;
       recency_days?: number;
     };
+    retrieval_config?: {
+      max_evidence_items?: number;
+      min_provider_diversity?: number;
+    };
   },
   ablationConfig?: {
     num_stances?: number;
@@ -71,13 +126,17 @@ export async function generateDebateOutput(
       max_retrieved: 0, // Disable search retrieval by default
       max_decoy: 0
     },
+    ...(evidencePackInput?.retrieval_config !== undefined ? { retrieval_config: evidencePackInput.retrieval_config } : {}),
     provided: evidencePackInput?.provided || []
   });
 
   const useDebateEngine = process.env.USE_DEBATE_ENGINE === "true";
+  const useRealModels = process.env.USE_REAL_MODELS === "true";
 
   if (!useDebateEngine) {
     // Use fixture mode (default)
+    // eslint-disable-next-line no-console
+    console.log("[BUNDLE] Using fixture mode (USE_DEBATE_ENGINE=false)");
     const fixturePath = join(
       process.cwd(),
       "../../packages/verifier/test/vectors/conformance_bundle_rb_v1_minimal_0001.json"
@@ -89,6 +148,13 @@ export async function generateDebateOutput(
       evidencePack: template.evidence_context?.pack || evidencePack
     };
   }
+
+  // eslint-disable-next-line no-console
+  console.log(`[BUNDLE] Using debate engine mode (USE_DEBATE_ENGINE=true)`);
+  // eslint-disable-next-line no-console
+  console.log(`[BUNDLE] LLM mode: ${useRealModels ? "REAL MODELS" : "STUB MODE"} (USE_REAL_MODELS=${process.env.USE_REAL_MODELS || "false"})`);
+  // eslint-disable-next-line no-console
+  console.log(`[BUNDLE] Model provider: ${process.env.MODEL_PROVIDER || "stub"}, model: ${process.env.MODEL_NAME || "stub-model"}`);
 
   // Flatten evidence pack for debate engine (convert EvidenceRef[] to format expected by debate engine)
   const evidencePackRefs = flattenEvidencePack(evidencePack).map((ref) => ({
@@ -141,7 +207,7 @@ export async function generateDebateOutput(
       min_positions: numStances,
       target_positions: numStances,
       personas,
-      rounds: 1,
+      rounds: { max_rounds: 1 },
       model_pool: [
         {
           provider: process.env.MODEL_PROVIDER || "stub",
@@ -151,7 +217,7 @@ export async function generateDebateOutput(
       ],
       // Use stance_provider_map from config if provided
       ...(ablationConfig?.stance_provider_map ? { stance_provider_map: ablationConfig.stance_provider_map } : {}),
-      time_budget_ms: 8000,
+      time_budget_ms: 60000, // 60 seconds for real LLM calls (was 8000ms)
       evidence_strictness: evidenceStrictness,
       ...(ablationConfig?.synthesis_style ? { synthesis_style: ablationConfig.synthesis_style } : {})
     },
@@ -165,6 +231,18 @@ export async function generateDebateOutput(
   // Handle hard_fail mode: return error with stable error shape
   if (!result.success) {
     const error = result.error;
+    // Log detailed error information
+    // eslint-disable-next-line no-console
+    console.error("[BUNDLE] Debate engine failed:", error);
+    if (error?.details && Array.isArray(error.details)) {
+      // eslint-disable-next-line no-console
+      console.error("[BUNDLE] Error details:", error.details.join("; "));
+    }
+    if (error?.failed_positions && Array.isArray(error.failed_positions)) {
+      // eslint-disable-next-line no-console
+      console.error("[BUNDLE] Failed positions:", error.failed_positions.join(", "));
+    }
+    
     // Check if this is an evidence discipline hard_fail error by checking error message
     if (error?.error && typeof error.error === "string" && error.error.includes("Evidence discipline violations")) {
       throw {
@@ -174,11 +252,24 @@ export async function generateDebateOutput(
         details: error.details || []
       };
     }
-    throw new Error(`Debate engine failed: ${error?.error || "Unknown error"}`);
+    
+    // Provide more detailed error message
+    const errorMessage = error?.error || "Unknown error";
+    const errorDetails = error?.details ? ` Details: ${Array.isArray(error.details) ? error.details.join("; ") : String(error.details)}` : "";
+    throw new Error(`Debate engine failed: ${errorMessage}${errorDetails}`);
   }
 
   if (!result.output) {
     throw new Error(`Debate engine failed: No output generated`);
+  }
+
+  // Ensure we pass a plain, serializable object with explicit positions (engine may return
+  // object with getters or non-enumerable properties that get lost across module boundary)
+  const rawOutput = result.output as Record<string, unknown>;
+  const positionsArray = Array.isArray(rawOutput.positions) ? rawOutput.positions : [];
+  const debateOutputForReturn: Record<string, unknown> = { ...rawOutput, positions: positionsArray };
+  if (positionsArray.length < 2) {
+    console.error("[BUNDLE] Debate engine returned output with fewer than 2 positions:", positionsArray.length, "keys in output:", Object.keys(rawOutput));
   }
 
   // MODEL_RUN_LOCK is stored in debate_config.model_run_lock by runDebate
@@ -187,7 +278,7 @@ export async function generateDebateOutput(
   try {
     judgeResult = await judgeDebateOutput(
       {
-        debate_output: result.output,
+        debate_output: debateOutputForReturn,
         evidence_pack: {
           provided: evidencePack.provided.map((e) => ({
             evidence_id: e.evidence_id,
@@ -219,7 +310,7 @@ export async function generateDebateOutput(
   }
 
   const returnValue: DebateOutputWithConfig = {
-    debateOutput: result.output,
+    debateOutput: debateOutputForReturn,
     debateConfig: debateInput.debate_config, // Includes model_run_lock
     evidencePack
   };
@@ -257,6 +348,8 @@ export async function assembleBundle(
     ...template,
     bundle_id: `rb_${sessionId.replace("sess_", "").padStart(8, "0")}`,
     bundle_version: "rb.v1",
+    // Add session_id at root level for UI contract compatibility
+    session_id: sessionId,
     query: {
       user_query: userQuery,
       ...(template.query && typeof template.query === "object" && "context" in template.query
@@ -285,7 +378,16 @@ export async function assembleBundle(
         model_pool: debateConfig?.model_pool,
         time_budget_ms: debateConfig?.time_budget_ms
       },
-      debate_output: debateOutput
+      debate_output: (() => {
+        const raw = typeof debateOutput === "object" && debateOutput !== null ? (debateOutput as Record<string, unknown>) : {};
+        const positions = Array.isArray(raw.positions) ? raw.positions : [];
+        const normalizedPositions = positions.map((pos: Record<string, unknown>) => {
+          const vuln = pos.vulnerabilities;
+          const vulnerabilitiesArray = normalizeVulnerabilities(vuln);
+          return { ...pos, vulnerabilities: vulnerabilitiesArray };
+        });
+        return { ...raw, positions: normalizedPositions };
+      })()
     },
     revision: {
       parent_bundle_hash: null,

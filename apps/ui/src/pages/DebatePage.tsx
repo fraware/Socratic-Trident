@@ -27,6 +27,9 @@ import { DebugPanel } from "@/components/DebugPanel";
 import { ENABLE_DEBUG_PANEL } from "@/lib/config";
 import { ShareControls } from "@/components/ShareControls";
 import { PrintExportView } from "@/components/PrintExportView";
+import { ArgumentGraphView } from "@/components/ArgumentGraphView";
+import { TournamentPanel } from "@/components/TournamentPanel";
+import { RoundTimelineView } from "@/components/RoundTimelineView";
 import { CompatibilityBanner, CompatibilityBlock } from "@/components/CompatibilityBanner";
 import { Button } from "@/components/ui/button";
 import { runDebate, getLastVersionHeaders } from "@/lib/api";
@@ -56,6 +59,8 @@ import type {
   ApiError,
   EvidenceViolation,
   DisplayWarning,
+  TournamentResult,
+  DebateRound,
 } from "@/lib/types";
 import { isEvidenceStrictFail } from "@/lib/types";
 import { useLocalSettings } from "@/hooks/useLocalSettings";
@@ -370,12 +375,23 @@ function PositionCard({
             What would change this view
           </h4>
           <ul className="space-y-1.5">
-            {vulnerabilities.map((v, i) => (
-              <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
-                <span className="text-muted-foreground/50">•</span>
-                <span>{v}</span>
-              </li>
-            ))}
+            {vulnerabilities.map((v, i) => {
+              // Handle both string and object vulnerability formats
+              const vulnText = typeof v === "string" ? v : v?.text || "";
+              const vulnSeverity = typeof v === "object" && v !== null ? v.severity : undefined;
+              
+              return (
+                <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
+                  <span className="text-muted-foreground/50">•</span>
+                  <span>
+                    {vulnText}
+                    {vulnSeverity && (
+                      <span className="ml-2 text-xs opacity-75">({vulnSeverity})</span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -445,14 +461,25 @@ function SynthesisSection({ synthesis }: SynthesisSectionProps) {
             Key Cruxes (Points of Disagreement)
           </h4>
           <ul className="space-y-2">
-            {synthesis.cruxes.map((crux, i) => (
-              <li
-                key={i}
-                className="text-sm text-foreground p-3 bg-warning-muted rounded-lg border border-warning/20"
-              >
-                {crux}
-              </li>
-            ))}
+            {synthesis.cruxes.map((crux, i) => {
+              // Handle both string and object crux formats
+              const cruxText = typeof crux === "string" ? crux : crux?.text || "";
+              const cruxId = typeof crux === "object" && crux !== null ? crux.crux_id : `crux-${i}`;
+              
+              return (
+                <li
+                  key={cruxId}
+                  className="text-sm text-foreground p-3 bg-warning-muted rounded-lg border border-warning/20"
+                >
+                  {cruxText}
+                  {typeof crux === "object" && crux !== null && crux.why_it_matters && (
+                    <div className="mt-2 text-xs text-muted-foreground italic">
+                      {crux.why_it_matters}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -925,15 +952,47 @@ export default function DebatePage() {
 
   // Extract data from bundle
   const getDebateData = useCallback(() => {
-    if (!bundle) return { positions: [], synthesis: null, evidencePack: {}, warnings: [] };
+    if (!bundle) return { positions: [], synthesis: null, argumentGraph: undefined, evidencePack: {}, warnings: [] };
 
     const debateOutput = bundle.debate?.debate_output;
     const positions = debateOutput?.positions || bundle.positions || [];
     const synthesis = debateOutput?.synthesis || (bundle.synthesis as Synthesis) || null;
-    const evidencePack = bundle.evidence_context?.pack || {};
+    const argumentGraph = debateOutput?.argument_graph;
+    
+    // Flatten evidence pack from arrays (provided/retrieved/decoy) to map by evidence_id
+    const packRaw = bundle.evidence_context?.pack || {};
+    let evidencePack: Record<string, EvidenceItem> = {};
+    
+    // Handle both formats: flat map or arrays
+    if (Array.isArray(packRaw.provided) || Array.isArray(packRaw.retrieved) || Array.isArray(packRaw.decoy) || Array.isArray(packRaw.decoys) || Array.isArray(packRaw.withheld)) {
+      // Flatten arrays into a map
+      const allEvidence: Array<{ evidence_id?: string; id?: string; [key: string]: unknown }> = [
+        ...(Array.isArray(packRaw.provided) ? packRaw.provided : []),
+        ...(Array.isArray(packRaw.retrieved) ? packRaw.retrieved : []),
+        ...(Array.isArray(packRaw.decoy) ? packRaw.decoy : []),
+        ...(Array.isArray(packRaw.decoys) ? packRaw.decoys : []),
+        ...(Array.isArray(packRaw.withheld) ? packRaw.withheld : []),
+      ];
+      
+      evidencePack = allEvidence.reduce((acc, item) => {
+        const evidenceId = item.evidence_id || item.id;
+        if (evidenceId) {
+          acc[evidenceId] = {
+            id: evidenceId,
+            evidence_id: evidenceId,
+            ...item,
+          } as EvidenceItem;
+        }
+        return acc;
+      }, {} as Record<string, EvidenceItem>);
+    } else {
+      // Already a flat map
+      evidencePack = packRaw as Record<string, EvidenceItem>;
+    }
+    
     const warnings = bundle.display?.warnings || [];
 
-    return { positions, synthesis, evidencePack, warnings };
+    return { positions, synthesis, argumentGraph, evidencePack, warnings };
   }, [bundle]);
 
   // Invalid session
@@ -949,7 +1008,7 @@ export default function DebatePage() {
     );
   }
 
-  const { positions, synthesis, evidencePack, warnings } = getDebateData();
+  const { positions, synthesis, argumentGraph, tournament, rounds, evidencePack, warnings } = getDebateData();
 
   return (
     <Layout>
@@ -1020,6 +1079,9 @@ export default function DebatePage() {
             onBack={() => navigate(`/s/${sessionId}/inquiry`)}
           />
         )}
+        
+        {/* CRITICAL: Ensure no results are rendered when errors occur (fail-closed) */}
+        {/* Results section below only renders if bundle && receipt && no errors */}
 
         {/* Contract Mismatch Panel */}
         {contractErrors && contractErrors.length > 0 && !isLoading && (
@@ -1053,8 +1115,9 @@ export default function DebatePage() {
           />
         )}
 
-        {/* Results */}
-        {bundle && receipt && !isLoading && compatibility?.level !== "block" && (
+        {/* Results - FAIL-CLOSED: Only render if bundle && receipt && no errors */}
+        {/* This ensures UI never renders debate results when verification or contracts fail */}
+        {bundle && receipt && !isLoading && !error && !contractErrors && compatibility?.level !== "block" && (
           <div className="space-y-8 animate-fade-in">
             {/* Version Compatibility Warning (non-blocking) */}
             {compatibility?.level === "warn" && !compatibilityDismissed && (
@@ -1123,6 +1186,15 @@ export default function DebatePage() {
 
             {/* Synthesis */}
             {synthesis && <SynthesisSection synthesis={synthesis} />}
+
+            {/* Argument Graph */}
+            {argumentGraph && <ArgumentGraphView graph={argumentGraph} />}
+
+            {/* Tournament Panel */}
+            <TournamentPanel tournament={tournament} positions={positions} />
+
+            {/* Round Timeline View */}
+            <RoundTimelineView rounds={rounds} positions={positions} />
 
             {/* Revision History */}
             <RevisionHistory bundle={bundle} />

@@ -155,8 +155,18 @@ export function ApiErrorState({
   onRetry?: () => void;
   onBack?: () => void;
 }) {
-  // Get request ID from last API call
-  const requestId = getLastRequestId();
+  // Extract request ID from error if available, otherwise use last request ID
+  let requestId: string | null = null;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "requestId" in error
+  ) {
+    requestId = (error as { requestId?: string | null }).requestId || null;
+  }
+  if (!requestId) {
+    requestId = getLastRequestId();
+  }
   
   // Convert to UIError for unified handling
   const uiError = createUIError(error, requestId);

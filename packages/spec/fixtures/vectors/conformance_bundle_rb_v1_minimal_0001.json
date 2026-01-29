@@ -1,6 +1,10 @@
 {
   "bundle_id": "rb_00000001",
   "bundle_version": "rb.v1",
+  "meta": {
+    "api_version": "1.0.0",
+    "schemas_version": "rb.v1,receipt.v1"
+  },
   "commitment": {
     "bundle_hash": "sha256:e3adf23d60dbe535a03a4390e562c04338cf2231948c4a99dc07471b0699c9af",
     "canonicalization": "RFC8785_JCS",
@@ -373,7 +377,6 @@
   },
   "evidence_context": {
     "pack": {
-      "decoys": [],
       "provided": [
         {
           "evidence_id": "ev_01",
@@ -384,7 +387,8 @@
           "uri": "https://example.org/evidence/ev01"
         }
       ],
-      "withheld": []
+      "retrieved": [],
+      "decoy": []
     },
     "usage_summary": {
       "cited_evidence_ids": [

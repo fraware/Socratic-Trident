@@ -196,16 +196,43 @@ bash scripts/db-seed-windows.sh
 
 ### Issue: Build fails with "NODIST_PREFIX" warning (exit code 40)
 
-**Cause**: Windows-specific issue with dependency postinstall scripts checking for nodist.
+**Cause**: On Windows, if Nodist (a Node version manager) is in your PATH, its `node` shim runs first and exits with code 40 when `NODIST_PREFIX` is not set. Turbo may also spawn child processes that do not inherit your shell's environment, so an exported variable may not reach package build scripts.
 
-**Solution**:
-1. **If not using nodist**: Use the Windows build script: `bash scripts/build-windows.sh`
-2. **If using nodist**: Set the environment variable:
-   ```powershell
-   $env:NODIST_PREFIX = "C:\path\to\nodist"
+**Solutions** (pick one):
+
+1. **Build with .env (recommended on Windows)**: Put `NODIST_PREFIX` in the project root `.env` and run the build script that loads it and runs Turbo. Child processes will receive the variable.
+   - In `.env` (use forward slashes; no quotes needed):
+     ```
+     NODIST_PREFIX=C:/Program Files (x86)/Nodist
+     ```
+   - Then run:
+     ```bash
+     pnpm run build:with-env
+     ```
+   Use the same Node to run this (e.g. ensure the real Node is first in PATH when you run `pnpm`, or run from PowerShell after fixing PATH).
+
+2. **If you use Nodist**: Set the Nodist directory in the same shell that runs the build. In Git Bash use **forward slashes** so the value is not mangled:
+   ```bash
+   export NODIST_PREFIX="C:/Program Files (x86)/Nodist"
    pnpm build
    ```
-3. **Alternative**: Build packages individually (script handles this automatically)
+   If build still fails, Turbo's children may not be getting the variable; use (1) or run from PowerShell:
+   ```powershell
+   $env:NODIST_PREFIX = "C:\Program Files (x86)\Nodist"
+   pnpm build
+   ```
+
+3. **If you do not use Nodist**: Prefer the real Node binary so it is used instead of the Nodist shim (e.g. put Node from [nodejs.org](https://nodejs.org) or nvm-windows first in PATH, or uninstall Nodist). Example in Git Bash:
+   ```bash
+   export PATH="/c/Program Files/nodejs:$PATH"
+   pnpm build
+   ```
+
+4. **Alternative**: Use the Windows build script (builds packages one-by-one; same Node/Nodist behavior applies):
+   ```bash
+   bash scripts/build-windows.sh
+   ```
+   If the Nodist shim still runs, the script will fail when it checks for build output. Use (1) or (2) first.
 
 ## Development Workflow
 

@@ -41,8 +41,9 @@
           "description": "Number of entries in the tree"
         },
         "timestamp": {
-          "type": "integer",
-          "description": "Unix timestamp of the STH"
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 timestamp of the STH"
         },
         "root_hash": {
           "type": "string",
@@ -52,9 +53,17 @@
           "type": "string",
           "description": "Alternative field for root hash"
         },
+        "pubkey_ed25519": {
+          "type": "string",
+          "description": "Public key used to sign the STH"
+        },
         "signature": {
           "type": "string",
           "description": "Signature over the STH"
+        },
+        "sth_version": {
+          "type": "string",
+          "description": "Version of the STH format"
         },
         "log_id": {
           "type": "string",

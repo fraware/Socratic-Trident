@@ -96,28 +96,42 @@ if [ $elapsed -ge $max_wait ]; then
   error "Services did not become healthy within ${max_wait}s. Check logs: $COMPOSE_CMD -f $COMPOSE_FILE logs"
 fi
 
-# Get caddy IP/port
-CADDY_IP=$(docker inspect trident-pilot-caddy --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' 2>/dev/null || echo "localhost")
-CADDY_PORT=$(docker port trident-pilot-caddy 80 2>/dev/null | cut -d: -f2 || echo "80")
+# Get Caddy port (defaults to 80 if not mapped)
+CADDY_PORT_80=$(docker port trident-pilot-caddy 80 2>/dev/null | cut -d: -f2 || echo "80")
+CADDY_PORT_443=$(docker port trident-pilot-caddy 443 2>/dev/null | cut -d: -f2 || echo "443")
+
+# Determine base URL (use HTTPS if port 443 is mapped, otherwise HTTP)
+BASE_PROTOCOL="http"
+BASE_PORT="$CADDY_PORT_80"
+if [ "$CADDY_PORT_443" != "443" ] && [ -n "$CADDY_PORT_443" ]; then
+  BASE_PROTOCOL="https"
+  BASE_PORT="$CADDY_PORT_443"
+fi
+
+BASE_URL="${BASE_PROTOCOL}://localhost"
+if [ "$BASE_PORT" != "80" ] && [ "$BASE_PORT" != "443" ]; then
+  BASE_URL="${BASE_PROTOCOL}://localhost:${BASE_PORT}"
+fi
 
 # Print endpoints
 echo ""
 echo -e "${GREEN}=== Pilot Stack Started Successfully ===${NC}"
 echo ""
-echo "Service Endpoints:"
-echo "  ${GREEN}UI:${NC}              http://localhost:${CADDY_PORT}/"
-echo "  ${GREEN}API Health:${NC}      http://localhost:${CADDY_PORT}/api/health"
-echo "  ${GREEN}Ledger Health:${NC}    http://localhost:${CADDY_PORT}/ledger/health"
-echo "  ${GREEN}Caddy Health:${NC}    http://localhost:${CADDY_PORT}/health"
+echo "Public Endpoints (via Caddy Reverse Proxy):"
+echo "  ${GREEN}UI:${NC}                 ${BASE_URL}/"
+echo "  ${GREEN}API Health:${NC}         ${BASE_URL}/api/health"
+echo "  ${GREEN}Ledger Health:${NC}      ${BASE_URL}/ledger/health"
+echo "  ${GREEN}Caddy Health:${NC}       ${BASE_URL}/health"
 echo ""
 echo "API Endpoints (via Caddy):"
-echo "  ${GREEN}API Base:${NC}        http://localhost:${CADDY_PORT}/v1/"
-echo "  ${GREEN}Ledger Base:${NC}     http://localhost:${CADDY_PORT}/ledger/v1/"
+echo "  ${GREEN}API Base:${NC}           ${BASE_URL}/v1/"
+echo "  ${GREEN}Ledger Base:${NC}        ${BASE_URL}/ledger/v1/"
 echo ""
-echo "Direct Service Access (internal only):"
-echo "  ${GREEN}API:${NC}              http://api:4000 (internal)"
-echo "  ${GREEN}Ledger:${NC}           http://ledger:4001 (internal)"
-echo "  ${GREEN}UI:${NC}               http://ui:80 (internal)"
+echo "Internal Service Access (Docker network only):"
+echo "  ${GREEN}API:${NC}                http://api:4000"
+echo "  ${GREEN}Ledger:${NC}              http://ledger:4001"
+echo "  ${GREEN}UI:${NC}                  http://ui:80"
+echo "  ${GREEN}PostgreSQL:${NC}          postgresql://postgres:5432"
 echo ""
 echo "TLS Configuration:"
 echo "  ${YELLOW}For production with TLS:${NC}"
@@ -133,10 +147,20 @@ echo "  ${BLUE}Stop stack:${NC}       ./infra/scripts/pilot_down.sh"
 echo "  ${BLUE}Check status:${NC}     $COMPOSE_CMD -f $COMPOSE_FILE ps"
 echo "  ${BLUE}Caddy logs:${NC}       $COMPOSE_CMD -f $COMPOSE_FILE logs caddy"
 echo ""
-echo "Next Steps:"
-echo "  1. Verify UI loads: curl http://localhost:${CADDY_PORT}/"
-echo "  2. Check API health: curl http://localhost:${CADDY_PORT}/api/health"
-echo "  3. Check Ledger health: curl http://localhost:${CADDY_PORT}/ledger/health"
-echo "  4. Configure TLS (see docs/TLS_PILOT_VM.md)"
-echo "  5. Run smoke test: pnpm smoke-e2e"
+echo "Verification Steps:"
+echo "  1. ${BLUE}Verify UI loads:${NC}        curl ${BASE_URL}/"
+echo "  2. ${BLUE}Check API health:${NC}       curl ${BASE_URL}/api/health"
+echo "  3. ${BLUE}Check Ledger health:${NC}   curl ${BASE_URL}/ledger/health"
+echo "  4. ${BLUE}Test end-to-end:${NC}        Open ${BASE_URL}/ in browser and create a session"
+echo ""
+echo "Production Configuration:"
+echo "  ${YELLOW}For TLS/HTTPS:${NC}"
+echo "  1. Update infra/caddy/Caddyfile with your domain"
+echo "  2. Set email in Caddyfile global options"
+echo "  3. Uncomment HTTPS server block"
+echo "  4. Update .env with HTTPS URLs"
+echo "  5. See docs/TLS_PILOT_VM.md for details"
+echo ""
+echo "Receipt Verification:"
+echo "  ${BLUE}Verify receipt:${NC}           pnpm --filter @trident/verifier st-verify receipt --bundle bundle.json --receipt receipt.json"
 echo ""

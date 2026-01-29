@@ -97,6 +97,11 @@ export async function authMiddleware(
     return;
   }
 
+  // Skip auth for OPTIONS requests (CORS preflight)
+  if (request.method === "OPTIONS") {
+    return;
+  }
+
   // Skip auth for health and metrics endpoints
   const path = request.url;
   if (path === "/health" || path === "/metrics") {

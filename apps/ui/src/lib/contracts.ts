@@ -240,7 +240,15 @@ export interface ContractValidationResult {
 }
 
 /**
- * Validate all contracts for a complete debate response
+ * Validate all contracts for a complete debate response.
+ * 
+ * Note: This function only validates the three core contracts:
+ * 1. Inquiry Gate (checked separately during inquiry flow)
+ * 2. Default Dissent (≥2 positions)
+ * 3. Verifiable Receipt (bundle + receipt)
+ * 
+ * Optional fields like tournament and rounds are NOT validated here.
+ * UI components degrade gracefully when these fields are missing.
  */
 export function validateDebateContracts(
   bundle: ResponseBundle | undefined | null,

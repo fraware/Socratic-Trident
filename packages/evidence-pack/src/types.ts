@@ -16,6 +16,7 @@ export interface EvidenceRef {
     confidence?: number | null; // 0-1 if available
     provider?: string | null; // Search provider name (e.g., "tavily")
     request_id?: string | null; // Provider request ID if available
+    published_date?: string | null; // ISO 8601 publication date if available
   };
 }
 
@@ -34,6 +35,22 @@ export interface BuildEvidencePackOptions {
     domain_allowlist?: string[];
     min_confidence?: number;
     recency_days?: number; // Filter results to last N days
+  };
+  /**
+   * Retrieval configuration for evidence ranking and selection
+   */
+  retrieval_config?: {
+    /**
+     * Maximum number of evidence items to select after ranking
+     * If set, evidence will be ranked and top N items selected
+     */
+    max_evidence_items?: number;
+    
+    /**
+     * Minimum provider diversity (e.g., at least 2 different providers)
+     * If enabled, ensures selected evidence includes items from multiple providers
+     */
+    min_provider_diversity?: number;
   };
   provided?: Array<{
     uri: string;

@@ -49,7 +49,13 @@ validate_env() {
     fi
 
     # Validate keys are not dev keys (check for dev markers)
-    # Dev keys are identified by: dev_ prefix, test_ prefix, example_ prefix, or known test patterns
+    # Dev Key Detection Rule: Keys are rejected in production if they start with any of these prefixes:
+    #   - dev_ (lowercase)
+    #   - test_ (lowercase)
+    #   - example_ (lowercase)
+    #   - TEST_ (uppercase)
+    #   - EXAMPLE_ (uppercase)
+    # This ensures production deployments use properly generated Ed25519 keys, not test/development keys.
     local dev_markers="dev_ test_ example_ TEST_ EXAMPLE_"
     for marker in $dev_markers; do
       if echo "${LEDGER_PUBKEY_ED25519}" | grep -q "^${marker}"; then

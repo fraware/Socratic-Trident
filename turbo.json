@@ -46,6 +46,10 @@
       "outputs": [
         "dist/**",
         ".next/**"
+      ],
+      "env": [
+        "NODIST_PREFIX",
+        "NODIST_X64"
       ]
     },
     "build:ui": {

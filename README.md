@@ -9,6 +9,9 @@
 - [DATABASE_SETUP.md](DATABASE_SETUP.md) - Database setup instructions
 - [docs/DEPLOY_UI.md](docs/DEPLOY_UI.md) - UI deployment guide
 - [docs/DEPLOY_PILOT.md](docs/DEPLOY_PILOT.md) - Pilot deployment guide
+- [docs/DEPLOY_UI_PILOT.md](docs/DEPLOY_UI_PILOT.md) - UI pilot deployment with runtime configuration
+- [docs/STAGE_SMOKE.md](docs/STAGE_SMOKE.md) - Stage smoke test for deployed stacks
+- [docs/GAME_DAY.md](docs/GAME_DAY.md) - Failure scenario testing and Game Day procedures
 - [docs/DOCKER_ARCHITECTURE.md](docs/DOCKER_ARCHITECTURE.md) - Docker container architecture and build process
 - [docs/SECURITY.md](docs/SECURITY.md) - Security documentation
 
@@ -230,16 +233,51 @@ pnpm e2e:real
 
 # Smoke test (full system)
 pnpm smoke-e2e
+
+# Stage smoke test (deployed stack validation)
+pnpm stage:smoke
 ```
 
 ### Test Types
 
 - **Conformance Tests**: Immutable test fixtures that verify cryptographic invariants (merge gates)
 - **Contract Tests**: Validate API responses against JSON schemas (prevents API/UI drift)
+  - Fixture-based golden tests (`contract.spec.ts`)
+  - Compatibility matrix tests (`compatibility-matrix.spec.ts`)
+  - Stage/deployment tests (`contract-stage.spec.ts` - skips when env vars not set)
 - **Integration Tests**: Full API flow, evidence strictness, synthesis styles
 - **E2E Tests**: UI workflows with Playwright (mock mode in CI, real mode for integration)
+- **Stage Smoke Tests**: End-to-end validation of deployed pilot stacks
+
+**Note**: When updating fixtures, see `packages/spec/FIXTURE_UPDATE_GUIDE.md` for requirements and `packages/spec/scripts/fix-fixtures.js` for automated fixes.
+- **Failure Scenario Tests**: Automated tests for rate limits, service outages, and error recovery
 
 **See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete testing workflows and troubleshooting.**
+
+### Failure Scenarios and Game Day Testing
+
+**Game Day scenarios** test pilot deployment resilience and ensure fail-closed UI behavior:
+
+- **429 Rate Limit**: Test UI behavior when API returns rate limit errors
+- **422 Evidence Hard-Fail**: Test evidence strictness enforcement
+- **Ledger Offline**: Test UI behavior when ledger service is unavailable
+- **API Restart Mid-Session**: Test recovery from service interruptions
+
+**Quick Start**:
+```bash
+# Run automated failure scenario tests
+pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts
+
+# See complete Game Day documentation
+cat docs/GAME_DAY.md
+```
+
+**Key Features**:
+- **Fail-closed behavior**: UI never renders debate results when verification or contracts fail
+- **Request ID tracking**: All errors include request IDs for debugging
+- **Actionable recovery**: Retry buttons, countdown timers, and clear guidance
+
+**See [docs/GAME_DAY.md](docs/GAME_DAY.md) for complete scenario documentation.**
 
 ## Coding Standards
 
@@ -410,7 +448,7 @@ See `apps/api/PILOT_SAFETY.md` for complete authentication documentation.
 - **Pilot Safety**: Structured logging, metrics endpoint, rate limiting, Bearer token authentication
 
 **Scoring/Judging:**
-- **Judge implementation**: Judge package exists and computes scores, but may use simplified heuristics. TODO: Verify LLM judge integration for pairwise comparisons
+- **Judge implementation**: Judge package exists with LLM judge integration for overall scoring (when `USE_REAL_MODELS=true`), deterministic heuristics fallback, and scorecard generation. Pairwise judge comparisons for tournament selection not implemented (see "Not Implemented" section)
 
 **Frontend:**
 - **Web app** (`apps/web`): Next.js shell exists but no UI logic implemented. TODO: Build full UI for sessions, inquiry, debate results display
@@ -471,6 +509,22 @@ pnpm smoke-e2e
 
 **See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete smoke test documentation and usage.**
 
+### ✅ Stage Smoke Test (Deployed Stack Validation)
+
+**Validate a deployed pilot stack end-to-end:**
+```bash
+export STAGE_SMOKE_BASE_URL="https://yourdomain.com"
+export STAGE_SMOKE_AUTH_TOKEN="your-token"  # If required
+pnpm stage:smoke
+```
+
+**What it validates**:
+1. Contract tests against deployed API URL
+2. E2E tests against deployed stack
+3. Receipt verification using `st-verify`
+
+**See [docs/STAGE_SMOKE.md](docs/STAGE_SMOKE.md) for complete documentation.**
+
 ## Development Workflow
 
 **All development workflows are documented in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
@@ -517,7 +571,7 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
 
 ## Project Status
 
-**Current Phase**: Core infrastructure complete, model providers integrated (with Structured Outputs), evidence discipline enforced, synthesis styles wired, LLM inquiry questions operational, evidence retrieval with Tavily integrated, evaluation harness operational with per-style metrics, API contract formalized, persistent sessions with PostgreSQL, configurable base URLs and CORS, comprehensive integration tests, pilot safety features (logging, metrics, rate limiting, auth), **UI fully integrated with E2E tests**
+**Current Phase**: Core infrastructure complete, model providers integrated (with Structured Outputs), evidence discipline enforced, synthesis styles wired, LLM inquiry questions operational, evidence retrieval with Tavily integrated, evaluation harness operational with per-style metrics, API contract formalized, persistent sessions with PostgreSQL, configurable base URLs and CORS, comprehensive integration tests, pilot safety features (logging, metrics, rate limiting, auth), **UI fully integrated with E2E tests**, **production-grade Docker images**, **canonical pilot Docker Compose stack**, **stage smoke test**, **Game Day failure scenarios**
 
 **What Works End-to-End**:
 1. ✅ Session creation → Inquiry (LLM-generated contextual questions when `USE_REAL_MODELS=true`, stub fallback) → Debate (with real or stub models) → Bundle + Receipt generation
@@ -610,7 +664,13 @@ In your UI deployment:
    const apiVersion = response.headers.get('X-API-Version');
    ```
 
-### CORS Configuration
+### CORS Configuration and Single-Origin Routing
+
+**Single-Origin Routing** (Recommended for Pilot):
+- All services (UI, API, Ledger) accessible from the same origin via path routing
+- Eliminates CORS complexity - browser sees all requests as same-origin
+- Set `ALLOWED_ORIGINS` to exactly the UI origin (no wildcards)
+- Example: `ALLOWED_ORIGINS=https://yourdomain.com`
 
 **Development:**
 - Automatically allows `http://localhost:5173` (Vite default)
@@ -620,7 +680,8 @@ In your UI deployment:
 
 **Production:**
 - **REQUIRED**: Set `ALLOWED_ORIGINS` environment variable
-- Must be comma-separated list: `ALLOWED_ORIGINS=https://app.example.com,https://www.example.com`
+- With single-origin routing: Set to exactly the UI origin (e.g., `https://yourdomain.com`)
+- Wildcards (`*`) are rejected in production
 - Server will reject requests from origins not in the list
 
 ### Ports
@@ -642,6 +703,7 @@ These ports are consistent across all documentation and Docker Compose.
 - No silent failures
 - Deterministic operations
 - Immutable fixtures
+- Fail-closed UI behavior (never render results when verification fails)
 
 ### Testing Requirements
 
@@ -650,6 +712,8 @@ These ports are consistent across all documentation and Docker Compose.
 - Negative tests for error cases
 - Integration tests for end-to-end flows
 - E2E tests for UI workflows
+- Failure scenario tests for resilience validation
+- Stage smoke tests for deployed stack validation
 
 ## License
 

@@ -19,11 +19,24 @@ export class OpenAIProvider implements ModelProvider {
   constructor(apiKey?: string) {
     const key = apiKey || process.env.OPENAI_API_KEY;
     if (!key) {
+      // eslint-disable-next-line no-console
+      console.error("[OPENAI] No API key found");
       throw new Error(
         "OPENAI_API_KEY environment variable is required for OpenAI provider"
       );
     }
-    this.client = new OpenAI({ apiKey: key });
+    // eslint-disable-next-line no-console
+    console.log(`[OPENAI] Initializing OpenAI client with API key: ${key.substring(0, 7)}...${key.substring(key.length - 4)}`);
+    try {
+      this.client = new OpenAI({ apiKey: key });
+      // eslint-disable-next-line no-console
+      console.log("[OPENAI] OpenAI client initialized successfully");
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      // eslint-disable-next-line no-console
+      console.error(`[OPENAI] Failed to initialize OpenAI client:`, errorMsg);
+      throw error;
+    }
   }
 
   async generateJSON(options: GenerateJSONOptions): Promise<ProviderResponse> {
@@ -31,6 +44,8 @@ export class OpenAIProvider implements ModelProvider {
 
     try {
       // Use OpenAI Responses API with response_format for Structured Outputs
+      // eslint-disable-next-line no-console
+      console.log(`[OPENAI] Calling API with model: ${options.model}`);
       const completion = await this.client.chat.completions.create({
         model: options.model,
         messages: [
@@ -41,7 +56,7 @@ export class OpenAIProvider implements ModelProvider {
           type: "json_schema",
           json_schema: {
             name: "response",
-            strict: true,
+            strict: false,
             schema: options.schema as Record<string, unknown>
           }
         },
@@ -76,8 +91,18 @@ export class OpenAIProvider implements ModelProvider {
       };
     } catch (error) {
       const latency_ms = Date.now() - startTime;
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      const errorDetails = error instanceof Error && 'response' in error 
+        ? JSON.stringify((error as { response?: unknown }).response, null, 2)
+        : undefined;
+      // eslint-disable-next-line no-console
+      console.error(`[OPENAI] API call failed after ${latency_ms}ms:`, errorMsg);
+      if (errorDetails) {
+        // eslint-disable-next-line no-console
+        console.error(`[OPENAI] Error response:`, errorDetails);
+      }
       throw new Error(
-        `OpenAI generateJSON failed: ${error instanceof Error ? error.message : String(error)}`
+        `OpenAI generateJSON failed: ${errorMsg}`
       );
     }
   }

@@ -125,16 +125,19 @@ const receiptSchema = JSON.parse(
 ) as Record<string, unknown>;
 
 // Initialize Ajv with optimal configuration
+// Ajv v8 supports draft 2020-12 by default
 const ajv = new Ajv({
   allErrors: true, // Collect all errors, not just the first
   verbose: true, // Include data path in errors
   strict: false, // Allow additional properties (forward compatibility)
-  strictSchema: false, // Allow unknown keywords
+  strictSchema: false, // Allow unknown keywords (including $schema references)
   validateFormats: true, // Validate format constraints
   coerceTypes: false, // Don't coerce types (strict validation)
   removeAdditional: false, // Don't remove additional properties
   useDefaults: false, // Don't use default values
   messages: true, // Include error messages
+  // Don't validate schema references - Ajv v8 handles draft 2020-12 automatically
+  validateSchema: false, // Skip schema validation to avoid meta-schema lookup issues
 });
 
 addFormats(ajv);
@@ -567,21 +570,22 @@ function validateVersionHeaders(headers: Record<string, string>): ValidationResu
     errors.push({
       path: "headers.X-Schemas-Version",
       message: "Missing required header: X-Schemas-Version",
-      suggestion: "Add X-Schemas-Version header (e.g., 'rb.v1,receipt.v1')",
+      suggestion: "Add X-Schemas-Version header (e.g., 'rb.v1,receipt.v1' or 'rb.v1.1,receipt.v1')",
     });
   } else {
     const schemasVersion = headers["x-schemas-version"];
-    const hasBundle = schemasVersion.includes("rb.v1");
-    const hasReceipt = schemasVersion.includes("receipt.v1");
+    // Support both rb.v1 and rb.v1.x formats (minor versions are compatible)
+    const hasBundle = /rb\.v1(?:\.\d+)?/.test(schemasVersion);
+    const hasReceipt = /receipt\.v1(?:\.\d+)?/.test(schemasVersion);
 
     if (!hasBundle || !hasReceipt) {
       const missing = [];
-      if (!hasBundle) missing.push("rb.v1");
+      if (!hasBundle) missing.push("rb.v1 or rb.v1.x");
       if (!hasReceipt) missing.push("receipt.v1");
       errors.push({
         path: "headers.X-Schemas-Version",
         message: `Missing schema versions: ${missing.join(", ")}`,
-        suggestion: `Include all required schema versions: 'rb.v1,receipt.v1'`,
+        suggestion: `Include all required schema versions: 'rb.v1,receipt.v1' (minor versions like rb.v1.1 are acceptable)`,
       });
     }
   }

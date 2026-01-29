@@ -15,3 +15,5 @@ export { ManualRetriever } from "./retrievers/manual.js";
 export { SearchRetriever } from "./retrievers/search.js";
 export type { SearchAdapter, SearchResult } from "./search-adapter.js";
 export { TavilySearchAdapter } from "./retrievers/tavily.js";
+export { rankEvidenceCandidates, selectEvidenceItems } from "./ranking.js";
+export type { RankingPolicy, RankedEvidence } from "./ranking.js";

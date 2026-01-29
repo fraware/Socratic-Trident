@@ -5,12 +5,11 @@
 import { describe, it, expect } from "vitest";
 import { judgeDebateOutput } from "../src/judge.js";
 import { computeEvidenceCoverageMetrics } from "../src/deterministic.js";
-import type { JudgeInput } from "../src/types.js";
-import type { DebateOutput, Position } from "@trident/debate-engine";
+import type { JudgeInput, DebateOutputForJudge } from "../src/types.js";
 
 describe("judgeDebateOutput", () => {
   it("returns scores with deterministic metrics", async () => {
-    const mockDebateOutput: DebateOutput = {
+    const mockDebateOutput: DebateOutputForJudge = {
       debate_id: "test_debate",
       positions: [
         {
@@ -87,7 +86,7 @@ describe("judgeDebateOutput", () => {
   });
 
   it("detects decoy citations", async () => {
-    const mockDebateOutput: DebateOutput = {
+    const mockDebateOutput: DebateOutputForJudge = {
       debate_id: "test_debate",
       positions: [
         {
@@ -160,7 +159,7 @@ describe("judgeDebateOutput", () => {
 
 describe("computeEvidenceCoverageMetrics", () => {
   it("computes metrics correctly", () => {
-    const mockDebateOutput: DebateOutput = {
+    const mockDebateOutput: DebateOutputForJudge = {
       debate_id: "test",
       positions: [
         {

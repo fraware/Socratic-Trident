@@ -31,7 +31,7 @@ const positionSchema = {
     },
     model_ref: {
       type: "object",
-      required: ["provider", "model"],
+      required: ["provider", "model", "version"],
       properties: {
         provider: { type: "string" },
         model: { type: "string" },
@@ -48,7 +48,7 @@ const positionSchema = {
           type: "array",
           items: {
             type: "object",
-            required: ["claim_id", "text", "type", "strength", "supported_by", "attacked_by", "assumptions"],
+            required: ["claim_id", "text", "type", "strength", "supported_by", "attacked_by", "assumptions", "uncertainty_note"],
             properties: {
               claim_id: { type: "string" },
               text: { type: "string" },
@@ -77,7 +77,7 @@ const positionSchema = {
       type: "array",
       items: {
         type: "object",
-        required: ["evidence_id", "uri", "source_type", "reliability", "relevance"],
+        required: ["evidence_id", "uri", "title", "author", "date", "source_type", "excerpt", "quote_span", "sha256", "reliability", "relevance"],
         properties: {
           evidence_id: { type: "string" },
           uri: { type: "string" },
@@ -91,6 +91,7 @@ const positionSchema = {
           excerpt: { type: ["string", "null"] },
           quote_span: {
             type: ["object", "null"],
+            required: ["start", "end"],
             properties: {
               start: { type: ["number", "null"] },
               end: { type: ["number", "null"] }
@@ -159,11 +160,71 @@ const synthesisSchema = {
   }
 };
 
+// Critique schema
+const critiqueSchema = {
+  type: "object",
+  required: [
+    "critique_id",
+    "critic_stance_id",
+    "target_stance_id",
+    "summary",
+    "key_criticisms",
+    "suggested_improvements",
+    "model_ref"
+  ],
+  properties: {
+    critique_id: { type: "string" },
+    critic_stance_id: { type: "string" },
+    target_stance_id: { type: "string" },
+    summary: { type: "string" },
+    key_criticisms: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["criticism_id", "text", "type", "severity", "evidence_cited"],
+        properties: {
+          criticism_id: { type: "string" },
+          claim_id: { type: ["string", "null"] },
+          text: { type: "string" },
+          type: {
+            type: "string",
+            enum: ["missing_evidence", "logical_gap", "unstated_assumption", "counterexample", "weak_reasoning"]
+          },
+          severity: { type: "string", enum: ["high", "medium", "low"] },
+          evidence_cited: { type: "array", items: { type: "string" } },
+          uncertainty_note: { type: ["string", "null"] }
+        }
+      }
+    },
+    suggested_improvements: { type: "array", items: { type: "string" } },
+    model_ref: {
+      type: "object",
+      required: ["provider", "model"],
+      properties: {
+        provider: { type: "string" },
+        model: { type: "string" },
+        version: { type: ["string", "null"] }
+      }
+    }
+  }
+};
+
 const validatePosition = ajv.compile(positionSchema);
 const validateSynthesis = ajv.compile(synthesisSchema);
+const validateCritique = ajv.compile(critiqueSchema);
+
+// Export validateCritiqueSchema function
+export function validateCritiqueSchema(critique: unknown): ValidationResult {
+  const valid = validateCritique(critique);
+  if (!valid) {
+    const errors = validateCritique.errors ? getValidationErrorMessages(validateCritique.errors) : [];
+    return { valid: false, errors };
+  }
+  return { valid: true, errors: [] };
+}
 
 // Export schemas for use with Structured Outputs
-export { positionSchema, synthesisSchema };
+export { positionSchema, synthesisSchema, critiqueSchema };
 
 export interface ValidationResult {
   valid: boolean;

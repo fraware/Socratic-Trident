@@ -63,10 +63,10 @@ const INQUIRY_SCHEMA = {
             items: {
               type: "string"
             },
-            minItems: 2
+            minItems: 0
           }
         },
-        required: ["q_id", "question", "rationale", "answer_type"],
+        required: ["q_id", "question", "rationale", "answer_type", "allowed_values"],
         additionalProperties: false
       }
     }
@@ -179,12 +179,14 @@ Generate ${minQuestions}-${maxQuestions} contextual questions that will help fra
       throw new Error("Invalid response format from LLM");
     }
 
-    const result = response.json as { questions: InquiryQuestion[] };
+    const result = response.json as { questions?: InquiryQuestion[] };
+
+    const questions = Array.isArray(result?.questions) ? result.questions : [];
 
     // Validate question count
-    if (result.questions.length < minQuestions || result.questions.length > maxQuestions) {
+    if (questions.length < minQuestions || questions.length > maxQuestions) {
       console.warn(
-        `Generated ${result.questions.length} questions, expected ${minQuestions}-${maxQuestions}. Using fallback.`
+        `Generated ${questions.length} questions, expected ${minQuestions}-${maxQuestions}. Using fallback.`
       );
       return {
         questions: getFallbackQuestions(),
@@ -193,7 +195,7 @@ Generate ${minQuestions}-${maxQuestions} contextual questions that will help fra
     }
 
     // Validate each question has required fields
-    const validQuestions = result.questions.filter(
+    const validQuestions = questions.filter(
       (q) => q.q_id && q.question && q.rationale && q.answer_type
     );
 

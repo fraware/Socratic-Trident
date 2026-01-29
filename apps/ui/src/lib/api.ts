@@ -11,7 +11,7 @@ import type {
   ApiError,
   EvidenceStrictFailResponse,
 } from "./types";
-import { TRIDENT_API_BASE_URL, REQUEST_TIMEOUT_MS, TRIDENT_AUTH_TOKEN } from "./config";
+import { TRIDENT_API_BASE_URL, REQUEST_TIMEOUT_MS, DEBATE_RUN_TIMEOUT_MS, TRIDENT_AUTH_TOKEN } from "./config";
 import type { VersionHeaders } from "@/hooks/useDebugInfo";
 
 // ============================================
@@ -53,6 +53,12 @@ export function getLastRequestId(): string | null {
 async function parseErrorResponse(response: Response): Promise<ApiError> {
   let details: unknown;
   let message = `Request failed with status ${response.status}`;
+  
+  // Extract request ID from response headers for error reporting
+  const requestId = response.headers.get("X-Request-ID");
+  if (requestId) {
+    lastRequestId = requestId;
+  }
 
   try {
     const body = await response.json();
@@ -65,6 +71,7 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
         status: response.status,
         code: body.code,
         details: body.violations,
+        requestId: requestId || null,
       };
     }
     details = body;
@@ -84,6 +91,7 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
     message,
     status: response.status,
     details,
+    requestId: requestId || null,
   };
 }
 
@@ -115,10 +123,12 @@ function createNetworkError(error: unknown): ApiError {
 
 async function apiFetch<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  timeoutMs: number = REQUEST_TIMEOUT_MS
 ): Promise<T> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const effectiveTimeout = timeoutMs > 0 ? timeoutMs : REQUEST_TIMEOUT_MS;
+  const timeoutId = setTimeout(() => controller.abort(), effectiveTimeout);
 
   // Build headers with optional auth token
   const headers: HeadersInit = {
@@ -142,6 +152,9 @@ async function apiFetch<T>(
     // Extract and store version headers for debugging
     lastVersionHeaders = extractVersionHeaders(response);
     lastRequestId = response.headers.get("X-Request-ID");
+    
+    // Store request ID even on error responses for debugging
+    // This ensures request IDs are available in error handlers
 
     if (!response.ok) {
       throw await parseErrorResponse(response);
@@ -180,9 +193,15 @@ async function apiFetch<T>(
 export async function createSession(
   query: string
 ): Promise<CreateSessionResponse> {
+  // Ensure query is not empty
+  const trimmedQuery = query.trim();
+  if (!trimmedQuery) {
+    throw new Error("Query cannot be empty");
+  }
+  
   return apiFetch<CreateSessionResponse>("/v1/sessions", {
     method: "POST",
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query: trimmedQuery }),
   });
 }
 
@@ -223,9 +242,8 @@ export async function runDebate(
   try {
     return await apiFetch<DebateRunResponse>(
       `/v1/sessions/${sessionId}/debate/run`,
-      {
-        method: "POST",
-      }
+      { method: "POST" },
+      DEBATE_RUN_TIMEOUT_MS
     );
   } catch (error) {
     // Check if it's an evidence strict fail

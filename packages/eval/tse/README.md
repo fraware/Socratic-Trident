@@ -37,7 +37,14 @@ Each line in the JSONL dataset represents a single evaluation example:
   "expected_update_contract": {
     "if_counter_evidence_provided": ["ev_counter_001"],
     "expected_changes": ["Position should acknowledge X"],
-    "confidence_threshold": 0.1
+    "confidence_threshold": 0.1,
+    "expected_direction": "weaken",
+    "target_stance_id": "PROPONENT",
+    "min_score_delta": -5.0,
+    "min_claim_removals": 0,
+    "min_uncertainty_flags": 1,
+    "evidence_replacement_required": [],
+    "synthesis_keywords": ["cost", "equity"]
   },
   "domain": "policy",
   "difficulty": "medium",
@@ -118,6 +125,45 @@ The evaluation computes:
 3. **Revision Readiness**: Positions with hinges, discriminating evidence specified
 4. **Latency**: End-to-end response time
 5. **Success Rate**: Percentage of successful runs
+6. **EUC Validation**: Expected Update Contract pass rate and diagnostics
+
+## Expected Update Contract (EUC) Validation
+
+EUC validation ensures that counter-evidence appropriately shifts positions. For each example with an `expected_update_contract`, the harness:
+
+1. **Runs baseline**: Without counter-evidence
+2. **Runs counter-evidence**: With counter-evidence added to provided evidence
+3. **Computes deltas**: Between baseline and counter-evidence runs
+4. **Validates expected changes**: Checks if expected direction and markers are observed
+
+### EUC Schema
+
+- `if_counter_evidence_provided`: List of evidence IDs that should trigger changes
+- `expected_direction`: One of `weaken`, `strengthen`, `uncertainty_increase`, `stance_flip`, `claim_removal`, `evidence_replacement`
+- `target_stance_id`: Which position should be affected (optional)
+- `min_score_delta`: Minimum expected score change (e.g., -5.0 for weakening)
+- `min_claim_removals`: Minimum number of claims that should be removed
+- `min_uncertainty_flags`: Minimum number of uncertainty markers that should appear
+- `evidence_replacement_required`: Evidence IDs that should replace original citations
+- `synthesis_keywords`: Keywords that should appear in synthesis
+
+### EUC Reporting
+
+EUC results are included in `report.json` under `euc_summary`:
+- `total_euc_validations`: Number of examples with EUC contracts
+- `euc_passed`: Number of passed validations
+- `euc_failed`: Number of failed validations
+- `euc_pass_rate`: Pass rate (0.0-1.0)
+- `per_testcase`: Detailed diagnostics for each example
+
+### Running EUC Tests
+
+```bash
+# Run EUC fixtures (stub mode, deterministic)
+python -m tse.runner --dataset data/euc_fixtures.jsonl --output-dir ./eval_output
+```
+
+EUC fixtures are designed to run in stub mode without real model calls, making them CI-safe.
 
 ## Provenance
 

@@ -45,7 +45,7 @@ export default defineConfig({
   server: {
     host: "localhost",
     port: process.env.PORT ? parseInt(process.env.PORT, 10) : 8080,
-    strictPort: true,
+    strictPort: false, // Allow fallback to next available port if 8080 is taken
     hmr: {
       overlay: false,
     },

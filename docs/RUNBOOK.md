@@ -11,7 +11,8 @@ This runbook provides step-by-step instructions for all common tasks. Every comm
 3. [Running Services](#running-services)
 4. [Testing](#testing)
 5. [Export and Verification](#export-and-verification)
-6. [Troubleshooting](#troubleshooting)
+6. [Failure Scenarios and Game Day Testing](#failure-scenarios-and-game-day-testing)
+7. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -226,13 +227,36 @@ pnpm --filter @trident/ui lint
 
 ### Contract Tests
 
-```bash
-# Validate schema compatibility
-pnpm validate:schemas
+Contract tests validate API contracts, schema compliance, and version compatibility:
 
-# Run contract tests
+```bash
+# Run all contract tests (fixture-based + compatibility)
 pnpm --filter @trident/spec test
+
+# Watch mode
+pnpm --filter @trident/spec test:watch
+
+# Stage contract tests (requires deployed API, skips if env vars not set)
+STAGE_SMOKE_API_URL=https://api.example.com pnpm --filter @trident/spec test
 ```
+
+**Test Suites**:
+1. **`contract.spec.ts`**: Golden contract tests using fixtures
+   - Validates all fixtures against JSON schemas
+   - Ensures UI path requirements are met
+   - Validates version headers
+   - Detects breaking changes
+
+2. **`compatibility-matrix.spec.ts`**: Version compatibility tests
+   - Backwards compatibility: Old fixtures validate against current schema
+   - Forward compatibility: New optional fields accepted
+   - UI compatibility assessment
+
+3. **`contract-stage.spec.ts`**: Stage/deployment tests
+   - Tests deployed API endpoints (skips automatically when env vars not set)
+   - Validates live API responses against schemas
+
+**Fixture Requirements**: All bundle fixtures must include `meta` object, proper `evidence_context.pack` structure (`provided`, `retrieved`, `decoy`), and conform to schema patterns. See `packages/spec/FIXTURE_UPDATE_GUIDE.md` for details.
 
 **Verification**: Both commands are run in CI.
 
@@ -308,6 +332,38 @@ SMOKE_OUTPUT_DIR=./test-output ./scripts/smoke-e2e.sh
 - `debate.json` - Full debate response
 
 **Verification**: Script is tested manually and documented in root README.
+
+### Stage Smoke Test (Deployed Stack Validation)
+
+Validates a deployed pilot stack end-to-end. The contract-stage tests automatically skip when environment variables are not set, so they won't fail in local development.
+
+```bash
+# Set environment variables
+export STAGE_SMOKE_BASE_URL="https://yourdomain.com"
+export STAGE_SMOKE_AUTH_TOKEN="your-token"  # If required
+
+# Run stage smoke test
+pnpm stage:smoke
+```
+
+**What it does**:
+1. Runs contract tests against deployed API URL
+2. Runs E2E tests against deployed stack
+3. Extracts bundle+receipt artifacts
+4. Verifies receipt using `st-verify`
+
+**Environment Variables**:
+- `STAGE_SMOKE_BASE_URL` - Base URL for single-origin routing (e.g., `https://yourdomain.com`)
+- `STAGE_SMOKE_API_BASE_URL` - API base URL (if not using BASE_URL)
+- `STAGE_SMOKE_LEDGER_BASE_URL` - Ledger base URL (auto-derived if not set)
+- `STAGE_SMOKE_AUTH_TOKEN` - Bearer token for authentication (optional)
+- `STAGE_SMOKE_OUTPUT_DIR` - Output directory (default: `/tmp/stage-smoke`)
+
+**Output**: All artifacts saved to `$STAGE_SMOKE_OUTPUT_DIR`:
+- `bundle.json` - Debate bundle
+- `receipt.json` - Cryptographic receipt
+
+**See [docs/STAGE_SMOKE.md](docs/STAGE_SMOKE.md) for complete documentation.**
 
 ---
 
@@ -423,6 +479,51 @@ The UI includes built-in verification:
    - **Failed**: One or more checks did not pass
 
 **Verification**: UI verification is tested in `apps/ui/e2e/verification.spec.ts` and uses `@trident/verifier/browser`.
+
+---
+
+## Failure Scenarios and Game Day Testing
+
+### Game Day Scenarios
+
+Reproducible failure scenarios for testing pilot deployment resilience:
+
+**Available Scenarios**:
+1. **429 Rate Limit** - Test UI behavior when API returns rate limit errors
+2. **422 Evidence Hard-Fail** - Test evidence strictness enforcement
+3. **Ledger Offline** - Test UI behavior when ledger service is unavailable
+4. **API Restart Mid-Session** - Test recovery from service interruptions
+
+**Quick Start**:
+```bash
+# See complete Game Day documentation
+cat docs/GAME_DAY.md
+
+# Run automated failure scenario tests
+pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts
+```
+
+**What Game Day Tests Verify**:
+- Fail-closed behavior: UI never renders debate results when errors occur
+- Request ID display: All errors include request IDs for debugging
+- Actionable recovery: Retry buttons, countdown timers, clear guidance
+- Error clarity: HTTP status codes, error codes, and detailed messages
+
+**See [docs/GAME_DAY.md](docs/GAME_DAY.md) for complete scenario documentation and step-by-step instructions.**
+
+### Failure Scenario Testing
+
+**Automated Tests**:
+```bash
+# Run rate limit test
+pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts -g "rate limit"
+
+# Run ledger offline test
+pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts -g "ledger offline"
+```
+
+**Manual Testing**:
+Follow steps in `docs/GAME_DAY.md` to manually reproduce each scenario and verify UI behavior.
 
 ---
 
@@ -547,99 +648,40 @@ pnpm --filter @trident/verifier st-verify receipt \
 
 ## Release Checklist
 
-This section provides exact commands and pass/fail criteria for verifying a release candidate from a clean clone.
+This section provides exact gates for verifying a release candidate from a clean clone. All gates must pass for the release candidate to be considered valid.
 
-### Prerequisites
+### Exact Gates
 
-- Fresh clone of the repository
-- Node.js 20+ installed
-- pnpm 9.15.4+ installed
-- Docker installed (for database and smoke tests)
-- All prerequisites from [Prerequisites](#prerequisites) section
+From a fresh clone, run these commands in sequence. Each command must succeed before proceeding to the next:
 
-### Step 1: Fresh Clone and Install
-
-**Command:**
 ```bash
+# Fresh clone
 git clone <repo-url>
 cd Socratic-Trident
+
+# Gate 1: Install dependencies
 pnpm install
-```
 
-**Pass Criteria:**
-- No errors during `pnpm install`
-- All dependencies installed successfully
-- Exit code: 0
-
-**Fail Criteria:**
-- Any error during installation
-- Missing dependencies
-- Exit code: non-zero
-
-### Step 2: Build
-
-**Command:**
-```bash
+# Gate 2: Build all packages
 pnpm build
-```
 
-**Pass Criteria:**
-- All packages build successfully
-- No TypeScript compilation errors
-- All build artifacts created in `dist/` directories
-- Exit code: 0
-
-**Fail Criteria:**
-- TypeScript compilation errors
-- Build failures in any package
-- Missing build artifacts
-- Exit code: non-zero
-
-### Step 3: Test
-
-**Command:**
-```bash
+# Gate 3: Run all tests
 pnpm test
-```
 
-**Pass Criteria:**
-- All unit tests pass
-- All conformance tests pass
-- All contract tests pass
-- All integration tests pass (may skip if services not running)
-- Exit code: 0
-
-**Fail Criteria:**
-- Any test failure
-- Conformance test failures (blocks release)
-- Contract test failures (blocks release)
-- Exit code: non-zero
-
-### Step 4: Smoke E2E Test
-
-**Command:**
-```bash
+# Gate 4: Run smoke E2E test
 pnpm smoke-e2e
 ```
 
 **Pass Criteria:**
-- PostgreSQL starts successfully (or already running)
-- Ledger service starts and responds to health checks
-- API service starts and responds to health checks
-- Session creation succeeds
-- Inquiry questions generated successfully
-- Inquiry answers submitted successfully
-- Debate runs and returns bundle + receipt
-- Receipt verification passes (`st-verify receipt` succeeds)
-- All artifacts saved to output directory
-- Exit code: 0
+- All four commands complete successfully
+- Exit code: 0 for each command
+- No errors or warnings that block release
 
 **Fail Criteria:**
-- Service startup failures
-- API call failures
-- Missing bundle or receipt
-- Receipt verification fails
-- Exit code: non-zero
+- Any command fails (non-zero exit code)
+- Build errors or missing artifacts
+- Test failures (especially conformance tests)
+- Smoke E2E test failures
 
 ### Automated Verification
 
@@ -685,14 +727,15 @@ See [RELEASE_NOTES_v0.1.0.md](../RELEASE_NOTES_v0.1.0.md) for tag creation instr
 - **Architecture**: See root `README.md` for system architecture
 - **API Documentation**: `apps/api/README.md`
 - **Ledger Documentation**: `apps/ledger/README.md`
-- **UI Documentation**: `apps/ui/README.md`
+- **UI Documentation**: `apps/ui/README.md`s
 - **Database Setup**: `DATABASE_SETUP.md`
-- **Deployment**: `docs/DEPLOY_UI.md`
+- **Deployment**: `docs/DEPLOY_UI.md`, `docs/DEPLOY_PILOT.md`
+- **Stage Smoke Test**: `docs/STAGE_SMOKE.md`
+- **Game Day Scenarios**: `docs/GAME_DAY.md`
 - **Security**: `docs/SECURITY.md`
 - **Export Format**: `docs/EXPORT_FORMAT.md`
 
 ---
 
-**Last Updated**: 2026-01-15  
-**Maintained By**: Cursor Engineering Team  
+**Last Updated**: 2026-01-27  
 **CI Verification**: All commands verified in `.github/workflows/ci.yml` or tested manually

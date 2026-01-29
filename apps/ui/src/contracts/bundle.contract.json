@@ -4,12 +4,23 @@
   "title": "ResponseBundle",
   "description": "Contract for debate response bundle - validates fields the UI relies on",
   "type": "object",
-  "required": ["session_id"],
+  "required": [],
   "properties": {
     "session_id": {
       "type": "string",
       "minLength": 1,
-      "description": "Session identifier (required for all bundles)"
+      "description": "Session identifier (optional, may be in session object)"
+    },
+    "session": {
+      "type": "object",
+      "description": "Session metadata",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Session identifier"
+        }
+      }
     },
     "created_at": {
       "type": "string",
@@ -39,8 +50,19 @@
       "description": "Revision lineage for no-silent-edits contract",
       "properties": {
         "parent_bundle_hash": {
+          "type": ["string", "null"],
+          "description": "Hash of the parent bundle (null for initial bundles)"
+        },
+        "revision_reason": {
           "type": "string",
-          "description": "Hash of the parent bundle (if revision)"
+          "description": "Reason for revision"
+        },
+        "what_changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of what changed in this revision"
         },
         "json_patch_rfc6902": {
           "type": "array",
@@ -79,17 +101,57 @@
           "type": "object",
           "description": "Structured debate result",
           "required": ["positions"],
+          "additionalProperties": true,
           "properties": {
             "positions": {
               "type": "array",
-              "minItems": 2,
-              "description": "At least 2 positions required (default dissent)",
+              "description": "Array of debate positions",
               "items": {
                 "$ref": "#/$defs/position"
               }
             },
             "synthesis": {
               "$ref": "#/$defs/synthesis"
+            },
+            "debate_id": {
+              "type": "string",
+              "description": "Debate identifier"
+            },
+            "cross_exam": {
+              "type": "array",
+              "description": "Cross-examination challenges"
+            },
+            "input_summary": {
+              "type": "object",
+              "description": "Summary of debate input"
+            },
+            "integrity": {
+              "type": "object",
+              "description": "Integrity validation results"
+            },
+            "scorecard": {
+              "type": "object",
+              "description": "Debate scorecard"
+            },
+            "argument_graph": {
+              "type": "object",
+              "description": "Argument graph structure"
+            },
+            "tournament": {
+              "type": "object",
+              "description": "Tournament ranking results"
+            },
+            "rounds": {
+              "type": "array",
+              "description": "Multi-round debate flow"
+            },
+            "evidence_violations": {
+              "type": "array",
+              "description": "Evidence discipline violations"
+            },
+            "trace": {
+              "type": "object",
+              "description": "Debate trace metadata"
             }
           }
         }
@@ -111,10 +173,50 @@
       "properties": {
         "pack": {
           "type": "object",
-          "description": "Map of evidence ID to evidence item",
-          "additionalProperties": {
-            "$ref": "#/$defs/evidenceItem"
+          "description": "Evidence pack with provided, retrieved, and decoy arrays",
+          "additionalProperties": true,
+          "properties": {
+            "provided": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evidenceItem"
+              },
+              "description": "Evidence items provided by the user"
+            },
+            "retrieved": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evidenceItem"
+              },
+              "description": "Evidence items retrieved from search"
+            },
+            "decoy": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evidenceItem"
+              },
+              "description": "Decoy evidence items (for testing)"
+            },
+            "decoys": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evidenceItem"
+              },
+              "description": "Legacy field name for decoy evidence items"
+            },
+            "withheld": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evidenceItem"
+              },
+              "description": "Legacy field name for withheld/retrieved evidence items"
+            }
           }
+        },
+        "usage_summary": {
+          "type": "object",
+          "description": "Summary of evidence usage in the debate",
+          "additionalProperties": true
         }
       }
     },
@@ -146,18 +248,40 @@
   "$defs": {
     "position": {
       "type": "object",
-      "required": ["stance"],
+      "additionalProperties": true,
       "properties": {
         "stance": {
           "type": "string",
           "minLength": 1,
           "description": "Position stance (PROPONENT, DEVILS_ADVOCATE, pro, con, alt, etc.)"
         },
+        "stance_id": {
+          "type": "string",
+          "description": "Unique identifier for this stance"
+        },
+        "thesis": {
+          "type": "string",
+          "description": "Main thesis statement"
+        },
         "title": {
           "type": "string"
         },
         "argument": {
           "type": "string"
+        },
+        "reasoning": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "argument_md": {
+              "type": "string",
+              "description": "Markdown-formatted argument"
+            },
+            "cruxes": {
+              "type": "array",
+              "description": "Key crux points"
+            }
+          }
         },
         "key_claims": {
           "type": "array",
@@ -172,16 +296,74 @@
           }
         },
         "vulnerabilities": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          ]
         },
         "what_would_change_mind": {
           "type": "array",
           "items": {
             "type": "string"
           }
+        },
+        "confidence": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "overall": {
+              "type": "number",
+              "description": "Overall confidence level (can be integer or float)"
+            },
+            "calibration_note": {
+              "type": "string",
+              "description": "Note about confidence calibration"
+            }
+          }
+        },
+        "model_ref": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "version": {
+              "type": ["string", "null"]
+            }
+          }
+        },
+        "steelman": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "safety": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "revision_note": {
+          "type": "string"
         },
         "sources": {
           "type": "array",
@@ -196,12 +378,24 @@
     },
     "claim": {
       "type": "object",
-      "required": ["text"],
+      "additionalProperties": true,
       "properties": {
+        "claim_id": {
+          "type": "string",
+          "description": "Unique identifier for this claim"
+        },
         "text": {
           "type": "string",
           "minLength": 1,
           "description": "Claim text content"
+        },
+        "type": {
+          "type": "string",
+          "description": "Claim type (factual, causal, normative, forecast)"
+        },
+        "strength": {
+          "type": "string",
+          "description": "Claim strength (high, medium, low)"
         },
         "supported_by": {
           "type": "array",
@@ -210,14 +404,44 @@
             "type": "string"
           }
         },
+        "attacked_by": {
+          "type": "array",
+          "description": "Claim IDs that attack this claim",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "description": "Assumptions underlying this claim",
+          "items": {
+            "type": "string"
+          }
+        },
+        "attack_surface": {
+          "type": "array",
+          "description": "Vulnerabilities or attack surfaces",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "description": "Tags categorizing this claim",
+          "items": {
+            "type": "string"
+          }
+        },
         "uncertainty_note": {
-          "type": "string"
+          "type": ["string", "null"],
+          "description": "Note about uncertainty or limitations"
         }
       }
     },
     "synthesis": {
       "type": "object",
       "description": "Synthesis of debate positions",
+      "additionalProperties": true,
       "properties": {
         "common_ground": {
           "type": "array",
@@ -228,9 +452,45 @@
         },
         "cruxes": {
           "type": "array",
-          "description": "Key disagreement points",
+          "description": "Key disagreement points (crux objects)",
           "items": {
-            "type": "string"
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "crux_id": {
+                "type": "string",
+                "description": "Unique identifier for this crux"
+              },
+              "text": {
+                "type": "string",
+                "description": "Crux description"
+              },
+              "discriminating_evidence_needed": {
+                "type": "array",
+                "description": "Evidence needed to resolve this crux",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "evidence_ids": {
+                "type": "array",
+                "description": "Evidence IDs related to this crux",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "positions_disagreeing": {
+                "type": "array",
+                "description": "Stance IDs that disagree on this crux",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "why_it_matters": {
+                "type": "string",
+                "description": "Explanation of why this crux matters"
+              }
+            }
           }
         },
         "minimal_answer": {
@@ -244,8 +504,25 @@
             "type": "string"
           }
         },
+        "recommended_next_questions": {
+          "type": "array",
+          "description": "Recommended next questions (alternative field name)",
+          "items": {
+            "type": "string"
+          }
+        },
+        "decision_surface": {
+          "type": "object",
+          "description": "Decision surface mapping assumptions to outcomes",
+          "additionalProperties": true
+        },
         "summary": {
           "type": "string"
+        },
+        "meta": {
+          "type": "object",
+          "description": "Synthesis metadata",
+          "additionalProperties": true
         }
       }
     },
@@ -268,11 +545,21 @@
     },
     "evidenceItem": {
       "type": "object",
-      "required": ["id"],
+      "additionalProperties": true,
       "properties": {
+        "evidence_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Evidence identifier"
+        },
         "id": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Legacy field name for evidence_id"
+        },
+        "object_id": {
+          "type": "string",
+          "description": "Content-addressed object identifier (hash)"
         },
         "title": {
           "type": "string"
@@ -280,14 +567,37 @@
         "url": {
           "type": "string"
         },
+        "uri": {
+          "type": "string",
+          "description": "URI of the evidence source"
+        },
         "snippet": {
-          "type": "string"
+          "type": "string",
+          "description": "Content snippet or excerpt"
         },
         "source": {
           "type": "string"
         },
+        "source_type": {
+          "type": "string",
+          "description": "Type of source (e.g., paper, article)"
+        },
+        "tier": {
+          "type": "number",
+          "description": "Evidence quality tier"
+        },
         "retrieved_at": {
-          "type": "string"
+          "type": "string",
+          "description": "ISO timestamp when evidence was retrieved"
+        },
+        "hash_of_content_or_snippet": {
+          "type": "string",
+          "description": "SHA-256 hash of content/snippet"
+        },
+        "provenance": {
+          "type": "object",
+          "description": "Provenance metadata",
+          "additionalProperties": true
         }
       }
     },

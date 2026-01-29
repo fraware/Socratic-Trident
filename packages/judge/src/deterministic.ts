@@ -3,14 +3,13 @@
  * These provide baseline metrics and can be used for calibration.
  */
 
-import type { JudgeInput, JudgeScores } from "./types.js";
-import type { Position, DebateOutput } from "@trident/debate-engine";
+import type { JudgeInput, JudgeScores, PositionForJudge, DebateOutputForJudge } from "./types.js";
 
 /**
  * Compute deterministic evidence coverage metrics.
  */
 export function computeEvidenceCoverageMetrics(
-  debateOutput: DebateOutput,
+  debateOutput: DebateOutputForJudge,
   evidencePack: JudgeInput["evidence_pack"]
 ): JudgeScores["evidence_coverage"]["metrics"] {
   const decoyIds = new Set(evidencePack.decoy.map((e) => e.evidence_id));
@@ -26,7 +25,7 @@ export function computeEvidenceCoverageMetrics(
   const decoyCitations: string[] = [];
 
   for (const position of debateOutput.positions || []) {
-    const pos = position as Position;
+    const pos = position as PositionForJudge;
     for (const claim of pos.steelman?.key_claims || []) {
       totalClaims++;
       if (claim.supported_by && claim.supported_by.length > 0) {
@@ -63,14 +62,14 @@ export function computeEvidenceCoverageMetrics(
  * Compute deterministic dissent quality metrics.
  */
 export function computeDissentQualityMetrics(
-  debateOutput: DebateOutput
+  debateOutput: DebateOutputForJudge
 ): JudgeScores["dissent_quality"]["metrics"] {
   const positions = debateOutput.positions || [];
   const numPositions = positions.length;
 
   // Simple thesis divergence: count unique thesis keywords (heuristic)
   const theses = positions.map((p: unknown) => {
-    const pos = p as Position;
+    const pos = p as PositionForJudge;
     return (pos.thesis || "").toLowerCase();
   });
   const uniqueThesisWords = new Set<string>();
@@ -85,8 +84,8 @@ export function computeDissentQualityMetrics(
   // Count counterarguments
   let totalCounterarguments = 0;
   for (const position of positions) {
-    const pos = position as Position;
-    totalCounterarguments += pos.vulnerabilities?.best_counterarguments?.length || 0;
+    const pos = position as PositionForJudge;
+    totalCounterarguments += pos.vulnerabilities?.best_counterarguments?.length ?? 0;
   }
   const counterargumentStrength = numPositions > 0
     ? Math.min(totalCounterarguments / (numPositions * 3), 1) // Normalize to 0-1
@@ -95,11 +94,11 @@ export function computeDissentQualityMetrics(
   // Steelman quality: check if vulnerabilities are acknowledged
   let positionsWithVulnerabilities = 0;
   for (const position of positions) {
-    const pos = position as Position;
+    const pos = position as PositionForJudge;
     if (
       pos.vulnerabilities &&
-      (pos.vulnerabilities.best_counterarguments?.length > 0 ||
-        pos.vulnerabilities.disconfirming_evidence_needed?.length > 0)
+      ((pos.vulnerabilities.best_counterarguments?.length ?? 0) > 0 ||
+        (pos.vulnerabilities.disconfirming_evidence_needed?.length ?? 0) > 0)
     ) {
       positionsWithVulnerabilities++;
     }
@@ -120,7 +119,7 @@ export function computeDissentQualityMetrics(
  * Compute deterministic revision readiness metrics.
  */
 export function computeRevisionReadinessMetrics(
-  debateOutput: DebateOutput
+  debateOutput: DebateOutputForJudge
 ): JudgeScores["revision_readiness"]["metrics"] {
   const positions = debateOutput.positions || [];
   let positionsWithHinges = 0;
@@ -128,7 +127,7 @@ export function computeRevisionReadinessMetrics(
   let discriminatingEvidenceSpecified = 0;
 
   for (const position of positions) {
-    const pos = position as Position;
+    const pos = position as PositionForJudge;
     // Check if position has "what would change my mind" information
     const hasHinge =
       (pos.vulnerabilities?.disconfirming_evidence_needed?.length || 0) > 0 ||

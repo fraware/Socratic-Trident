@@ -10,8 +10,7 @@ import {
   computeDissentQualityMetrics,
   computeRevisionReadinessMetrics
 } from "./deterministic.js";
-import type { JudgeInput, JudgeResult, JudgeScores } from "./types.js";
-import type { DebateOutput } from "@trident/debate-engine";
+import type { JudgeInput, JudgeResult, JudgeScores, DebateOutputForJudge } from "./types.js";
 
 /**
  * Judge a debate output and return scores.
@@ -25,7 +24,7 @@ export async function judgeDebateOutput(
   }
 ): Promise<JudgeResult> {
   const useLLM = options?.useLLM ?? process.env.USE_REAL_MODELS === "true";
-  const debateOutput = input.debate_output as DebateOutput;
+  const debateOutput = input.debate_output as DebateOutputForJudge;
 
   // Compute deterministic metrics first (always done)
   const evidenceMetrics = computeEvidenceCoverageMetrics(debateOutput, input.evidence_pack);

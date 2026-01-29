@@ -28,6 +28,13 @@ export async function generateQuestions(
     return getStubQuestions();
   }
 
+  const useRealModels = process.env.USE_REAL_MODELS === "true";
+  const provider = process.env.MODEL_PROVIDER || "stub";
+  const model = process.env.MODEL_NAME || "stub-model";
+  
+  // eslint-disable-next-line no-console
+  console.log(`[INQUIRY] Generating questions - LLM mode: ${useRealModels ? "REAL MODELS" : "STUB"}, provider: ${provider}, model: ${model}`);
+
   try {
     const result = await generateInquiryQuestions(
       {
@@ -35,8 +42,8 @@ export async function generateQuestions(
         constraints: constraints || {}
       },
       {
-        provider: process.env.MODEL_PROVIDER || "stub",
-        model: process.env.MODEL_NAME || "stub-model",
+        provider,
+        model,
         temperature: 0.7
       }
     );

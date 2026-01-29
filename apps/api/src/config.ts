@@ -38,11 +38,16 @@ export function getAllowedOrigins(): string[] {
   if (isDev || isTest) {
     // In dev/test, allow localhost origins
     // Canonical ports: UI (8080), Next.js web (3000), Vite default (5173)
+    // Also include common fallback ports (8081, 8082, etc.) when default port is taken
     const devOrigins = [
       "http://localhost:8080", // Canonical UI port
+      "http://localhost:8081", // Common fallback port
+      "http://localhost:8082", // Common fallback port
       "http://localhost:3000", // Next.js web port
       "http://localhost:5173", // Vite default port
       "http://127.0.0.1:8080",
+      "http://127.0.0.1:8081",
+      "http://127.0.0.1:8082",
       "http://127.0.0.1:3000",
       "http://127.0.0.1:5173"
     ];
@@ -58,11 +63,23 @@ export function getAllowedOrigins(): string[] {
   if (!allowedOriginsEnv) {
     throw new Error(
       "ALLOWED_ORIGINS environment variable is required in production. " +
-      "Set it to a comma-separated list of allowed origins."
+      "Set it to a comma-separated list of allowed origins (no wildcards)."
     );
   }
 
-  return allowedOriginsEnv.split(",").map((s) => s.trim());
+  const origins = allowedOriginsEnv.split(",").map((s) => s.trim());
+
+  // Reject wildcards in production (single-origin routing eliminates CORS complexity)
+  for (const origin of origins) {
+    if (origin.includes("*")) {
+      throw new Error(
+        `ALLOWED_ORIGINS contains wildcard "${origin}" but wildcards are not allowed in production. ` +
+        "With single-origin routing, set ALLOWED_ORIGINS to exactly the UI origin (e.g., https://yourdomain.com or http://localhost)."
+      );
+    }
+  }
+
+  return origins;
 }
 
 /**
@@ -97,6 +114,18 @@ export function initConfig(): void {
     console.log(`  Ledger Base URL: ${getLedgerBaseUrl()}`);
     // eslint-disable-next-line no-console
     console.log(`  Allowed Origins: ${getAllowedOrigins().join(", ")}`);
+    // eslint-disable-next-line no-console
+    console.log(`  USE_DEBATE_ENGINE: ${process.env.USE_DEBATE_ENGINE || "false"}`);
+    // eslint-disable-next-line no-console
+    console.log(`  USE_REAL_MODELS: ${process.env.USE_REAL_MODELS || "false"}`);
+    // eslint-disable-next-line no-console
+    console.log(`  MODEL_PROVIDER: ${process.env.MODEL_PROVIDER || "stub"}`);
+    // eslint-disable-next-line no-console
+    console.log(`  MODEL_NAME: ${process.env.MODEL_NAME || "stub-model"}`);
+    // eslint-disable-next-line no-console
+    console.log(`  OPENAI_API_KEY: ${process.env.OPENAI_API_KEY ? "***SET***" : "NOT SET"}`);
+    // eslint-disable-next-line no-console
+    console.log(`  ANTHROPIC_API_KEY: ${process.env.ANTHROPIC_API_KEY ? "***SET***" : "NOT SET"}`);
   }
 }
 

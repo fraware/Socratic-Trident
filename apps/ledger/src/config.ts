@@ -36,11 +36,23 @@ export function getAllowedOrigins(): string[] {
   if (!allowedOriginsEnv) {
     throw new Error(
       "ALLOWED_ORIGINS environment variable is required in production. " +
-      "Set it to a comma-separated list of allowed origins."
+      "Set it to a comma-separated list of allowed origins (no wildcards)."
     );
   }
 
-  return allowedOriginsEnv.split(",").map((s) => s.trim());
+  const origins = allowedOriginsEnv.split(",").map((s) => s.trim());
+
+  // Reject wildcards in production (single-origin routing eliminates CORS complexity)
+  for (const origin of origins) {
+    if (origin.includes("*")) {
+      throw new Error(
+        `ALLOWED_ORIGINS contains wildcard "${origin}" but wildcards are not allowed in production. ` +
+        "With single-origin routing, set ALLOWED_ORIGINS to exactly the UI origin (e.g., https://yourdomain.com or http://localhost)."
+      );
+    }
+  }
+
+  return origins;
 }
 
 export { NODE_ENV, isDev, isTest, isProd };

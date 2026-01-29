@@ -94,6 +94,9 @@ export class SearchRetriever implements Retriever {
         const hash = hashEvidenceContent(snippet);
         const evidence_id = evidenceIdFromHash(hash);
 
+        // Extract published_date from provider_meta if available
+        const publishedDate = (result.provider_meta as { published_date?: string })?.published_date;
+
         return {
           evidence_id,
           uri: result.url,
@@ -107,15 +110,15 @@ export class SearchRetriever implements Retriever {
             retrieval_timestamp: result.retrieved_at || timestamp,
             confidence: result.provider_meta?.confidence ?? null,
             provider: result.provider_meta?.provider ?? this.searchAdapter.name,
-            request_id: result.provider_meta?.request_id ?? null
-          }
+            request_id: result.provider_meta?.request_id ?? null,
+            ...(publishedDate ? { published_date: publishedDate } : {}),
+          } as EvidenceRef["provenance"] & { published_date?: string },
         };
       })
-      .filter((ref): ref is EvidenceRef => ref !== null)
-      .sort((a, b) => {
-        // Deterministic ordering: sort by evidence_id for stable results
-        return a.evidence_id.localeCompare(b.evidence_id);
-      });
+      .filter((ref): ref is EvidenceRef => ref !== null);
+    
+    // Note: No sorting here - ranking will handle deterministic ordering
+    // Sorting by evidence_id was removed to allow ranking to determine order
 
     // Cache results
     if (this.cacheEnabled) {

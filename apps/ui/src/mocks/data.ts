@@ -12,6 +12,8 @@ import type {
   Position,
   Synthesis,
   EvidenceItem,
+  TournamentResult,
+  DebateRound,
 } from "@/lib/types";
 
 // ============================================
@@ -287,9 +289,185 @@ export function createSessionResponse(query: string): CreateSessionResponse {
   };
 }
 
+/**
+ * Create mock tournament result
+ */
+export function createMockTournament(): TournamentResult {
+  return {
+    version: "tournament.v1",
+    method: "round_robin_small_n",
+    rankings: [
+      {
+        stance_id: "PROPONENT",
+        rank: 1,
+        wins: 1,
+        losses: 0,
+        ties: 0,
+        win_rate: 1.0,
+        total_score: 85.5,
+        average_confidence: 0.85,
+      },
+      {
+        stance_id: "DEVILS_ADVOCATE",
+        rank: 2,
+        wins: 0,
+        losses: 1,
+        ties: 0,
+        win_rate: 0.0,
+        total_score: 72.3,
+        average_confidence: 0.72,
+      },
+    ],
+    matches: [
+      {
+        position_a_id: "PROPONENT",
+        position_b_id: "DEVILS_ADVOCATE",
+        winner: "a",
+        rationale: "Position A demonstrates stronger evidence density and clearer causal reasoning.",
+        confidence: 0.85,
+        judge_metadata: {
+          method: "heuristic",
+          timestamp: getMockTimestamp(),
+        },
+      },
+    ],
+    metadata: {
+      timestamp: getMockTimestamp(),
+      total_matches: 1,
+      positions_count: 2,
+    },
+  };
+}
+
+/**
+ * Create mock multi-round debate rounds
+ */
+export function createMockRounds(): DebateRound[] {
+  return [
+    {
+      round_number: 1,
+      round_type: "position_generation",
+      timestamp: getMockTimestamp(),
+      model_run_lock: {
+        provider: "stub",
+        model: "stub-model",
+        temperature: 0.7,
+        schema_mode: "structured_outputs",
+        timestamp: getMockTimestamp(),
+      },
+      prompt_version: "stance-proponent.v1",
+      outputs: [
+        {
+          stance_id: "PROPONENT",
+          output_type: "position",
+          output: mockPositions[0],
+        },
+        {
+          stance_id: "DEVILS_ADVOCATE",
+          output_type: "position",
+          output: mockPositions[1],
+        },
+      ],
+    },
+    {
+      round_number: 1.5,
+      round_type: "critique",
+      timestamp: getMockTimestamp(),
+      model_run_lock: {
+        provider: "stub",
+        model: "stub-model",
+        temperature: 0.7,
+        schema_mode: "structured_outputs",
+        timestamp: getMockTimestamp(),
+      },
+      prompt_version: "critique.v1",
+      outputs: [
+        {
+          stance_id: "DEVILS_ADVOCATE",
+          output_type: "critique",
+          output: {
+            critic_stance_id: "DEVILS_ADVOCATE",
+            target_stance_id: "PROPONENT",
+            key_criticisms: [
+              {
+                criticism_id: "crit_1",
+                type: "weak_reasoning",
+                text: "The meta-analysis may suffer from publication bias.",
+                evidence_cited: ["ev-002"],
+                uncertainty_note: null,
+              },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      round_number: 2,
+      round_type: "revision",
+      timestamp: getMockTimestamp(),
+      model_run_lock: {
+        provider: "stub",
+        model: "stub-model",
+        temperature: 0.7,
+        schema_mode: "structured_outputs",
+        timestamp: getMockTimestamp(),
+      },
+      prompt_version: "revision.v1",
+      outputs: [
+        {
+          stance_id: "PROPONENT",
+          output_type: "revision",
+          output: {
+            ...mockPositions[0],
+            revision_note: "Revised to address publication bias concerns raised in critique.",
+          },
+        },
+      ],
+      patches: [
+        {
+          op: "replace",
+          path: "/positions/PROPONENT/revision_note",
+          value: "Revised to address publication bias concerns raised in critique.",
+        },
+      ],
+      stop_reason: "max_rounds",
+    },
+  ];
+}
+
 export function createDebateResponse(sessionId: string): DebateRunResponse {
   return {
     bundle: createMockBundle(sessionId),
+    receipt: createMockReceipt(sessionId),
+  };
+}
+
+/**
+ * Create debate response with tournament data
+ */
+export function createDebateResponseWithTournament(sessionId: string): DebateRunResponse {
+  const bundle = createMockBundle(sessionId);
+  const debateOutput = bundle.debate?.debate_output as Record<string, unknown> | undefined;
+  if (debateOutput) {
+    debateOutput.tournament = createMockTournament();
+  }
+  return {
+    bundle,
+    receipt: createMockReceipt(sessionId),
+  };
+}
+
+/**
+ * Create debate response with multi-round data
+ */
+export function createDebateResponseWithRounds(sessionId: string): DebateRunResponse {
+  const bundle = createMockBundle(sessionId);
+  const debateOutput = bundle.debate?.debate_output as Record<string, unknown> | undefined;
+  if (debateOutput) {
+    debateOutput.rounds = createMockRounds();
+  }
+  return {
+    bundle,
     receipt: createMockReceipt(sessionId),
   };
 }

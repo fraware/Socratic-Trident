@@ -261,13 +261,22 @@ export const CACHE_TTL_MS: number = getNumberConfig(
 
 /**
  * API request timeout in milliseconds
- * 
+ *
  * Priority: runtime config > VITE_REQUEST_TIMEOUT_MS > default (30 seconds)
  */
 export const REQUEST_TIMEOUT_MS: number = getNumberConfig(
   "requestTimeoutMs",
   "VITE_REQUEST_TIMEOUT_MS",
   30000
+);
+
+/**
+ * Timeout for debate/run requests (multiple LLM calls).
+ * Priority: runtime config > VITE_DEBATE_RUN_TIMEOUT_MS > default (5 minutes).
+ */
+export const DEBATE_RUN_TIMEOUT_MS: number = Math.max(
+  60000,
+  getNumberConfig("debateRunTimeoutMs", "VITE_DEBATE_RUN_TIMEOUT_MS", 300000)
 );
 
 // ============================================
@@ -343,37 +352,45 @@ function parseMajorVersion(version: string | null): string | null {
 }
 
 /**
- * Parse schema version to extract prefix and major version
- * Handles: "rb.v1", "receipt.v1", "rb.2.0", "receipt.1.5", "2024.06.15"
+ * Parse schema version to extract prefix, major, and minor version
+ * Handles: "rb.v1", "rb.v1.1", "receipt.v1", "rb.2.0", "receipt.1.5", "2024.06.15"
  * Also handles comma-separated values: "rb.v1,receipt.v1"
  */
-function parseSchemaVersion(version: string | null): { prefix: string | null; major: string | null } {
-  if (!version) return { prefix: null, major: null };
+function parseSchemaVersion(version: string | null): { prefix: string | null; major: string | null; minor: string | null } {
+  if (!version) return { prefix: null, major: null, minor: null };
 
   // Handle comma-separated values (e.g., "rb.v1,receipt.v1")
   // For compatibility checking, we check each schema separately
   // This function returns the first schema's info for single-value checks
   const firstSchema = version.split(",")[0]?.trim() || version;
 
-  // Try prefixed format with "v": "rb.v1", "receipt.v1"
-  const vPrefixMatch = firstSchema.match(/^([a-z]+)\.v(\d+)/i);
+  // Try prefixed format with "v" and optional minor: "rb.v1", "rb.v1.1", "receipt.v1.2"
+  const vPrefixMatch = firstSchema.match(/^([a-z]+)\.v(\d+)(?:\.(\d+))?/i);
   if (vPrefixMatch) {
-    return { prefix: vPrefixMatch[1].toLowerCase(), major: vPrefixMatch[2] };
+    return { 
+      prefix: vPrefixMatch[1].toLowerCase(), 
+      major: vPrefixMatch[2],
+      minor: vPrefixMatch[3] || null
+    };
   }
 
   // Try prefixed format without "v": "rb.2.0", "receipt.1.5"
-  const prefixMatch = firstSchema.match(/^([a-z]+)\.(\d+)/i);
+  const prefixMatch = firstSchema.match(/^([a-z]+)\.(\d+)(?:\.(\d+))?/i);
   if (prefixMatch) {
-    return { prefix: prefixMatch[1].toLowerCase(), major: prefixMatch[2] };
+    return { 
+      prefix: prefixMatch[1].toLowerCase(), 
+      major: prefixMatch[2],
+      minor: prefixMatch[3] || null
+    };
   }
 
   // Try date format: "2024.06.15" -> major is year
   const dateMatch = firstSchema.match(/^(\d{4})\./);
   if (dateMatch) {
-    return { prefix: "date", major: dateMatch[1] };
+    return { prefix: "date", major: dateMatch[1], minor: null };
   }
 
-  return { prefix: null, major: null };
+  return { prefix: null, major: null, minor: null };
 }
 
 /**
@@ -381,11 +398,12 @@ function parseSchemaVersion(version: string | null): { prefix: string | null; ma
  * 
  * Rules:
  * - API major version mismatch → block (breaking change)
- * - Schema prefix major mismatch (rb.v1, receipt.v1) → block (breaking change)
- * - Minor/patch differences → ok (backwards compatible)
+ * - Schema major version mismatch (rb.v1 vs rb.v2) → block (breaking change)
+ * - Schema minor version upgrade (rb.v1 vs rb.v1.1) → warn (additive, compatible)
+ * - Schema minor version downgrade (rb.v1.1 vs rb.v1) → warn (backwards compatible)
  * - Missing headers → warn (permissive for backwards compat)
  * 
- * Schema versions are comma-separated: "rb.v1,receipt.v1"
+ * Schema versions are comma-separated: "rb.v1,receipt.v1" or "rb.v1.1,receipt.v1"
  * Each schema is checked independently against expected versions.
  * 
  * @param input - Version headers from API response
@@ -415,7 +433,7 @@ export function assessCompatibility(input: VersionInput): CompatibilityResult {
   }
 
   // --- Schema Version Check ---
-  // Handle comma-separated schema versions (e.g., "rb.v1,receipt.v1")
+  // Handle comma-separated schema versions (e.g., "rb.v1,receipt.v1" or "rb.v1.1,receipt.v1")
   if (!schemasVersion) {
     reasons.push("Schema version header (X-Schemas-Version) not provided");
     suggestedActions.push("Contact backend team to ensure version headers are sent");
@@ -423,7 +441,8 @@ export function assessCompatibility(input: VersionInput): CompatibilityResult {
   } else {
     // Parse comma-separated schema versions
     const schemaVersions = schemasVersion.split(",").map((s) => s.trim());
-    const schemaMismatches: string[] = [];
+    const schemaMajorMismatches: string[] = [];
+    const schemaMinorUpgrades: string[] = [];
 
     for (const schemaVersion of schemaVersions) {
       const schemaInfo = parseSchemaVersion(schemaVersion);
@@ -431,16 +450,32 @@ export function assessCompatibility(input: VersionInput): CompatibilityResult {
       if (schemaInfo.prefix && schemaInfo.major) {
         const expectedMajor = UI_EXPECTED_VERSIONS.schemas[schemaInfo.prefix as keyof typeof UI_EXPECTED_VERSIONS.schemas];
 
-        if (expectedMajor && schemaInfo.major !== expectedMajor) {
-          schemaMismatches.push(`${schemaInfo.prefix}.v${schemaInfo.major} (expected ${schemaInfo.prefix}.v${expectedMajor})`);
+        if (expectedMajor) {
+          // Major version mismatch → block
+          if (schemaInfo.major !== expectedMajor) {
+            schemaMajorMismatches.push(`${schemaInfo.prefix}.v${schemaInfo.major} (expected ${schemaInfo.prefix}.v${expectedMajor})`);
+          } 
+          // Same major, different minor → warn (additive upgrade)
+          else if (schemaInfo.minor && schemaInfo.minor !== "0") {
+            // Receiving minor version upgrade (e.g., UI expects v1, receives v1.1)
+            // This is compatible but worth noting
+            schemaMinorUpgrades.push(`${schemaInfo.prefix}.v${schemaInfo.major}.${schemaInfo.minor} (UI expects ${schemaInfo.prefix}.v${schemaInfo.major})`);
+          }
         }
       }
     }
 
-    if (schemaMismatches.length > 0) {
-      reasons.push(`Schema major version mismatch: ${schemaMismatches.join(", ")}`);
+    // Major version mismatches → block
+    if (schemaMajorMismatches.length > 0) {
+      reasons.push(`Schema major version mismatch: ${schemaMajorMismatches.join(", ")}`);
       suggestedActions.push(`Update UI schemas to match backend versions or use compatible backend`);
       level = "block";
+    }
+    // Minor version upgrades → warn (not block)
+    else if (schemaMinorUpgrades.length > 0) {
+      reasons.push(`Schema minor version upgrade detected: ${schemaMinorUpgrades.join(", ")}. This is compatible but may include new optional fields.`);
+      suggestedActions.push("Consider updating UI to support new optional fields for full feature access");
+      if (level === "ok") level = "warn";
     }
   }
 

@@ -17,13 +17,18 @@ This document defines what constitutes a breaking change and how versioning work
 
 ### Schema Versions (`X-Schemas-Version`)
 
-**Format:** Comma-separated list (e.g., `rb.v1,receipt.v1`)
+**Format:** Comma-separated list with optional minor version (e.g., `rb.v1`, `rb.v1.1`, `receipt.v1`)
 
 **Location:** Response header `X-Schemas-Version`
 
 **Increment Rules:**
-- **Major** (v1 → v2): Breaking schema changes
-- **Minor**: Not used (schemas are versioned by major version only)
+- **Major** (v1 → v2): Breaking schema changes only
+- **Minor** (v1 → v1.1): Additive optional fields, new optional nested objects
+- **Examples:**
+  - `rb.v1` - Initial bundle schema version
+  - `rb.v1.1` - Added optional `tournament` field
+  - `rb.v1.2` - Added optional `rounds` array
+  - `rb.v2` - Breaking change (e.g., making `tournament` required)
 
 ## Breaking Changes
 
@@ -120,23 +125,27 @@ These changes do **NOT** require version increment:
    - Example: Marking `ablation` as deprecated in favor of `debate_config`
    - Impact: Field still works, clients can migrate gradually
 
-### Schema Non-Breaking Changes
+### Schema Non-Breaking Changes (Minor Version Bump)
 
-1. **Adding optional fields**
-   - Example: Adding optional `metadata` to Bundle schema
+1. **Adding optional fields** → Minor version bump (rb.v1 → rb.v1.1)
+   - Example: Adding optional `tournament` to `debate_output`
    - Impact: Existing bundles continue to validate
+   - UI Compatibility: Warns but does not block rendering
 
-2. **Adding new enum values**
+2. **Adding new enum values** → Minor version bump
    - Example: Adding `"new_style"` to `synthesis_style` enum
    - Impact: Existing bundles continue to validate
+   - UI Compatibility: Warns but does not block rendering
 
-3. **Relaxing constraints** (e.g., removing `minItems`, making fields optional)
+3. **Relaxing constraints** → Minor version bump
    - Example: Making `meta` optional in Bundle schema
    - Impact: Existing bundles continue to validate
+   - UI Compatibility: Warns but does not block rendering
 
-4. **Adding new optional nested objects**
-   - Example: Adding optional `analytics` section to Bundle
+4. **Adding new optional nested objects** → Minor version bump
+   - Example: Adding optional `rounds` array to `debate_output`
    - Impact: Existing bundles continue to validate
+   - UI Compatibility: Warns but does not block rendering
 
 ## Versioning Strategy
 

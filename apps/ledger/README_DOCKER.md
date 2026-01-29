@@ -63,12 +63,16 @@ volumes:
 - **`LEDGER_PUBKEY_ED25519`** (required in production)
   - Ledger Ed25519 public key (base64url-encoded)
   - **Error**: Container will fail to start if missing in production
-  - Generate using: `pnpm --filter @trident/canonical generate-keypair`
+  - **Dev Key Rejection**: Keys starting with `dev_`, `test_`, `example_`, `TEST_`, or `EXAMPLE_` are rejected in production
+  - Generate using: `pnpm --filter @trident/canonical generate-keypair` or `./infra/scripts/gen_keys_ed25519.sh`
+  - **Format**: Must be base64url-encoded (A-Z, a-z, 0-9, -, _ only, no padding)
 
 - **`LEDGER_SECRETKEY_ED25519`** (required in production)
   - Ledger Ed25519 secret key (base64url-encoded)
   - **Error**: Container will fail to start if missing in production
-  - Generate using: `pnpm --filter @trident/canonical generate-keypair`
+  - **Dev Key Rejection**: Keys starting with `dev_`, `test_`, `example_`, `TEST_`, or `EXAMPLE_` are rejected in production
+  - Generate using: `pnpm --filter @trident/canonical generate-keypair` or `./infra/scripts/gen_keys_ed25519.sh`
+  - **Format**: Must be base64url-encoded (A-Z, a-z, 0-9, -, _ only, no padding)
   - **Security**: Never commit to version control
 
 - **`ALLOWED_ORIGINS`** (required in production)
@@ -95,30 +99,52 @@ volumes:
 
 - **`LEDGER_LOG_PATH`** (default: `/app/data/log.jsonl`)
   - Path to the ledger log file (JSONL format)
-  - Should be within a mounted volume for persistence
-  - Example: `/app/data/log.jsonl`
+  - **Must be within a mounted volume for persistence** (see [Volumes](#volumes) section)
+  - Default: `/app/data/log.jsonl` (maps to volume mount point)
   - **Note**: Directory will be created automatically if it doesn't exist
+  - **Important**: Set this to a path within your volume mount (e.g., `/app/data/log.jsonl` for volume mounted at `/app/data`)
 
 ## Volumes
 
 ### Ledger Log Persistence
 
-The ledger log must be persisted across container restarts using a volume mount:
+The ledger log **must be persisted** across container restarts using a volume mount. The `LEDGER_LOG_PATH` environment variable controls where the log file is written.
+
+**Volume Mapping:**
+- **Default mount point**: `/app/data` (container path)
+- **Default log file**: `/app/data/log.jsonl` (set via `LEDGER_LOG_PATH`)
+- **Volume mount**: Map a host volume or named volume to `/app/data`
+
+**Example Volume Mounts:**
 
 ```bash
-# Named volume (recommended)
-docker run -v ledger-data:/app/data socratic-trident-ledger:latest
+# Named volume (recommended for production)
+docker run -v ledger-data:/app/data \
+  -e LEDGER_LOG_PATH=/app/data/log.jsonl \
+  socratic-trident-ledger:latest
 
-# Bind mount (for development)
-docker run -v /host/path/to/data:/app/data socratic-trident-ledger:latest
+# Bind mount (for development or specific host paths)
+docker run -v /host/path/to/data:/app/data \
+  -e LEDGER_LOG_PATH=/app/data/log.jsonl \
+  socratic-trident-ledger:latest
+
+# Custom log path within volume
+docker run -v ledger-data:/app/data \
+  -e LEDGER_LOG_PATH=/app/data/logs/ledger.jsonl \
+  socratic-trident-ledger:latest
 ```
 
 **Volume Configuration:**
-- **Mount point**: `/app/data` (or custom path via `LEDGER_LOG_PATH`)
-- **Log file**: `log.jsonl` (append-only JSONL format)
+- **Mount point**: `/app/data` (or custom path - ensure `LEDGER_LOG_PATH` matches)
+- **Log file**: `log.jsonl` (append-only JSONL format, filename set by `LEDGER_LOG_PATH`)
 - **Permissions**: Directory must be writable by UID 1001 (trident user)
+- **Persistence**: Log persists across container restarts when volume is mounted
 
-**Important**: The ledger log is append-only and contains all commitment records. Loss of this file means loss of the transparency log history.
+**Important**: 
+- The ledger log is append-only and contains all commitment records
+- Loss of this file means loss of the transparency log history
+- Always use a volume mount in production to ensure persistence
+- The log file path (`LEDGER_LOG_PATH`) must be within the mounted volume directory
 
 ### Example Volume Setup
 
@@ -144,7 +170,9 @@ volumes:
 
 - **4001**: Ledger server port (default)
   - Configurable via `PORT` or `LEDGER_PORT` environment variable
-  - Exposed by container: `-p 4001:4001`
+  - Exposed by container: `EXPOSE 4001`
+  - Map to host: `-p 4001:4001` (or custom host port: `-p 8080:4001`)
+  - Used for HTTP API endpoints: `/health`, `/v1/sth`, `/v1/append`, `/v1/inclusion-proof`, `/v1/consistency-proof`
 
 ## Health Check
 
@@ -253,8 +281,17 @@ The container will **fail fast** with a clear error message if:
 
 3. **Dev keys in production:**
    ```
-   ERROR: LEDGER_PUBKEY_ED25519 contains dev key but NODE_ENV=production. Dev keys are only allowed in development/test environments.
+   ERROR: LEDGER_PUBKEY_ED25519 contains dev key marker 'dev_' but NODE_ENV=production. Dev keys are only allowed in development/test environments.
    ```
+   
+   **Dev Key Detection Rule**: Keys are rejected if they start with any of these prefixes:
+   - `dev_` (lowercase)
+   - `test_` (lowercase)
+   - `example_` (lowercase)
+   - `TEST_` (uppercase)
+   - `EXAMPLE_` (uppercase)
+   
+   This ensures production deployments use properly generated Ed25519 keys, not test/development keys.
 
 4. **Log directory not writable:**
    ```
@@ -288,13 +325,14 @@ pnpm --filter @trident/canonical generate-keypair
 ### Production Checklist
 
 - [ ] `NODE_ENV=production` set
-- [ ] `LEDGER_PUBKEY_ED25519` and `LEDGER_SECRETKEY_ED25519` set with production keys
+- [ ] `LEDGER_PUBKEY_ED25519` and `LEDGER_SECRETKEY_ED25519` set with production keys (not dev keys)
+- [ ] Keys do not start with `dev_`, `test_`, `example_`, `TEST_`, or `EXAMPLE_` (dev key detection)
 - [ ] `ALLOWED_ORIGINS` configured with exact frontend/API domain(s)
-- [ ] Ledger log volume mounted and persistent
-- [ ] `LEDGER_LOG_PATH` points to volume-mounted directory
-- [ ] No dev keys (`dev_*`) in production environment
+- [ ] Ledger log volume mounted and persistent (e.g., `-v ledger-data:/app/data`)
+- [ ] `LEDGER_LOG_PATH` points to volume-mounted directory (default: `/app/data/log.jsonl`)
+- [ ] Health check endpoint accessible (`/health` on port 4001)
 - [ ] TLS/SSL configured (via reverse proxy)
-- [ ] Container runs as non-root user (default)
+- [ ] Container runs as non-root user (default: `trident`, UID 1001)
 
 ## Troubleshooting
 

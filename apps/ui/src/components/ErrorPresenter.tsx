@@ -40,6 +40,35 @@ export function ErrorPresenter({
     trackErrorDisplayed(error.code);
   }, [error.code]);
 
+  // Use specialized components for specific error types
+  if (isRateLimitError(error)) {
+    return (
+      <RateLimitError
+        requestId={error.requestId}
+        retryAfter={error.details && typeof error.details === "object" && "retryAfter" in error.details
+          ? Number(error.details.retryAfter)
+          : undefined}
+        onRetry={onRetry}
+      />
+    );
+  }
+
+  if (isEvidenceStrictFailError(error) && error.details && Array.isArray(error.details)) {
+    return (
+      <EvidenceDisciplineFailure
+        violations={error.details as Array<{
+          type?: string;
+          message?: string;
+          source_uri?: string;
+          [key: string]: unknown;
+        }>}
+        requestId={error.requestId}
+        onRetry={onRetry}
+        onRelaxStrictness={onRelaxStrictness}
+      />
+    );
+  }
+
   const copyErrorDetails = useCallback(() => {
     const details = {
       code: error.code,

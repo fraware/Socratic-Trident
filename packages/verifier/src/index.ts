@@ -10,7 +10,7 @@ import {
   verifySTHRootConsistency
 } from "./ledger.js";
 import { verifyDisclosedLeaves } from "./disclosure.js";
-import { verifyRevisionChain } from "./revision.js";
+import { verifyRevisionChain, verifyDebateRoundChain } from "./revision.js";
 import type { Bundle, Receipt, DisclosedLeaves, VerificationResult } from "./types.js";
 
 // Re-export types for convenience
@@ -132,6 +132,35 @@ export function verifyRevisionChainFiles(
   childBundle: Bundle
 ): VerificationResult {
   return verifyRevisionChain(parentBundle, childBundle);
+}
+
+/**
+ * Verify debate round chain within a single bundle.
+ * Checks that RFC6902 patches correctly represent changes between rounds.
+ */
+export function verifyDebateRoundChainFile(bundle: Bundle): VerificationResult {
+  const debateOutput = (bundle as Record<string, unknown>).debate as Record<string, unknown> | undefined;
+  if (!debateOutput) {
+    return { ok: true, errors: [] }; // No debate output, nothing to verify
+  }
+
+  const debateOutputData = debateOutput.debate_output as Record<string, unknown> | undefined;
+  if (!debateOutputData) {
+    return { ok: true, errors: [] }; // No debate_output, nothing to verify
+  }
+
+  const rounds = debateOutputData.rounds as Array<{
+    round_number: number;
+    round_type: string;
+    outputs: Array<{ stance_id: string; output_type: string; output: unknown }>;
+    patches?: Array<{ op: string; path: string; value?: unknown; from?: string }>;
+  }> | undefined;
+
+  if (!rounds || rounds.length === 0) {
+    return { ok: true, errors: [] }; // No rounds, nothing to verify
+  }
+
+  return verifyDebateRoundChain(rounds);
 }
 
 /**

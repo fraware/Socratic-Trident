@@ -8,7 +8,7 @@ services:
       POSTGRES_DB: trident
       # POSTGRES_HOST_AUTH_METHOD removed - using custom init script instead
     ports:
-      - "5432:5432"
+      - "5433:5432" # Changed to 5433 to avoid conflict with local PostgreSQL on 5432
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/docker/postgres/init-pg-hba.sh:/docker-entrypoint-initdb.d/init-pg-hba.sh:ro

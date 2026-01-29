@@ -1,6 +1,36 @@
 /**
  * Type definitions for Judge subsystem.
+ *
+ * Judge uses minimal local types for debate output (structural compatibility with
+ * @trident/debate-engine) to avoid a cyclic dependency: debate-engine -> judge -> debate-engine.
  */
+
+/** Minimal position shape used by judge (compatible with debate-engine Position). */
+export interface PositionForJudge {
+  stance_id: string;
+  stance: string;
+  thesis?: string;
+  steelman?: {
+    key_claims?: Array<{
+      supported_by?: string[];
+      attacked_by?: string[];
+      uncertainty_note?: string | null;
+    }>;
+    best_supporting_evidence?: string[];
+  };
+  vulnerabilities?: {
+    best_counterarguments?: string[];
+    disconfirming_evidence_needed?: string[];
+    known_failure_modes?: string[];
+  };
+  confidence?: { overall?: number; calibration_note?: string };
+  evidence?: unknown[];
+}
+
+/** Minimal debate output shape used by judge (compatible with debate-engine DebateOutput). */
+export interface DebateOutputForJudge {
+  positions?: PositionForJudge[];
+}
 
 export interface JudgeScores {
   evidence_coverage: {

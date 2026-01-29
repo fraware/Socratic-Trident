@@ -39,7 +39,7 @@ The contract tests validate:
 
 ### Schema Version (X-Schemas-Version)
 
-**Format**: Comma-separated list (e.g., `rb.v1,receipt.v1`)
+**Format**: Comma-separated list with optional minor version (e.g., `rb.v1`, `rb.v1.1`, `receipt.v1`)
 
 **Bump Major Version (rb.v1 → rb.v2)** when:
 - Removing a required field from the schema
@@ -47,12 +47,23 @@ The contract tests validate:
 - Changing field types
 - Changing field semantics in incompatible ways
 - Removing enum values that clients rely on
+- Making a required field optional (may break clients expecting it)
+
+**Bump Minor Version (rb.v1 → rb.v1.1)** when:
+- Adding optional fields to existing objects
+- Adding new optional nested objects
+- Adding new enum values (if clients handle unknown values gracefully)
+- Relaxing constraints (removing minItems, making fields optional)
+- Adding new optional endpoints or response fields
+
+**Examples of minor version bumps:**
+- Adding `tournament` field to `debate_output` (optional) → `rb.v1.1`
+- Adding `rounds` array to `debate_output` (optional) → `rb.v1.2`
+- Adding `argument_graph` to `debate_output` (optional) → `rb.v1.3`
 
 **No Version Bump** when:
-- Adding optional fields
-- Adding new enum values
-- Relaxing constraints (removing minItems, making fields optional)
-- Adding new optional nested objects
+- Internal schema improvements that don't affect the contract
+- Documentation-only changes
 
 ## Breaking Change Examples
 

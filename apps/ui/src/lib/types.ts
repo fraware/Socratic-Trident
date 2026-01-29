@@ -67,17 +67,161 @@ export interface Position {
 // Synthesis structure
 export interface Synthesis {
   common_ground?: string[];
-  cruxes?: string[];
+  cruxes?: Array<string | {
+    crux_id?: string;
+    text: string;
+    discriminating_evidence_needed?: string[];
+    evidence_ids?: string[];
+    positions_disagreeing?: string[];
+    why_it_matters?: string;
+  }>;
   minimal_answer?: string;
   next_questions?: string[];
+  recommended_next_questions?: string[];
   summary?: string;
+  decision_surface?: {
+    if_assumption_A_then?: string;
+    if_assumption_not_A_then?: string;
+  };
+  meta?: Record<string, unknown>;
   [key: string]: unknown;
+}
+
+// Argument graph types (v1)
+export type GraphNodeKind = "claim" | "evidence" | "counterclaim" | "assumption";
+export type GraphEdgeKind = "supports" | "attacks" | "depends_on";
+
+export interface GraphNodeBase {
+  id: string;
+  kind: GraphNodeKind;
+  position_id: string;
+}
+
+export interface ClaimNode extends GraphNodeBase {
+  kind: "claim";
+  claim_id: string;
+  claim_text: string;
+  claim_type: string;
+  claim_strength: string;
+  evidence_ids: string[];
+  has_uncertainty_marker: boolean;
+  uncertainty_note?: string | null;
+  assumptions: string[];
+}
+
+export interface EvidenceNode extends GraphNodeBase {
+  kind: "evidence";
+  evidence_id: string;
+  uri: string;
+  title?: string | null;
+  source_type: string;
+}
+
+export interface CounterclaimNode extends GraphNodeBase {
+  kind: "counterclaim";
+  counterclaim_id: string;
+  counterclaim_text: string;
+  targets_claim_id: string;
+}
+
+export interface AssumptionNode extends GraphNodeBase {
+  kind: "assumption";
+  assumption_id: string;
+  assumption_text: string;
+}
+
+export type GraphNode = ClaimNode | EvidenceNode | CounterclaimNode | AssumptionNode;
+
+export interface GraphEdge {
+  from: string;
+  to: string;
+  kind: GraphEdgeKind;
+}
+
+export interface ArgumentGraph {
+  version: "argument_graph.v1";
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+// Tournament result types
+export interface TournamentRanking {
+  stance_id: string;
+  rank: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  win_rate: number;
+  total_score: number;
+  average_confidence: number;
+}
+
+export interface TournamentMatch {
+  position_a_id: string;
+  position_b_id: string;
+  winner: "a" | "b" | "tie";
+  rationale: string;
+  confidence: number;
+  judge_metadata: {
+    method: "llm" | "heuristic";
+    timestamp: string;
+    model_used?: {
+      provider: string;
+      model: string;
+    };
+  };
+}
+
+export interface TournamentResult {
+  version: string;
+  method: string;
+  rankings: TournamentRanking[];
+  matches: TournamentMatch[];
+  metadata: {
+    timestamp: string;
+    total_matches: number;
+    positions_count: number;
+  };
+}
+
+// Multi-round debate types
+export interface DebateRoundOutput {
+  stance_id: string;
+  output_type: "position" | "critique" | "revision";
+  output: unknown;
+}
+
+export interface JsonPatchOperation {
+  op: "add" | "remove" | "replace" | "move" | "copy" | "test";
+  path: string;
+  value?: unknown;
+  from?: string;
+}
+
+export interface DebateRound {
+  round_number: number;
+  round_type: "position_generation" | "critique" | "revision";
+  timestamp: string;
+  model_run_lock: {
+    provider: string;
+    model: string;
+    temperature?: number;
+    schema_mode?: "structured_outputs" | "repair_loop";
+    timestamp: string;
+  };
+  prompt_version: string;
+  outputs: DebateRoundOutput[];
+  patches?: JsonPatchOperation[];
+  stop_reason?: "max_rounds" | "no_material_changes" | "convergence_threshold" | "max_tokens" | "manual";
 }
 
 // Debate output structure
 export interface DebateOutput {
   positions: Position[];
   synthesis?: Synthesis;
+  argument_graph?: ArgumentGraph;
+  tournament?: TournamentResult;
+  rounds?: DebateRound[];
   [key: string]: unknown;
 }
 
@@ -225,6 +369,7 @@ export interface ApiError {
   status: number;
   code?: string;
   details?: unknown;
+  requestId?: string | null;
 }
 
 export function isApiError(error: unknown): error is ApiError {

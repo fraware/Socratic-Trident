@@ -59,7 +59,9 @@ pnpm --filter @trident/spec test:coverage
 
 ## Test Files
 
-- `contract.spec.ts`: Main contract test suite
+- `contract.spec.ts`: Main contract test suite (fixture-based golden tests)
+- `compatibility-matrix.spec.ts`: Version compatibility and schema evolution tests
+- `contract-stage.spec.ts`: Stage/deployment contract tests (skips when env vars not set)
 - `utils.ts`: Shared test utilities (error formatting, fixture discovery)
 
 ## CI Integration
@@ -108,3 +110,17 @@ Error messages include:
 - **Suggestion**: How to fix it
 
 Follow the suggestions to resolve validation errors.
+
+### Stage Contract Tests
+
+The `contract-stage.spec.ts` test suite validates deployed API endpoints. It automatically skips when environment variables are not set:
+
+```bash
+# Stage tests skip automatically (no env vars)
+pnpm --filter @trident/spec test
+
+# Run stage tests (requires deployed API)
+STAGE_SMOKE_API_URL=https://api.example.com pnpm --filter @trident/spec test
+```
+
+This ensures local development doesn't fail due to missing deployment configuration.

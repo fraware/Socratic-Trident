@@ -11,9 +11,15 @@ info:
     2. Default dissent (≥2 opposed positions)
     3. Verifiable { bundle, receipt } artifacts committed to a transparency log
 
-    API Version: 1.0.0
-    Bundle Schema Version: rb.v1
+    API Version: 1.0.0 (semver: major.minor.patch)
+    Bundle Schema Version: rb.v1 (supports minor versions: rb.v1.1, rb.v1.2, etc.)
     Receipt Schema Version: receipt.v1
+    
+    Versioning Policy:
+    - Schema minor versions (rb.v1 → rb.v1.1) indicate additive optional fields
+    - Schema major versions (rb.v1 → rb.v2) indicate breaking changes
+    - UI treats minor version upgrades as "warn" (compatible, not blocking)
+    - UI blocks on major version mismatches (incompatible)
 
     **CANONICAL UI INTEGRATION CONTRACT**
     This is the authoritative OpenAPI specification for frontend client development.
@@ -73,7 +79,12 @@ paths:
               schema:
                 type: string
                 example: "rb.v1,receipt.v1"
-              description: Comma-separated schema versions (bundle,receipt)
+                pattern: "^rb\\.v\\d+(?:\\.\\d+)?,receipt\\.v\\d+(?:\\.\\d+)?$"
+              description: |
+                Comma-separated schema versions (bundle,receipt).
+                Supports minor versions: rb.v1.1, rb.v1.2, etc.
+                Minor versions indicate additive optional fields (compatible).
+                Major versions indicate breaking changes (incompatible).
             X-Request-ID:
               schema:
                 type: string

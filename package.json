@@ -8,6 +8,7 @@
     ],
     "scripts": {
         "build": "turbo run build",
+        "build:with-env": "node scripts/run-build-with-env.js",
         "dev": "turbo run dev --parallel",
         "lint": "turbo run lint",
         "test": "turbo run test",
@@ -19,6 +20,7 @@
         "validate:schemas": "node scripts/validate-schemas.js",
         "eval": "cd packages/eval/tse && python -m tse.runner",
         "smoke-e2e": "bash scripts/smoke-e2e.sh",
+        "stage:smoke": "bash scripts/stage-smoke.sh",
         "db:generate": "pnpm --filter=@trident/db db:generate",
         "db:migrate": "pnpm --filter=@trident/db db:migrate",
         "db:migrate:deploy": "pnpm --filter=@trident/db db:migrate:deploy",

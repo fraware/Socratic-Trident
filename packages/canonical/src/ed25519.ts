@@ -1,16 +1,34 @@
 import nacl from "tweetnacl";
+import { isNode } from "./buffer-utils.js";
 
-// Use Buffer directly like merkle.ts - it's a Node.js global
-// TypeScript knows about it from @types/node
-// No import needed to avoid tsx transpilation issues
+/**
+ * Get Buffer if available (Node.js global).
+ * Returns undefined in browser.
+ */
+function getBuffer(): typeof Buffer | undefined {
+  if (typeof Buffer !== "undefined") {
+    return Buffer;
+  }
+  return undefined;
+}
 
 /**
  * Convert bytes to base64url string (browser-compatible).
  * Synchronous for Node.js compatibility.
  */
 function toBase64Url(bytes: Uint8Array): string {
-  // Buffer is a Node.js global - same pattern as merkle.ts
-  const b64 = Buffer.from(bytes).toString("base64");
+  let b64: string;
+  const Buffer = getBuffer();
+  if (Buffer) {
+    // Use Buffer in Node.js for efficiency
+    b64 = Buffer.from(bytes).toString("base64");
+  } else {
+    // Browser: use btoa
+    const binary = Array.from(bytes)
+      .map((byte) => String.fromCharCode(byte))
+      .join("");
+    b64 = btoa(binary);
+  }
   return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
@@ -21,8 +39,16 @@ function toBase64Url(bytes: Uint8Array): string {
 function fromBase64Url(s: string): Uint8Array {
   const pad = s.length % 4 === 0 ? "" : "=".repeat(4 - (s.length % 4));
   const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + pad;
-  // Buffer is a Node.js global - same pattern as merkle.ts
-  return new Uint8Array(Buffer.from(b64, "base64"));
+  
+  const Buffer = getBuffer();
+  if (Buffer) {
+    // Use Buffer in Node.js for efficiency
+    return new Uint8Array(Buffer.from(b64, "base64"));
+  } else {
+    // Browser: use atob
+    const binary = atob(b64);
+    return new Uint8Array(binary.length).map((_, i) => binary.charCodeAt(i));
+  }
 }
 
 export interface Ed25519KeyPair {

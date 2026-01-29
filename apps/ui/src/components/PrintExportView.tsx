@@ -125,9 +125,10 @@ function PrintContent({
                 Key Cruxes
               </h3>
               <ul className="list-disc list-inside space-y-1">
-                {synthesis.cruxes.map((crux, i) => (
-                  <li key={i}>{crux}</li>
-                ))}
+                {synthesis.cruxes.map((crux, i) => {
+                  const cruxText = typeof crux === "string" ? crux : crux?.text || "";
+                  return <li key={i}>{cruxText}</li>;
+                })}
               </ul>
             </div>
           )}
@@ -202,9 +203,10 @@ function PrintContent({
                       What Would Change This View
                     </h4>
                     <ul className="list-disc list-inside space-y-1 text-gray-600">
-                      {vulnerabilities.map((v, i) => (
-                        <li key={i}>{v}</li>
-                      ))}
+                      {vulnerabilities.map((v, i) => {
+                        const vulnText = typeof v === "string" ? v : v?.text || "";
+                        return <li key={i}>{vulnText}</li>;
+                      })}
                     </ul>
                   </div>
                 )}
@@ -343,7 +345,37 @@ export function PrintExportView({ bundle, receipt, verificationResult }: PrintEx
   const debateOutput = bundle.debate?.debate_output;
   const positions = debateOutput?.positions || bundle.positions || [];
   const synthesis = debateOutput?.synthesis || (bundle.synthesis as Synthesis) || null;
-  const evidencePack = bundle.evidence_context?.pack || {};
+  
+  // Flatten evidence pack from arrays (provided/retrieved/decoy) to map by evidence_id
+  const packRaw = bundle.evidence_context?.pack || {};
+  let evidencePack: Record<string, EvidenceItem> = {};
+  
+  // Handle both formats: flat map or arrays
+  if (Array.isArray(packRaw.provided) || Array.isArray(packRaw.retrieved) || Array.isArray(packRaw.decoy) || Array.isArray(packRaw.decoys) || Array.isArray(packRaw.withheld)) {
+    // Flatten arrays into a map
+    const allEvidence: Array<{ evidence_id?: string; id?: string; [key: string]: unknown }> = [
+      ...(Array.isArray(packRaw.provided) ? packRaw.provided : []),
+      ...(Array.isArray(packRaw.retrieved) ? packRaw.retrieved : []),
+      ...(Array.isArray(packRaw.decoy) ? packRaw.decoy : []),
+      ...(Array.isArray(packRaw.decoys) ? packRaw.decoys : []),
+      ...(Array.isArray(packRaw.withheld) ? packRaw.withheld : []),
+    ];
+    
+    evidencePack = allEvidence.reduce((acc, item) => {
+      const evidenceId = item.evidence_id || item.id;
+      if (evidenceId) {
+        acc[evidenceId] = {
+          id: evidenceId,
+          evidence_id: evidenceId,
+          ...item,
+        } as EvidenceItem;
+      }
+      return acc;
+    }, {} as Record<string, EvidenceItem>);
+  } else {
+    // Already a flat map
+    evidencePack = packRaw as Record<string, EvidenceItem>;
+  }
 
   // Print handler
   const handlePrint = useCallback(() => {

@@ -50,11 +50,11 @@
     }
     handle @ui {
         reverse_proxy ui:80 {
-            header_up Host {host}
-            header_up X-Real-IP {remote}
-            header_up X-Forwarded-For {remote}
-            header_up X-Forwarded-Proto {scheme}
-            header_up X-Forwarded-Host {host}
+            header_up Host { host }
+            header_up X-Real-IP { remote }
+            header_up X-Forwarded-For { remote }
+            header_up X-Forwarded-Proto { scheme }
+            header_up X-Forwarded-Host { host }
         }
     }
     
@@ -62,14 +62,14 @@
     # Preserve /v1 prefix when forwarding to API
     handle /v1/* {
         reverse_proxy api:4000 {
-            header_up Host {host}
-            header_up X-Real-IP {remote}
-            header_up X-Forwarded-For {remote}
-            header_up X-Forwarded-Proto {scheme}
-            header_up X-Forwarded-Host {host}
-            header_up X-Request-ID {http.request.header.X-Request-ID}
+            header_up Host { host }
+            header_up X-Real-IP { remote }
+            header_up X-Forwarded-For { remote }
+            header_up X-Forwarded-Proto { scheme }
+            header_up X-Forwarded-Host { host }
+            header_up X-Request-ID { http.request.header.X-Request-ID }
             
-            # Expose headers to browser
+            # Expose headers to browser (required for CORS)
             header_down Access-Control-Expose-Headers "X-Request-ID, X-API-Version, X-Schemas-Version, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset"
         }
     }
@@ -77,12 +77,12 @@
     # API health check
     handle /api/health {
         reverse_proxy api:4000/health {
-            header_up Host {host}
-            header_up X-Real-IP {remote}
-            header_up X-Forwarded-For {remote}
-            header_up X-Forwarded-Proto {scheme}
-            header_up X-Forwarded-Host {host}
-            header_up X-Request-ID {http.request.header.X-Request-ID}
+            header_up Host { host }
+            header_up X-Real-IP { remote }
+            header_up X-Forwarded-For { remote }
+            header_up X-Forwarded-Proto { scheme }
+            header_up X-Forwarded-Host { host }
+            header_up X-Request-ID { http.request.header.X-Request-ID }
             header_down Access-Control-Expose-Headers "X-Request-ID"
         }
     }
@@ -91,14 +91,14 @@
     # Strip /ledger prefix when forwarding to ledger
     handle_path /ledger/* {
         reverse_proxy ledger:4001 {
-            header_up Host {host}
-            header_up X-Real-IP {remote}
-            header_up X-Forwarded-For {remote}
-            header_up X-Forwarded-Proto {scheme}
-            header_up X-Forwarded-Host {host}
-            header_up X-Request-ID {http.request.header.X-Request-ID}
+            header_up Host { host }
+            header_up X-Real-IP { remote }
+            header_up X-Forwarded-For { remote }
+            header_up X-Forwarded-Proto { scheme }
+            header_up X-Forwarded-Host { host }
+            header_up X-Request-ID { http.request.header.X-Request-ID }
             
-            # Expose headers to browser
+            # Expose headers to browser (required for CORS)
             header_down Access-Control-Expose-Headers "X-Request-ID"
         }
     }
@@ -106,12 +106,12 @@
     # Ledger health check
     handle /ledger/health {
         reverse_proxy ledger:4001/health {
-            header_up Host {host}
-            header_up X-Real-IP {remote}
-            header_up X-Forwarded-For {remote}
-            header_up X-Forwarded-Proto {scheme}
-            header_up X-Forwarded-Host {host}
-            header_up X-Request-ID {http.request.header.X-Request-ID}
+            header_up Host { host }
+            header_up X-Real-IP { remote }
+            header_up X-Forwarded-For { remote }
+            header_up X-Forwarded-Proto { scheme }
+            header_up X-Forwarded-Host { host }
+            header_up X-Request-ID { http.request.header.X-Request-ID }
             header_down Access-Control-Expose-Headers "X-Request-ID"
         }
     }
@@ -119,11 +119,11 @@
     # Fallback: serve UI for all other paths (SPA routing)
     handle {
         reverse_proxy ui:80 {
-            header_up Host {host}
-            header_up X-Real-IP {remote}
-            header_up X-Forwarded-For {remote}
-            header_up X-Forwarded-Proto {scheme}
-            header_up X-Forwarded-Host {host}
+            header_up Host { host }
+            header_up X-Real-IP { remote }
+            header_up X-Forwarded-For { remote }
+            header_up X-Forwarded-Proto { scheme }
+            header_up X-Forwarded-Host { host }
         }
     }
 }
@@ -170,8 +170,8 @@
 #     }
 #     
 #     # API routes: /v1/* → API service
+#     # Preserve /v1 prefix when forwarding to API (API expects /v1/* routes)
 #     handle /v1/* {
-#         uri strip_prefix /v1
 #         reverse_proxy api:4000 {
 #             header_up Host {host}
 #             header_up X-Real-IP {remote}
@@ -199,8 +199,8 @@
 #     }
 #     
 #     # Ledger routes: /ledger/* → Ledger service
-#     handle /ledger/* {
-#         uri strip_prefix /ledger
+#     # Strip /ledger prefix when forwarding to ledger (ledger expects /v1/* routes)
+#     handle_path /ledger/* {
 #         reverse_proxy ledger:4001 {
 #             header_up Host {host}
 #             header_up X-Real-IP {remote}

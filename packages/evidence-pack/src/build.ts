@@ -6,6 +6,7 @@ import type { EvidencePack, BuildEvidencePackOptions, Retriever, EvidenceRef } f
 import { ManualRetriever } from "./retrievers/manual.js";
 import { SearchRetriever } from "./retrievers/search.js";
 import { hashEvidenceContent, evidenceIdFromHash } from "./hash.js";
+import { rankEvidenceCandidates, selectEvidenceItems } from "./ranking.js";
 
 /**
  * Build evidence pack with provided, retrieved, and decoy items.
@@ -59,11 +60,31 @@ export async function buildEvidencePack(
 
   // 2. Retrieve evidence via search (if enabled)
   if (options.constraints?.max_retrieved && options.constraints.max_retrieved > 0) {
-    pack.retrieved = await searchRetriever.retrieve(options.query, options.constraints);
+    // Retrieve more than needed (for ranking/selection)
+    // If ranking is enabled, retrieve more candidates than max_evidence_items
+    const retrieveCount = options.retrieval_config?.max_evidence_items
+      ? Math.max(options.constraints.max_retrieved, options.retrieval_config.max_evidence_items * 2)
+      : options.constraints.max_retrieved;
+    
+    const retrievedCandidates = await searchRetriever.retrieve(options.query, {
+      ...options.constraints,
+      max_retrieved: retrieveCount,
+    });
 
-    // Apply max_retrieved constraint
-    if (options.constraints.max_retrieved) {
-      pack.retrieved = pack.retrieved.slice(0, options.constraints.max_retrieved);
+    // Rank and select evidence if ranking policy is specified
+    if (options.retrieval_config?.max_evidence_items) {
+      // Rank all candidates
+      const ranked = rankEvidenceCandidates(
+        retrievedCandidates,
+        options.query,
+        options.retrieval_config
+      );
+      
+      // Select top items based on policy
+      pack.retrieved = selectEvidenceItems(ranked, options.retrieval_config);
+    } else {
+      // No ranking policy: use simple slice (backward compatible)
+      pack.retrieved = retrievedCandidates.slice(0, options.constraints.max_retrieved);
     }
   }
 

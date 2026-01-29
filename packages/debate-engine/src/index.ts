@@ -6,6 +6,7 @@ export { runDebate, type OrchestratorResult } from "./orchestrator.js";
 export {
   validatePositionSchema,
   validateSynthesisSchema,
+  validateCritiqueSchema,
   type ValidationResult
 } from "./validation.js";
 export {

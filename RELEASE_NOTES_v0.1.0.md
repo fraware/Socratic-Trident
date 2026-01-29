@@ -1,6 +1,6 @@
 # Release Notes: v0.1.0-rc.1
 
-**Release Date**: TBD  
+**Release Date**: January 2026  
 **Release Candidate**: v0.1.0-rc.1
 
 ## Scope
@@ -101,7 +101,15 @@ See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete local development setup inst
 
 **Pilot Deployment:**
 
-The pilot deployment uses Docker Compose with a complete stack including PostgreSQL, Ledger, API, UI, and Caddy reverse proxy.
+The pilot deployment uses **Docker Compose on a single VM** with a complete stack including PostgreSQL, Ledger, API, UI, and Caddy reverse proxy. This is a single-machine deployment suitable for pilot testing and small-scale production use.
+
+**Architecture:**
+- Single VM hosting all services
+- Docker Compose orchestrates all containers
+- Caddy reverse proxy handles TLS termination
+- Persistent volumes for PostgreSQL and ledger data
+
+See [docs/DEPLOY_PILOT.md](docs/DEPLOY_PILOT.md) for complete pilot deployment instructions.
 
 **Quick Start:**
 ```bash

@@ -134,6 +134,278 @@
                   }
                 }
               }
+            },
+            "rounds": {
+              "type": "array",
+              "description": "Multi-round debate flow (optional, present when DEBATE_MULTIROUND=true)",
+              "items": {
+                "type": "object",
+                "required": ["round_number", "round_type", "timestamp", "model_run_lock", "prompt_version", "outputs"],
+                "properties": {
+                  "round_number": {
+                    "type": "number",
+                    "description": "Round number (1, 1.5, 2, etc.)"
+                  },
+                  "round_type": {
+                    "type": "string",
+                    "enum": ["position_generation", "critique", "revision"],
+                    "description": "Type of round"
+                  },
+                  "timestamp": {
+                    "type": "string",
+                    "description": "ISO 8601 timestamp"
+                  },
+                  "model_run_lock": {
+                    "type": "object",
+                    "required": ["provider", "model", "timestamp"],
+                    "properties": {
+                      "provider": { "type": "string" },
+                      "model": { "type": "string" },
+                      "temperature": { "type": "number" },
+                      "schema_mode": {
+                        "type": "string",
+                        "enum": ["structured_outputs", "repair_loop"]
+                      },
+                      "timestamp": { "type": "string" }
+                    }
+                  },
+                  "prompt_version": {
+                    "type": "string",
+                    "description": "Prompt version identifier"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["stance_id", "output_type", "output"],
+                      "properties": {
+                        "stance_id": { "type": "string" },
+                        "output_type": {
+                          "type": "string",
+                          "enum": ["position", "critique", "revision"]
+                        },
+                        "output": {
+                          "type": "object",
+                          "description": "Position, Critique, or Position (for revision)"
+                        }
+                      }
+                    }
+                  },
+                  "patches": {
+                    "type": "array",
+                    "description": "RFC6902 JSON Patch operations from previous round (present for revision rounds)",
+                    "items": {
+                      "type": "object",
+                      "required": ["op", "path"],
+                      "properties": {
+                        "op": {
+                          "type": "string",
+                          "enum": ["add", "remove", "replace", "move", "copy", "test"]
+                        },
+                        "path": { "type": "string" },
+                        "value": {},
+                        "from": { "type": "string" }
+                      }
+                    }
+                  },
+                  "stop_reason": {
+                    "type": "string",
+                    "enum": ["max_rounds", "no_material_changes", "convergence_threshold", "max_tokens", "manual"],
+                    "description": "Reason for stopping multi-round iteration (present if this was the last round)"
+                  }
+                }
+              }
+            },
+            "tournament": {
+              "type": "object",
+              "description": "Tournament ranking results (optional, present when 2+ positions)",
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "description": "Tournament schema version (e.g., tournament.v1)"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": ["round_robin_small_n", "swiss", "single_elim"],
+                  "description": "Tournament method used"
+                },
+                "rankings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["stance_id", "rank", "wins", "losses", "ties", "win_rate", "total_score", "average_confidence"],
+                    "properties": {
+                      "stance_id": {
+                        "type": "string"
+                      },
+                      "rank": {
+                        "type": "number",
+                        "minimum": 1
+                      },
+                      "wins": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "losses": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "ties": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "win_rate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "total_score": {
+                        "type": "number"
+                      },
+                      "average_confidence": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                },
+                "matches": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["position_a_id", "position_b_id", "winner", "rationale", "confidence", "judge_metadata"],
+                    "properties": {
+                      "position_a_id": {
+                        "type": "string"
+                      },
+                      "position_b_id": {
+                        "type": "string"
+                      },
+                      "winner": {
+                        "type": "string",
+                        "enum": ["a", "b", "tie"]
+                      },
+                      "rationale": {
+                        "type": "string"
+                      },
+                      "confidence": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "judge_metadata": {
+                        "type": "object",
+                        "required": ["method", "timestamp"],
+                        "properties": {
+                          "method": {
+                            "type": "string",
+                            "enum": ["llm", "heuristic"]
+                          },
+                          "timestamp": {
+                            "type": "string"
+                          },
+                          "model_used": {
+                            "type": "object",
+                            "properties": {
+                              "provider": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "metadata": {
+                  "type": "object",
+                  "required": ["timestamp", "total_matches", "positions_count"],
+                  "properties": {
+                    "timestamp": {
+                      "type": "string"
+                    },
+                    "total_matches": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "positions_count": {
+                      "type": "number",
+                      "minimum": 2
+                    }
+                  }
+                }
+              }
+            },
+            "argument_graph": {
+              "type": "object",
+              "description": "Argument graph v1: structured representation of debate's argument structure",
+              "required": ["version", "nodes", "edges"],
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "enum": ["argument_graph.v1"],
+                  "description": "Argument graph schema version"
+                },
+                "nodes": {
+                  "type": "array",
+                  "description": "Graph nodes: claims, evidence, counterclaims, assumptions",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "kind", "position_id"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "kind": {
+                        "type": "string",
+                        "enum": ["claim", "evidence", "counterclaim", "assumption"]
+                      },
+                      "position_id": { "type": "string" },
+                      "claim_id": { "type": "string" },
+                      "claim_text": { "type": "string" },
+                      "claim_type": { "type": "string" },
+                      "claim_strength": { "type": "string" },
+                      "evidence_ids": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      },
+                      "has_uncertainty_marker": { "type": "boolean" },
+                      "uncertainty_note": { "type": ["string", "null"] },
+                      "assumptions": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      },
+                      "evidence_id": { "type": "string" },
+                      "uri": { "type": "string" },
+                      "title": { "type": ["string", "null"] },
+                      "source_type": { "type": "string" },
+                      "counterclaim_id": { "type": "string" },
+                      "counterclaim_text": { "type": "string" },
+                      "targets_claim_id": { "type": "string" },
+                      "assumption_id": { "type": "string" },
+                      "assumption_text": { "type": "string" }
+                    }
+                  }
+                },
+                "edges": {
+                  "type": "array",
+                  "description": "Graph edges: supports, attacks, depends_on",
+                  "items": {
+                    "type": "object",
+                    "required": ["from", "to", "kind"],
+                    "properties": {
+                      "from": { "type": "string" },
+                      "to": { "type": "string" },
+                      "kind": {
+                        "type": "string",
+                        "enum": ["supports", "attacks", "depends_on"]
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

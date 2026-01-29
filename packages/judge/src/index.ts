@@ -20,3 +20,7 @@ export {
   computeDissentQualityMetrics,
   computeRevisionReadinessMetrics
 } from "./deterministic.js";
+export { comparePositionsPairwise } from "./pairwise.js";
+export type { PairwiseContext, PairwiseResult } from "./pairwise.js";
+export { tournamentSelect } from "./tournament.js";
+export type { TournamentMethod, TournamentMatch, TournamentRanking, TournamentResult } from "./tournament.js";
