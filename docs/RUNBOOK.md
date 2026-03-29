@@ -1,8 +1,14 @@
 # Socratic Trident Runbook
 
-**Single source of truth for all operational workflows.**
+**Purpose**: Single source of truth for operational workflows (local dev, testing, verification, deployment validation).
 
-This runbook provides step-by-step instructions for all common tasks. Every command has been tested in CI or verified in production use.
+**Audience**: Developers and operators running Socratic Trident.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/README.md`, `docs/TESTING.md`, `DATABASE_SETUP.md`, `docs/STAGE_SMOKE.md`.
+
+This runbook provides step-by-step instructions for all common tasks. Every command is intended to be CI-backed or production-verified; when that is not true, the relevant section must say so explicitly.
 
 ## Table of Contents
 
@@ -41,7 +47,8 @@ pnpm build
 
 # 4. Set up database (Docker Compose - recommended)
 docker-compose up postgres -d
-export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+# Root compose publishes Postgres on host port 5433 (see DATABASE_SETUP.md)
+export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 pnpm db:migrate
 
 # 5. Install Playwright browsers (for E2E tests)
@@ -59,6 +66,7 @@ pnpm --filter @trident/ui test:e2e:install
 Run all services in separate terminals:
 
 **Terminal 1: Ledger Service**
+
 ```bash
 pnpm --filter @trident/ledger dev
 # Runs on http://localhost:4001
@@ -66,20 +74,24 @@ pnpm --filter @trident/ledger dev
 ```
 
 **Terminal 2: API Service**
+
 ```bash
 # Ensure database is running
 docker-compose up postgres -d
 
 # Run migrations (first time or after schema changes)
+export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 pnpm db:migrate
 
 # Start API
+export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 pnpm --filter @trident/api dev
 # Runs on http://localhost:4000
 # Health check: http://localhost:4000/health
 ```
 
 **Terminal 3: UI Application**
+
 ```bash
 pnpm --filter @trident/ui dev
 # Runs on http://localhost:8080
@@ -88,28 +100,60 @@ pnpm --filter @trident/ui dev
 
 **Verification**: These commands are used in `scripts/smoke-e2e.sh` and `scripts/run-e2e-real.js`.
 
+### One-Command Local Verification (Windows / Docker Desktop)
+
+If you want a single "go / no-go" command for local end-to-end wiring (DB schema + API health + one session creation):
+
+```powershell
+pnpm verify:local
+```
+
+To open **API, ledger, and UI** in separate PowerShell windows against the same `55432` Postgres (uses password `trident_prod`, not compose `trident_dev`):
+
+```powershell
+pnpm dev:up
+```
+
+What it does:
+
+- Ensures Docker Desktop is reachable and starts the local Postgres container (`trident-local-postgres`) on port `55432`
+- Runs `pnpm --filter @trident/db db:migrate:deploy` against that Postgres
+- Starts the API (`apps/api`) and waits for `GET http://localhost:4000/health`
+- Sends one `POST http://localhost:4000/v1/sessions`
+
+If Docker Desktop isn't running, `pnpm verify:local` fails fast with instructions to start it.
+
 ### Environment Variables
 
 **API Service** (`apps/api`):
+
 - `PORT` - API server port (default: `4000`)
 - `DATABASE_URL` - PostgreSQL connection string (required)
 - `TRIDENT_API_BASE_URL` - Public API URL (default: `http://localhost:4000`)
 - `TRIDENT_LEDGER_BASE_URL` - Ledger service URL (default: `http://localhost:4001`)
 - `USE_DEBATE_ENGINE` - Enable debate engine mode (`true`/`false`, default: `false`)
-- `USE_REAL_MODELS` - Use real LLM providers (`true`/`false`, default: `false`)
+- `USE_REAL_MODELS` - Use real LLM providers (`true`/`false`, default: `true`; set `false` to force stub mode)
 - `OPENAI_API_KEY` - OpenAI API key (if using real models)
 - `ANTHROPIC_API_KEY` - Anthropic API key (if using real models)
 - `TAVILY_API_KEY` - Tavily Search API key (for evidence retrieval)
 
 **Ledger Service** (`apps/ledger`):
+
 - `PORT` or `LEDGER_PORT` - Ledger server port (default: `4001`)
 - `LEDGER_LOG_PATH` - Path to log file (default: `data/log.jsonl`)
 
 **UI Application** (`apps/ui`):
+
 - `PORT` - Development server port (default: `8080`)
 - `VITE_TRIDENT_API_BASE_URL` - API base URL (default: `http://localhost:4000`)
 - `VITE_TRIDENT_LEDGER_BASE_URL` - Ledger base URL (default: `http://localhost:4001`)
 - `VITE_TRIDENT_MOCK_API` - Enable mock API mode (`true`/`false`, default: `false`)
+
+**Playwright** (`apps/ui` E2E):
+
+- `PLAYWRIGHT_UI_PORT` - Port for the Vite server Playwright starts (default: `5179`)
+- `E2E_MODE` - Set to `real` to start the UI **without** MSW when running real-backend tests (also inferred when you pass `--project=real`)
+- `PLAYWRIGHT_REUSE_SERVER` - Set to `true` to reuse an already-running dev server on the same port
 
 ### Database Management
 
@@ -174,11 +218,14 @@ curl http://localhost:4001/health
 ### Port Configuration
 
 **Canonical Ports** (used throughout documentation and CI):
+
 - API: `4000` (configurable via `PORT`)
 - Ledger: `4001` (configurable via `LEDGER_PORT` or `PORT`)
-- UI: `8080` (configurable via `PORT`)
+- UI: `8080` for normal `pnpm --filter @trident/ui dev` (configurable via `PORT`)
+- Playwright UI server: `5179` by default (`PLAYWRIGHT_UI_PORT`) so E2E does not fight your dev server on `8080`
+- Postgres **host** port: `5433` for root `docker-compose.yml`; `5432` for `docker-compose.e2e.yml`; `55432` for `pnpm verify:local` / `pnpm dev:up` (see [DATABASE_SETUP.md](../DATABASE_SETUP.md))
 
-**Verification**: Ports are consistent across `docker-compose.yml`, `docker-compose.e2e.yml`, and all scripts.
+**Verification**: Ports are consistent across `docker-compose.yml`, `docker-compose.e2e.yml`, and the PowerShell local scripts.
 
 ---
 
@@ -241,6 +288,7 @@ STAGE_SMOKE_API_URL=https://api.example.com pnpm --filter @trident/spec test
 ```
 
 **Test Suites**:
+
 1. **`contract.spec.ts`**: Golden contract tests using fixtures
    - Validates all fixtures against JSON schemas
    - Ensures UI path requirements are met
@@ -256,7 +304,7 @@ STAGE_SMOKE_API_URL=https://api.example.com pnpm --filter @trident/spec test
    - Tests deployed API endpoints (skips automatically when env vars not set)
    - Validates live API responses against schemas
 
-**Fixture Requirements**: All bundle fixtures must include `meta` object, proper `evidence_context.pack` structure (`provided`, `retrieved`, `decoy`), and conform to schema patterns. See `packages/spec/FIXTURE_UPDATE_GUIDE.md` for details.
+**Fixture Requirements**: All bundle fixtures must include `meta` object, proper `evidence_context.pack` structure (`provided`, `retrieved`, `decoy`), and conform to schema patterns. See `packages/spec/README.md` for the canonical checklist and `packages/spec/fixtures/` for examples.
 
 **Verification**: Both commands are run in CI.
 
@@ -292,13 +340,13 @@ pnpm e2e:real
 
 # Option 2: Manual setup
 docker-compose -f docker-compose.e2e.yml up -d
-# Wait for services to be ready, then:
+# Wait for services to be ready, then (MSW off when using --project=real):
 pnpm --filter @trident/ui test:e2e:real
 # Cleanup:
 docker-compose -f docker-compose.e2e.yml down
 ```
 
-**Verification**: `pnpm e2e:real` uses `scripts/run-e2e-real.js`, which is tested manually and documented.
+**Verification**: `pnpm e2e:real` uses `scripts/run-e2e-real.js` (sets `E2E_MODE=real` and wires API/ledger URLs). For ad-hoc runs, set `E2E_MODE=real` or rely on `--project=real` so the Playwright-started Vite server does not enable MSW.
 
 ### Smoke Test (End-to-End Verification)
 
@@ -315,6 +363,7 @@ SMOKE_OUTPUT_DIR=./test-output ./scripts/smoke-e2e.sh
 ```
 
 **What it does**:
+
 1. Starts PostgreSQL (via docker-compose if not running)
 2. Starts Ledger and API services
 3. Creates a session
@@ -324,6 +373,7 @@ SMOKE_OUTPUT_DIR=./test-output ./scripts/smoke-e2e.sh
 7. Verifies receipt using `st-verify`
 
 **Output**: All artifacts saved to `/tmp/smoke-e2e/` (or `$SMOKE_OUTPUT_DIR`):
+
 - `bundle.json` - Debate bundle
 - `receipt.json` - Cryptographic receipt
 - `session.json` - Session metadata
@@ -347,12 +397,14 @@ pnpm stage:smoke
 ```
 
 **What it does**:
+
 1. Runs contract tests against deployed API URL
 2. Runs E2E tests against deployed stack
 3. Extracts bundle+receipt artifacts
 4. Verifies receipt using `st-verify`
 
 **Environment Variables**:
+
 - `STAGE_SMOKE_BASE_URL` - Base URL for single-origin routing (e.g., `https://yourdomain.com`)
 - `STAGE_SMOKE_API_BASE_URL` - API base URL (if not using BASE_URL)
 - `STAGE_SMOKE_LEDGER_BASE_URL` - Ledger base URL (auto-derived if not set)
@@ -360,10 +412,11 @@ pnpm stage:smoke
 - `STAGE_SMOKE_OUTPUT_DIR` - Output directory (default: `/tmp/stage-smoke`)
 
 **Output**: All artifacts saved to `$STAGE_SMOKE_OUTPUT_DIR`:
+
 - `bundle.json` - Debate bundle
 - `receipt.json` - Cryptographic receipt
 
-**See [docs/STAGE_SMOKE.md](docs/STAGE_SMOKE.md) for complete documentation.**
+**See [docs/STAGE_SMOKE.md](STAGE_SMOKE.md) for complete documentation.**
 
 ---
 
@@ -480,6 +533,27 @@ The UI includes built-in verification:
 
 **Verification**: UI verification is tested in `apps/ui/e2e/verification.spec.ts` and uses `@trident/verifier/browser`.
 
+### Transparency Explorer (Platform-Level Log View)
+
+Use the explorer route to inspect all logged commitments as metadata (no debate content rendering):
+
+1. Open `http://localhost:8080/transparency` (or your configured UI origin + `/transparency`).
+2. Filter by `commit_id`, `bundle_hash`, and optional time bounds.
+3. Use **Verify Inclusion** on a row to fetch `commitment_record + inclusion_proof + sth`.
+4. Use **Consistency Check** (`from`/`to` tree sizes) to fetch append-only consistency proofs.
+
+Backend dependencies:
+
+- API running (`http://localhost:4000`) for normal debate flow.
+- Ledger running (`http://localhost:4001`) for explorer and proof endpoints.
+
+Reference API endpoints:
+
+- `GET /v1/records`
+- `GET /v1/record/by-bundle-hash/:bundle_hash`
+- `GET /v1/proof/inclusion/:commit_id`
+- `GET /v1/consistency?from=...&to=...`
+
 ---
 
 ## Failure Scenarios and Game Day Testing
@@ -489,31 +563,35 @@ The UI includes built-in verification:
 Reproducible failure scenarios for testing pilot deployment resilience:
 
 **Available Scenarios**:
+
 1. **429 Rate Limit** - Test UI behavior when API returns rate limit errors
 2. **422 Evidence Hard-Fail** - Test evidence strictness enforcement
 3. **Ledger Offline** - Test UI behavior when ledger service is unavailable
 4. **API Restart Mid-Session** - Test recovery from service interruptions
 
 **Quick Start**:
+
 ```bash
 # See complete Game Day documentation
-cat docs/GAME_DAY.md
+# Open docs/GAME_DAY.md in your editor
 
 # Run automated failure scenario tests
 pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts
 ```
 
 **What Game Day Tests Verify**:
+
 - Fail-closed behavior: UI never renders debate results when errors occur
 - Request ID display: All errors include request IDs for debugging
 - Actionable recovery: Retry buttons, countdown timers, clear guidance
 - Error clarity: HTTP status codes, error codes, and detailed messages
 
-**See [docs/GAME_DAY.md](docs/GAME_DAY.md) for complete scenario documentation and step-by-step instructions.**
+**See [docs/GAME_DAY.md](GAME_DAY.md) for complete scenario documentation and step-by-step instructions.**
 
 ### Failure Scenario Testing
 
 **Automated Tests**:
+
 ```bash
 # Run rate limit test
 pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts -g "rate limit"
@@ -565,12 +643,14 @@ pnpm db:migrate:reset
 ### UI Not Connecting to Backend
 
 1. Verify backend services are running:
+
    ```bash
    curl http://localhost:4000/health
    curl http://localhost:4001/health
    ```
 
 2. Check UI environment variables:
+
    ```bash
    echo $VITE_TRIDENT_API_BASE_URL
    echo $VITE_TRIDENT_LEDGER_BASE_URL
@@ -581,11 +661,13 @@ pnpm db:migrate:reset
 ### E2E Tests Failing
 
 **WebServer timeout**:
+
 - Ensure no other process is using port 8081
 - Check that `pnpm exec vite` works manually
 - Verify Playwright browsers are installed: `pnpm --filter @trident/ui test:e2e:install`
 
 **Mock mode not working**:
+
 - Ensure `VITE_TRIDENT_MOCK_API=true` is set
 - Check browser console for MSW errors
 - Verify MSW service worker is registered
@@ -593,11 +675,13 @@ pnpm db:migrate:reset
 ### Verification Failures
 
 **CLI verification fails**:
+
 - Ensure bundle and receipt files are valid JSON
 - Check that bundle hash matches receipt
 - Verify receipt signatures are present
 
 **UI verification fails**:
+
 - Check browser console for errors
 - Verify `@trident/verifier/browser` is available
 - Ensure bundle and receipt are complete (not redacted)
@@ -673,11 +757,13 @@ pnpm smoke-e2e
 ```
 
 **Pass Criteria:**
+
 - All four commands complete successfully
 - Exit code: 0 for each command
 - No errors or warnings that block release
 
 **Fail Criteria:**
+
 - Any command fails (non-zero exit code)
 - Build errors or missing artifacts
 - Test failures (especially conformance tests)
@@ -688,21 +774,25 @@ pnpm smoke-e2e
 Use the release verification script for automated checking:
 
 **Command:**
+
 ```bash
 ./scripts/release/verify_rc.sh
 ```
 
 **What it does:**
+
 1. Runs `pnpm install` (fails fast on error)
 2. Runs `pnpm build` (fails fast on error)
 3. Runs `pnpm test` (fails fast on error)
 4. Runs `pnpm smoke-e2e` (fails fast on error)
 
 **Pass Criteria:**
+
 - All steps complete successfully
 - Exit code: 0
 
 **Fail Criteria:**
+
 - Any step fails
 - Exit code: non-zero (indicates which step failed)
 
@@ -712,13 +802,13 @@ Before creating a release tag, ensure:
 
 1. ✅ All steps above pass on a clean clone
 2. ✅ CHANGELOG.md is updated with release version
-3. ✅ RELEASE_NOTES_v0.1.0.md is accurate and complete
+3. ✅ Release notes and change summary are accurate and complete
 4. ✅ No "January 2025" date references (should be "January 2026")
 5. ✅ All documentation is up to date
 6. ✅ CI pipeline passes (if applicable)
 
 **Tag Creation:**
-See [RELEASE_NOTES_v0.1.0.md](../RELEASE_NOTES_v0.1.0.md) for tag creation instructions.
+Use your standard release process for tag creation after all gates pass.
 
 ---
 
@@ -727,13 +817,12 @@ See [RELEASE_NOTES_v0.1.0.md](../RELEASE_NOTES_v0.1.0.md) for tag creation instr
 - **Architecture**: See root `README.md` for system architecture
 - **API Documentation**: `apps/api/README.md`
 - **Ledger Documentation**: `apps/ledger/README.md`
-- **UI Documentation**: `apps/ui/README.md`s
+- **UI Documentation**: `apps/ui/README.md`
 - **Database Setup**: `DATABASE_SETUP.md`
 - **Deployment**: `docs/DEPLOY_UI.md`, `docs/DEPLOY_PILOT.md`
 - **Stage Smoke Test**: `docs/STAGE_SMOKE.md`
 - **Game Day Scenarios**: `docs/GAME_DAY.md`
 - **Security**: `docs/SECURITY.md`
-- **Export Format**: `docs/EXPORT_FORMAT.md`
 
 ---
 

@@ -13,11 +13,6 @@ export function computeEvidenceCoverageMetrics(
   evidencePack: JudgeInput["evidence_pack"]
 ): JudgeScores["evidence_coverage"]["metrics"] {
   const decoyIds = new Set(evidencePack.decoy.map((e) => e.evidence_id));
-  const allEvidenceIds = new Set([
-    ...evidencePack.provided.map((e) => e.evidence_id),
-    ...evidencePack.retrieved.map((e) => e.evidence_id),
-    ...evidencePack.decoy.map((e) => e.evidence_id)
-  ]);
 
   let totalClaims = 0;
   let claimsWithEvidence = 0;

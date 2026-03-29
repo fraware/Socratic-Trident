@@ -30,6 +30,16 @@ warn() {
   echo -e "${YELLOW}⚠${NC} $1"
 }
 
+STRICT_RELEASE="${STRICT_RELEASE:-true}"
+
+strict_or_warn() {
+  if [ "$STRICT_RELEASE" = "true" ]; then
+    error "$1"
+  else
+    warn "$1"
+  fi
+}
+
 # Get script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -180,8 +190,8 @@ if [ $TEST_EXIT -ne 0 ]; then
     warn "  2. Or set NODIST_PREFIX if you're using nodist"
     warn "  3. Or run tests for specific packages: pnpm --filter @trident/spec test"
     warn ""
-    warn "Skipping test step due to NODIST_PREFIX errors (non-blocking for Windows)"
-    info "Test step skipped (NODIST_PREFIX issue - non-blocking)"
+    strict_or_warn "Skipping test step due to NODIST_PREFIX errors"
+    info "Test step skipped (NODIST_PREFIX issue)"
   elif [ "$TEST_EXECUTION" -gt 0 ]; then
     # Tests actually ran - check results (filter out NODIST errors from analysis)
     TEST_OUTPUT_CLEAN_FOR_RESULTS=$(echo "$TEST_OUTPUT" | grep -vE "NODIST_PREFIX|Please set the path to the nodist|exited \(40\)")
@@ -223,8 +233,8 @@ if [ $TEST_EXIT -ne 0 ]; then
       warn "  2. Or set NODIST_PREFIX if you're using nodist"
       warn "  3. Or run tests for specific packages: pnpm --filter @trident/spec test"
       warn ""
-      warn "Skipping test step due to NODIST_PREFIX errors (non-blocking for Windows)"
-      info "Test step skipped (NODIST_PREFIX issue - non-blocking)"
+      strict_or_warn "Skipping test step due to NODIST_PREFIX errors"
+      info "Test step skipped (NODIST_PREFIX issue)"
     elif [ "$NON_NODIST_ERRORS" -gt 0 ]; then
       # There are actual non-NODIST errors
       error "pnpm test failed - check output above for details"
@@ -260,12 +270,12 @@ if [ $SMOKE_EXIT -ne 0 ]; then
     warn "  - Docker/PostgreSQL not running"
     warn "  - File system locks (EBUSY errors on Windows)"
     warn ""
-    warn "Smoke E2E test skipped (environment issue - non-blocking for release candidate verification)"
+    strict_or_warn "Smoke E2E test skipped due to environment issues"
     warn "To run smoke tests manually:"
     warn "  1. Ensure PostgreSQL is running: docker-compose up -d postgres"
     warn "  2. Set required environment variables if needed"
     warn "  3. Run: pnpm smoke-e2e"
-    info "Smoke E2E test skipped (environment issue - non-blocking)"
+    info "Smoke E2E test skipped (environment issue)"
   else
     # Actual test failure (not just environment issue)
     echo "$SMOKE_OUTPUT"

@@ -1,10 +1,19 @@
 # Observability and Analytics
 
+**Purpose**: Describe the UI’s privacy-safe analytics/event tracking (allowlists, redaction, correlation IDs) and how to configure it safely.
+
+**Audience**: Frontend engineers and operators configuring UI analytics.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/API_OBSERVABILITY.md`, `docs/SECURITY.md`, `docs/DEPLOY_UI.md`, `apps/ui/README.md`.
+
 This document describes the privacy-safe observability system for the Socratic Trident UI. The system is designed to be **safe-by-default** and cannot accidentally leak PII or debate content.
 
 ## Overview
 
 The observability system provides:
+
 - **Event tracking**: Track user interactions and system events
 - **Privacy-safe**: Automatic redaction of PII and debate content
 - **Strict allowlists**: Only approved event names and payload keys
@@ -56,14 +65,14 @@ VITE_OBSERVABILITY_ALLOW_SESSION_ID=true
 Configure a custom event sink for production:
 
 ```typescript
-import { configureObservability } from "@/lib/observability";
+import { configureObservability } from '@/lib/observability';
 
 // Example: Send to custom analytics endpoint
 configureObservability({
   send: async (name, payload) => {
-    await fetch("/api/analytics", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+    await fetch('/api/analytics', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, payload }),
     });
   },
@@ -94,11 +103,13 @@ Only these events can be tracked:
 Each event has a strict allowlist of payload keys:
 
 **Common keys** (available for all events):
+
 - `timestamp`: Event timestamp (auto-added)
 - `requestId`: X-Request-ID from API (auto-added if available)
 - `sessionId`: Session ID (only if `VITE_OBSERVABILITY_ALLOW_SESSION_ID=true`)
 
 **Event-specific keys**:
+
 - `run_debate_clicked`: `sessionId`
 - `inquiry_completed`: `sessionId`, `questionCount`
 - `verification_failed`: `sessionId`, `errorCode`, `verificationLevel`
@@ -149,12 +160,12 @@ The following are **never** transmitted, even if explicitly provided:
 ### Basic Event Tracking
 
 ```typescript
-import { trackEvent } from "@/lib/observability";
+import { trackEvent } from '@/lib/observability';
 
 // Track a page view
-trackEvent("page_viewed", {
-  pageRoute: "/debate",
-  sessionId: "session_123", // Only included if policy allows
+trackEvent('page_viewed', {
+  pageRoute: '/debate',
+  sessionId: 'session_123', // Only included if policy allows
 });
 ```
 
@@ -170,37 +181,37 @@ import {
   trackErrorDisplayed,
   trackPageViewed,
   trackSessionCreated,
-} from "@/lib/observability";
+} from '@/lib/observability';
 
 // Track debate click
-trackDebateClicked("session_123");
+trackDebateClicked('session_123');
 
 // Track inquiry completion
-trackInquiryCompleted("session_123", 5);
+trackInquiryCompleted('session_123', 5);
 
 // Track verification failure (only error code, not message)
-trackVerificationFailed("session_123", "VERIFICATION_FAILED", "partial");
+trackVerificationFailed('session_123', 'VERIFICATION_FAILED', 'partial');
 
 // Track export creation
-trackExportCreated("session_123", "zip");
+trackExportCreated('session_123', 'zip');
 
 // Track rate limit
 trackRateLimited();
 
 // Track error display (only error code)
-trackErrorDisplayed("RATE_LIMIT");
+trackErrorDisplayed('RATE_LIMIT');
 
 // Track page view
-trackPageViewed("/debate", "session_123");
+trackPageViewed('/debate', 'session_123');
 
 // Track session creation
-trackSessionCreated("session_123");
+trackSessionCreated('session_123');
 ```
 
 ### Custom Event Sink
 
 ```typescript
-import { configureObservability } from "@/lib/observability";
+import { configureObservability } from '@/lib/observability';
 
 // Example: Send to PostHog
 configureObservability({
@@ -215,14 +226,14 @@ configureObservability({
 configureObservability({
   send: async (name, payload) => {
     try {
-      await fetch("/api/analytics", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      await fetch('/api/analytics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, payload }),
       });
     } catch (error) {
       // Silently fail - observability should never break the app
-      console.warn("[Observability] Failed to send event:", error);
+      console.warn('[Observability] Failed to send event:', error);
     }
   },
 });
@@ -239,6 +250,7 @@ configureObservability({
 ### What Gets Tracked
 
 **Always tracked** (if observability enabled):
+
 - Event names (validated against allowlist)
 - Timestamps
 - X-Request-ID (if available)
@@ -249,9 +261,11 @@ configureObservability({
 - Verification levels
 
 **Conditionally tracked**:
+
 - Session ID (only if `VITE_OBSERVABILITY_ALLOW_SESSION_ID=true`)
 
 **Never tracked**:
+
 - Debate content (queries, positions, arguments, synthesis, evidence)
 - PII (email, name, username, user ID, IP address)
 - Error messages (only error codes)
@@ -261,11 +275,13 @@ configureObservability({
 ### Correlation IDs
 
 **X-Request-ID**:
+
 - Always included if available
 - Extracted from API response headers
 - Used for correlating events with backend requests
 
 **Session ID**:
+
 - Only included if `VITE_OBSERVABILITY_ALLOW_SESSION_ID=true`
 - Policy-controlled for privacy compliance
 - Safe-by-default (excluded unless explicitly enabled)
@@ -275,6 +291,7 @@ configureObservability({
 ### Development Mode
 
 In development (`import.meta.env.DEV === true`):
+
 - Events are logged to browser console
 - Warnings shown for invalid event names
 - Full payload logged for debugging
@@ -282,6 +299,7 @@ In development (`import.meta.env.DEV === true`):
 ### Production Mode
 
 In production:
+
 - Events sent to configured sink (if any)
 - No console logging
 - Silent failures (observability never breaks the app)
@@ -291,7 +309,7 @@ In production:
 ### Disable Observability in Tests
 
 ```typescript
-import { resetObservability } from "@/lib/observability";
+import { resetObservability } from '@/lib/observability';
 
 beforeEach(() => {
   resetObservability(); // Disables observability
@@ -301,7 +319,7 @@ beforeEach(() => {
 ### Mock Event Sink
 
 ```typescript
-import { configureObservability, getEventSink } from "@/lib/observability";
+import { configureObservability, getEventSink } from '@/lib/observability';
 
 const mockSink = {
   send: vi.fn(),
@@ -310,9 +328,12 @@ const mockSink = {
 configureObservability(mockSink);
 
 // In test
-expect(mockSink.send).toHaveBeenCalledWith("page_viewed", expect.objectContaining({
-  pageRoute: "/debate",
-}));
+expect(mockSink.send).toHaveBeenCalledWith(
+  'page_viewed',
+  expect.objectContaining({
+    pageRoute: '/debate',
+  }),
+);
 ```
 
 ## Security Considerations
@@ -328,6 +349,7 @@ expect(mockSink.send).toHaveBeenCalledWith("page_viewed", expect.objectContainin
 ## Compliance
 
 The observability system is designed to comply with:
+
 - **GDPR**: No PII transmitted by default
 - **CCPA**: User data minimization
 - **Privacy-by-Design**: Safe-by-default, explicit opt-in
@@ -337,8 +359,9 @@ The observability system is designed to comply with:
 ### Events Not Appearing
 
 1. **Check if observability is enabled**:
+
    ```typescript
-   import { getObservabilityMode } from "@/lib/observability";
+   import { getObservabilityMode } from '@/lib/observability';
    console.log(getObservabilityMode()); // Should be "console" or "sink"
    ```
 
@@ -353,6 +376,7 @@ The observability system is designed to comply with:
 ### Events Being Redacted
 
 If events are missing expected data:
+
 - Check if keys are in the allowlist for that event
 - Check if keys are in the forbidden list (always redacted)
 - Check if session_id is allowed (`VITE_OBSERVABILITY_ALLOW_SESSION_ID=true`)
@@ -360,6 +384,7 @@ If events are missing expected data:
 ### Invalid Event Names
 
 If you see warnings about invalid event names:
+
 - Check that event name is in `ALLOWED_EVENT_NAMES`
 - Use convenience functions instead of `trackEvent()` directly
 - Contact engineering team to add new event to allowlist
@@ -367,6 +392,7 @@ If you see warnings about invalid event names:
 ## Future Enhancements
 
 Potential future enhancements:
+
 - Additional event types (with strict allowlist)
 - Configurable redaction rules
 - Event batching for performance

@@ -57,9 +57,10 @@ async function validateTokenFromEnv(token: string, config: AuthConfig): Promise<
 /**
  * Validate token against database (if tokens table exists).
  */
-async function validateTokenFromDb(token: string): Promise<boolean> {
+async function validateTokenFromDb(_token: string): Promise<boolean> {
   try {
-    const prisma = getPrismaClient();
+    const _prisma = getPrismaClient();
+    void _prisma;
     // Check if tokens table exists (future enhancement)
     // For now, return false to fall back to env tokens
     return false;
@@ -102,9 +103,8 @@ export async function authMiddleware(
     return;
   }
 
-  // Skip auth for health and metrics endpoints
-  const path = request.url;
-  if (path === "/health" || path === "/metrics") {
+  const pathOnly = request.url.split("?")[0] || request.url;
+  if (pathOnly === "/health" || pathOnly === "/health/ready" || pathOnly === "/metrics") {
     return;
   }
 
@@ -129,6 +129,6 @@ export async function authMiddleware(
   }
 
   // Store token in request for logging
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (request as any).authToken = token.substring(0, 8) + "...";
 }

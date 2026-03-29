@@ -51,6 +51,7 @@ beforeAll(() => {
 // Get API URL from environment
 const API_URL = process.env.STAGE_SMOKE_API_URL || process.env.TRIDENT_API_BASE_URL;
 const AUTH_TOKEN = process.env.STAGE_SMOKE_AUTH_TOKEN || process.env.TRIDENT_AUTH_TOKEN;
+const LEDGER_URL = process.env.STAGE_SMOKE_LEDGER_BASE_URL || process.env.TRIDENT_LEDGER_BASE_URL;
 
 // Skip tests if API URL is not set (expected in local development)
 const shouldSkip = !API_URL;
@@ -83,6 +84,20 @@ async function apiRequest(method: string, path: string, body?: unknown): Promise
     throw new Error(`API request failed: ${method} ${url} - ${response.status} ${response.statusText}`);
   }
 
+  return response;
+}
+
+async function ledgerRequest(path: string): Promise<Response> {
+  if (!LEDGER_URL) {
+    throw new Error("LEDGER_URL is required but not set");
+  }
+  const response = await fetch(`${LEDGER_URL}${path}`, {
+    method: "GET",
+    ...(AUTH_TOKEN ? { headers: { Authorization: `Bearer ${AUTH_TOKEN}` } } : {}),
+  });
+  if (!response.ok) {
+    throw new Error(`Ledger request failed: GET ${LEDGER_URL}${path} - ${response.status} ${response.statusText}`);
+  }
   return response;
 }
 
@@ -213,5 +228,49 @@ describe.skipIf(shouldSkip)("Stage Contract Tests", () => {
     // Version headers should be present (may be null in some cases, but header should exist)
     expect(response.headers.has("X-API-Version") || apiVersion !== null).toBe(true);
     expect(response.headers.has("X-Schemas-Version") || schemasVersion !== null).toBe(true);
+  });
+
+  it.skipIf(!LEDGER_URL)("should expose transparency explorer endpoints on ledger", async () => {
+    const recordsResponse = await ledgerRequest("/records?limit=5");
+    const records = (await recordsResponse.json()) as { items?: unknown[] };
+    expect(Array.isArray(records.items)).toBe(true);
+
+    const anomaliesResponse = await ledgerRequest("/anomalies");
+    const anomalies = (await anomaliesResponse.json()) as { policy?: { spike_threshold_per_hour?: number } };
+    expect(typeof anomalies.policy?.spike_threshold_per_hour).toBe("number");
+
+    const groupedResponse = await ledgerRequest("/records/grouped");
+    const grouped = (await groupedResponse.json()) as { items?: unknown[] };
+    expect(Array.isArray(grouped.items)).toBe(true);
+
+    const historyResponse = await ledgerRequest("/sth/history?limit=5");
+    const history = (await historyResponse.json()) as { items?: unknown[] };
+    expect(Array.isArray(history.items)).toBe(true);
+
+    // Empty ledger is valid in stage, so only test deep endpoints if we have at least one item.
+    if ((records.items?.length ?? 0) === 0) {
+      return;
+    }
+    const first = records.items?.[0] as { commit_id?: string; bundle_hash?: string };
+    expect(typeof first.commit_id).toBe("string");
+    expect(typeof first.bundle_hash).toBe("string");
+
+    const inclusionResponse = await ledgerRequest(`/proof/inclusion/${encodeURIComponent(first.commit_id as string)}`);
+    const inclusion = (await inclusionResponse.json()) as {
+      inclusion_proof?: { proof_version?: string };
+      sth?: { sth_version?: string };
+    };
+    expect(inclusion.inclusion_proof?.proof_version).toBe("proof.v1");
+    expect(inclusion.sth?.sth_version).toBe("sth.v1");
+
+    const byHashResponse = await ledgerRequest(
+      `/record/by-bundle-hash/${encodeURIComponent(first.bundle_hash as string)}`
+    );
+    const byHash = (await byHashResponse.json()) as { items?: unknown[] };
+    expect(Array.isArray(byHash.items)).toBe(true);
+
+    const consistencyResponse = await ledgerRequest("/consistency?from=1&to=1");
+    const consistency = (await consistencyResponse.json()) as { proof_version?: string };
+    expect(consistency.proof_version).toBe("consistency.v1");
   });
 });

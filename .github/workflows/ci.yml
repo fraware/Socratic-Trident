@@ -6,10 +6,12 @@ on:
   pull_request:
     branches: [main]
 
-jobs:
-  ci:
-    runs-on: ubuntu-latest
+permissions:
+  contents: read
 
+jobs:
+  lint:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -18,7 +20,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: "pnpm"
+          cache: 'pnpm'
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -26,46 +28,139 @@ jobs:
           version: 9
 
       - name: Install dependencies
-        run: pnpm install
-
-      - name: Security audit
-        run: pnpm audit --audit-level=moderate
-        continue-on-error: false
-        # Fails on moderate+ severity vulnerabilities
-        # Review and fix before merging
+        run: pnpm install --frozen-lockfile
 
       - name: Lint
         run: pnpm lint
 
+      - name: Format Check
+        run: pnpm format:check
+
+  docs-links:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check markdown links (first-party docs)
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: >
+            --verbose
+            --no-progress
+            --accept '200,429'
+            --exclude-path 'openssl-3.6.0/**'
+            --exclude-path 'docs/reports/**'
+            -- README.md CHANGELOG.md DATABASE_SETUP.md docs/**/*.md apps/**/README.md packages/**/README.md
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Typecheck
         run: pnpm typecheck
 
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Validate Schema Compatibility
         run: pnpm validate:schemas
-        # This step blocks merges if UI contracts drift from canonical schemas
 
       - name: Contract Tests
         run: pnpm --filter @trident/spec test
-        # This step blocks merges if contract tests fail
-        # Ensures API/UI contract is maintained and breaking changes require version bumps
 
       - name: Test
         run: pnpm test
-        # This step will fail (and block merges) if any conformance tests fail
-        # See packages/verifier/test/verifier.conformance.spec.ts for conformance vector tests
-        # Integration tests require API server - they check availability and skip if not running
-        # To run integration tests locally: start API server then run pnpm --filter=@trident/api test:integration
+
+      - name: Coverage Gates
+        run: |
+          pnpm --filter @trident/api exec vitest run --coverage
+          pnpm --filter @trident/ledger exec vitest run --coverage
+          pnpm --filter @trident/ui exec vitest run --coverage
+          pnpm --filter @trident/common exec vitest run --coverage
+          pnpm --filter @trident/spec exec vitest run --coverage
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Build
         run: pnpm build
+
+  e2e-mock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Install Playwright Browsers
         run: pnpm --filter @trident/ui exec playwright install --with-deps
 
       - name: UI E2E Tests (Mock Mode)
         run: pnpm --filter @trident/ui test:e2e:mock
-        # E2E tests run in mock mode for deterministic CI results
-        # Real backend E2E tests should be run manually: pnpm e2e:real
 
       - name: Upload Playwright Artifacts
         if: failure()
@@ -77,3 +172,26 @@ jobs:
             apps/ui/test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Security audit
+        run: pnpm audit --audit-level=moderate

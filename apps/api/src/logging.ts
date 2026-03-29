@@ -21,7 +21,7 @@ export function getRequestId(request: FastifyRequest): string {
     return existingId;
   }
   const newId = generateRequestId();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (request as any).requestId = newId;
   return newId;
 }
@@ -59,7 +59,7 @@ export function createLogEntry(
  * Log structured entry.
  */
 export function logStructured(
-  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void } | undefined,
+  logger: { info: (_obj: unknown) => void; warn?: (_obj: unknown) => void; error?: (_obj: unknown) => void; debug?: (_obj: unknown) => void } | undefined,
   entry: StructuredLog
 ): void {
   if (!logger || typeof logger.info !== "function") {
@@ -104,7 +104,7 @@ export function logStructured(
  */
 export async function requestIdHook(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   const requestId = getRequestId(request);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (request as any).requestId = requestId;
   reply.header("X-Request-ID", requestId);
 }
@@ -113,7 +113,7 @@ export async function requestIdHook(request: FastifyRequest, reply: FastifyReply
  * Log request start.
  */
 export function logRequestStart(
-  logger: { info: (obj: unknown) => void } | undefined,
+  logger: { info: (_obj: unknown) => void } | undefined,
   request: FastifyRequest,
   metadata?: Record<string, unknown>
 ): void {
@@ -140,7 +140,7 @@ export function logRequestStart(
  * Log request end.
  */
 export function logRequestEnd(
-  logger: { info: (obj: unknown) => void; warn?: (obj: unknown) => void; error?: (obj: unknown) => void; debug?: (obj: unknown) => void } | undefined,
+  logger: { info: (_obj: unknown) => void; warn?: (_obj: unknown) => void; error?: (_obj: unknown) => void; debug?: (_obj: unknown) => void } | undefined,
   request: FastifyRequest,
   reply: FastifyReply,
   startTime: number,

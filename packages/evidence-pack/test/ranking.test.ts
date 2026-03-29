@@ -187,12 +187,16 @@ describe("rankEvidenceCandidates", () => {
 });
 
 describe("selectEvidenceItems", () => {
-  const createRanked = (count: number, provider?: string): Array<{ evidence: EvidenceRef; score: number; features: any }> => {
+  const createRanked = (
+    count: number,
+    provider?: string,
+    startIndex = 0
+  ): Array<{ evidence: EvidenceRef; score: number; features: any }> => {
     const ranked = [];
     for (let i = 0; i < count; i++) {
       ranked.push({
         evidence: {
-          evidence_id: `ev${i}`,
+          evidence_id: `ev${startIndex + i}`,
           uri: `https://example.com/${i}`,
           title: `Evidence ${i}`,
           snippet: `Snippet ${i}`,
@@ -236,8 +240,8 @@ describe("selectEvidenceItems", () => {
 
   it("enforces provider diversity when min_provider_diversity is set", () => {
     const ranked = [
-      ...createRanked(5, "tavily"),
-      ...createRanked(5, "serpapi"),
+      ...createRanked(5, "tavily", 0),
+      ...createRanked(5, "serpapi", 5),
     ];
     
     const policy: RankingPolicy = {

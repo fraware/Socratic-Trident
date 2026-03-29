@@ -3,7 +3,7 @@
  * TODO: Replace with Postgres persistence.
  */
 
-import type { Bundle } from "@trident/verifier/src/types.js";
+import type { Bundle } from "@trident/verifier";
 
 export interface Session {
   id: string;

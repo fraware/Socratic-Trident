@@ -12,6 +12,8 @@ export interface PositionForJudge {
   thesis?: string;
   steelman?: {
     key_claims?: Array<{
+      claim_id?: string;
+      text?: string;
       supported_by?: string[];
       attacked_by?: string[];
       uncertainty_note?: string | null;
@@ -30,6 +32,23 @@ export interface PositionForJudge {
 /** Minimal debate output shape used by judge (compatible with debate-engine DebateOutput). */
 export interface DebateOutputForJudge {
   positions?: PositionForJudge[];
+}
+
+export interface ClaimEvidenceDiagnostic {
+  claim_id: string;
+  evidence_strength_score: number; // 0-100
+  grade: "A" | "B" | "C" | "D" | "F";
+  dimensions: {
+    source_quality: number; // 0-100
+    recency_score: number; // 0-100
+    corroboration_count: number; // count
+    conflict_flags_count: number; // count
+    citation_integrity: number; // 0-100
+    coverage: number; // 0-100
+  };
+  supporting_evidence_ids: string[];
+  conflicting_evidence_ids: string[];
+  missing_evidence_notes: string[];
 }
 
 export interface JudgeScores {
@@ -87,6 +106,7 @@ export interface JudgeScores {
 
 export interface JudgeResult {
   scores: JudgeScores;
+  claim_evidence_diagnostics: ClaimEvidenceDiagnostic[];
   judge_metadata: {
     judge_version: string;
     timestamp: string;
@@ -101,9 +121,27 @@ export interface JudgeResult {
 export interface JudgeInput {
   debate_output: unknown; // DebateOutput from debate-engine
   evidence_pack: {
-    provided: Array<{ evidence_id: string; provenance: { source: string } }>;
-    retrieved: Array<{ evidence_id: string; provenance: { source: string } }>;
-    decoy: Array<{ evidence_id: string; provenance: { source: string } }>;
+    provided: Array<{
+      evidence_id: string;
+      provenance: { source: string };
+      source_type?: string;
+      tier?: number;
+      retrieved_at?: string;
+    }>;
+    retrieved: Array<{
+      evidence_id: string;
+      provenance: { source: string };
+      source_type?: string;
+      tier?: number;
+      retrieved_at?: string;
+    }>;
+    decoy: Array<{
+      evidence_id: string;
+      provenance: { source: string };
+      source_type?: string;
+      tier?: number;
+      retrieved_at?: string;
+    }>;
   };
   inquiry: {
     questions: Array<{ q_id: string; text: string }>;

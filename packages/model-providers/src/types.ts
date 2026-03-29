@@ -10,7 +10,14 @@ export interface GenerateJSONOptions {
   temperature?: number;
   max_tokens?: number;
   timeout_ms?: number;
+  signal?: AbortSignal;
   metadata?: Record<string, unknown>;
+  /**
+   * Prime Intellect / OpenAI-compatible: use only `response_format: { type: "json_object" }`
+   * (no `json_schema`). Large position schemas often fail or return empty content on some gateways;
+   * the user prompt still defines the expected shape.
+   */
+  json_object_only?: boolean;
 }
 
 export interface GenerateTextOptions {
@@ -20,7 +27,13 @@ export interface GenerateTextOptions {
   temperature?: number;
   max_tokens?: number;
   timeout_ms?: number;
+  signal?: AbortSignal;
   metadata?: Record<string, unknown>;
+  /**
+   * Prime Intellect / OpenAI-compatible chat: `response_format: { type: "json_object" }`.
+   * Improves debate position fallbacks when plain chat returns empty `content` but JSON elsewhere.
+   */
+  json_mode?: boolean;
 }
 
 export interface ProviderResponse {

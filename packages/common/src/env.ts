@@ -155,8 +155,9 @@ export function validateEnv(schema: EnvVarSchema[]): ValidationResult {
         continue; // Custom validation handled empty case
       }
     } else {
-      // No custom validation: check if required but missing
-      if (isRequired && (!value || value.trim() === "")) {
+      // No custom validation: required only when the variable is unset (undefined).
+      // Empty string is still "set" and should get type-specific errors (e.g. comma-separated).
+      if (isRequired && value === undefined) {
         const error: ValidationError = {
           name: varSchema.name,
           message: `is required in ${mode} mode but not set`
@@ -167,10 +168,13 @@ export function validateEnv(schema: EnvVarSchema[]): ValidationResult {
         errors.push(error);
         continue;
       }
+      if (!isRequired && (value === undefined || value.trim() === "")) {
+        continue;
+      }
     }
 
     // If value exists, validate type and format
-    if (value) {
+    if (value !== undefined) {
       const error = validateValue(varSchema.name, value, varSchema);
       if (error) {
         const validationError: ValidationError = {

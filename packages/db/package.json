@@ -10,16 +10,16 @@
     "./src/index.js": "./dist/index.js"
   },
   "scripts": {
-    "db:generate": "prisma generate --schema=./prisma/schema.prisma",
+    "db:generate": "node ./scripts/prisma-generate.mjs",
     "db:migrate": "prisma migrate dev --schema=./prisma/schema.prisma",
     "db:migrate:deploy": "prisma migrate deploy --schema=./prisma/schema.prisma",
     "db:migrate:reset": "prisma migrate reset --schema=./prisma/schema.prisma",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio --schema=./prisma/schema.prisma",
-    "postinstall": "test -f ./prisma/schema.prisma && prisma generate --schema=./prisma/schema.prisma || echo 'Skipping Prisma generation (schema not found, will be generated during build)'",
-    "build": "prisma generate --schema=./prisma/schema.prisma && npx tsc -p tsconfig.json",
+    "postinstall": "node ./scripts/prisma-generate.mjs --postinstall",
+    "build": "node ./scripts/prisma-generate.mjs && npx tsc -p tsconfig.json",
     "typecheck": "npx tsc -p tsconfig.json --noEmit",
-    "lint": "node -e \"console.log('db lint stub')\""
+    "lint": "eslint . --ext .ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

@@ -3,61 +3,8 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { runDebate, type OrchestratorResult } from "../src/orchestrator.js";
-import type { DebateInput, Position, DebateOutput } from "../src/types.js";
-
-// Mock positions for testing
-function createMockPosition(stanceId: string, thesis: string): Position {
-  return {
-    stance_id: stanceId,
-    stance: "PROPONENT" as const,
-    model_ref: {
-      provider: "stub",
-      model: "stub-model"
-    },
-    thesis,
-    steelman: {
-      argument_md: `Argument for ${thesis}`,
-      key_claims: [
-        {
-          claim_id: `claim_${stanceId}_1`,
-          text: `Claim 1 for ${thesis}`,
-          type: "factual" as const,
-          strength: "high" as const,
-          supported_by: ["ev_1"],
-          attacked_by: [],
-          assumptions: [],
-          uncertainty_note: null
-        }
-      ],
-      best_supporting_evidence: ["ev_1"]
-    },
-    vulnerabilities: {
-      best_counterarguments: [],
-      disconfirming_evidence_needed: [],
-      known_failure_modes: []
-    },
-    evidence: [
-      {
-        evidence_id: "ev_1",
-        uri: "https://example.com/1",
-        source_type: "article" as const,
-        reliability: {
-          tier: 1,
-          rationale: "High quality"
-        },
-        relevance: 3
-      }
-    ],
-    confidence: {
-      overall: 3,
-      calibration_note: "Moderate confidence"
-    },
-    safety: {
-      policy_flags: []
-    }
-  };
-}
+import { runDebate } from "../src/orchestrator.js";
+import type { DebateInput, Position } from "../src/types.js";
 
 describe("Multi-round debate flow", () => {
   const originalEnv = process.env.DEBATE_MULTIROUND;
@@ -100,6 +47,29 @@ describe("Multi-round debate flow", () => {
     if (result.success && result.output) {
       expect(result.output.rounds).toBeUndefined();
       expect(result.output.positions.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("fast mode disables multi-round path", async () => {
+    process.env.DEBATE_MULTIROUND = "true";
+    const input: DebateInput = {
+      user_query: "Fast mode query",
+      clarifications: {},
+      debate_config: {
+        min_positions: 2,
+        target_positions: 2,
+        personas: ["PROPONENT", "DEVILS_ADVOCATE"],
+        rounds: { max_rounds: 3 },
+        model_pool: [{ provider: "stub", model: "stub-model", mode: "chat" }],
+        time_budget_ms: 4800,
+        fast_mode: true
+      },
+      evidence_pack: []
+    };
+    const result = await runDebate(input);
+    expect(result.success).toBe(true);
+    if (result.success && result.output) {
+      expect(result.output.rounds).toBeUndefined();
     }
   });
 
@@ -302,6 +272,140 @@ describe("Multi-round debate flow", () => {
     if (result.success && result.output && result.output.trace) {
       // Check that evidence discipline was checked (errors may contain violations)
       expect(result.output.trace.errors).toBeDefined();
+    }
+  });
+
+  it("always emits numeric round on tournament matches", async () => {
+    delete process.env.DEBATE_MULTIROUND;
+
+    const input: DebateInput = {
+      user_query: "Tournament round field regression test",
+      clarifications: {},
+      debate_config: {
+        min_positions: 2,
+        target_positions: 2,
+        personas: ["PROPONENT", "DEVILS_ADVOCATE"],
+        rounds: { max_rounds: 1 },
+        model_pool: [
+          {
+            provider: "stub",
+            model: "stub-model",
+            mode: "chat",
+          },
+        ],
+        time_budget_ms: 60000,
+      },
+      evidence_pack: [],
+    };
+
+    const result = await runDebate(input);
+    expect(result.success).toBe(true);
+    if (result.success && result.output) {
+      const matches = result.output.tournament?.matches ?? [];
+      expect(matches.length).toBeGreaterThan(0);
+      for (const match of matches) {
+        expect(typeof match.round).toBe("number");
+        expect(Number.isFinite(match.round)).toBe(true);
+        expect(match.round).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it("emits decision_support with required deterministic fields", async () => {
+    delete process.env.DEBATE_MULTIROUND;
+
+    const input: DebateInput = {
+      user_query: "Decision support regression test",
+      clarifications: {},
+      debate_config: {
+        min_positions: 2,
+        target_positions: 2,
+        personas: ["PROPONENT", "DEVILS_ADVOCATE"],
+        rounds: { max_rounds: 1 },
+        model_pool: [{ provider: "stub", model: "stub-model", mode: "chat" }],
+        time_budget_ms: 60000,
+      },
+      evidence_pack: [],
+    };
+
+    const result = await runDebate(input);
+    expect(result.success).toBe(true);
+    if (result.success && result.output) {
+      const ds = result.output.decision_support;
+      expect(ds).toBeDefined();
+      expect(ds?.version).toBe("decision_support.v1");
+      expect(Array.isArray(ds?.options)).toBe(true);
+      expect((ds?.options.length ?? 0)).toBeGreaterThan(0);
+      expect(ds?.options.some((o) => o.recommended)).toBe(true);
+      const first = ds?.options[0];
+      expect(first?.links).toBeDefined();
+      expect(Array.isArray(first?.links.claim_ids)).toBe(true);
+      expect(Array.isArray(first?.links.crux_ids)).toBe(true);
+      expect(Array.isArray(first?.links.evidence_ids)).toBe(true);
+    }
+  });
+
+  it("emits simulation_model with deterministic payload shape", async () => {
+    delete process.env.DEBATE_MULTIROUND;
+
+    const input: DebateInput = {
+      user_query: "Scenario simulator regression test",
+      clarifications: {},
+      debate_config: {
+        min_positions: 2,
+        target_positions: 2,
+        personas: ["PROPONENT", "DEVILS_ADVOCATE"],
+        rounds: { max_rounds: 1 },
+        model_pool: [{ provider: "stub", model: "stub-model", mode: "chat" }],
+        time_budget_ms: 60000,
+      },
+      evidence_pack: [],
+    };
+
+    const result = await runDebate(input);
+    expect(result.success).toBe(true);
+    if (result.success && result.output) {
+      const model = result.output.simulation_model;
+      expect(model).toBeDefined();
+      expect(Array.isArray(model?.assumptions)).toBe(true);
+      expect(Array.isArray(model?.cruxes)).toBe(true);
+      expect(Array.isArray(model?.dependency_edges)).toBe(true);
+      expect(Array.isArray(model?.delta_projection)).toBe(true);
+    }
+  });
+
+  it("emits genericness trace metrics with soft gate semantics", async () => {
+    process.env.DEBATE_MULTIROUND = "true";
+    const input: DebateInput = {
+      user_query: "Should city government cap short-term rentals in downtown neighborhoods?",
+      clarifications: {},
+      inquiry_qa: [
+        { question: "What is the time horizon?", answer: "2 years" },
+        { question: "Any specific constraints?", answer: "Enforcement budget is fixed" }
+      ],
+      debate_config: {
+        min_positions: 2,
+        target_positions: 2,
+        personas: ["PROPONENT", "DEVILS_ADVOCATE"],
+        rounds: { max_rounds: 2 },
+        model_pool: [{ provider: "stub", model: "stub-model", mode: "chat" }],
+        time_budget_ms: 60000
+      },
+      evidence_pack: []
+    };
+
+    const result = await runDebate(input);
+    expect(result.success).toBe(true);
+    if (result.success && result.output) {
+      expect(result.output.trace.genericness).toBeDefined();
+      const g = result.output.trace.genericness;
+      expect(g?.gate_mode).toBe("soft_warn");
+      expect(typeof g?.combined_score).toBe("number");
+      expect(typeof g?.dynamic_threshold).toBe("number");
+      expect(g?.combined_score ?? 0).toBeGreaterThanOrEqual(0);
+      expect(g?.combined_score ?? 0).toBeLessThanOrEqual(1);
+      expect(g?.dynamic_threshold ?? 0).toBeGreaterThanOrEqual(0.2);
+      expect(g?.dynamic_threshold ?? 0).toBeLessThanOrEqual(0.4);
     }
   });
 });

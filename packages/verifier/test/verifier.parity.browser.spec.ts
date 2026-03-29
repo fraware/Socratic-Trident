@@ -6,7 +6,6 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyReceipt } from "../src/index.js";
@@ -24,7 +23,7 @@ const VECTORS_DIR = join(__dirname, "vectors");
 async function testParity(
   bundle: Bundle,
   receipt: Receipt,
-  vectorId: string
+  _vectorId: string
 ): Promise<void> {
   // Run Node.js verifier (synchronous)
   const nodeResult = verifyReceipt(bundle, receipt);

@@ -7,8 +7,7 @@ import {
   leafHash,
   bundleMerkleRoot,
   bundleHash,
-  formatHash,
-  jcs
+  formatHash
 } from "@trident/canonical";
 import type { Bundle } from "./types.js";
 
@@ -48,7 +47,6 @@ export function recomputeBundleCommitment(bundle: Bundle): {
   bundleHash: Buffer;
   leafHashesByPath: Record<string, Buffer>;
 } {
-  const leafHashes: Buffer[] = [];
   const leafHashesByPath: Record<string, Buffer> = {};
 
   // Extract and hash each committed leaf path in the exact order defined by COMMITTED_LEAF_PATHS_ORDERED

@@ -6,11 +6,14 @@
  */
 
 import { test, expect } from "@playwright/test";
-import { isRealApiMode, getTimeout, logTestInfo, ensureAppReady } from "./test-utils";
 import {
-  createDebateResponseWithTournament,
-  generateSessionId,
-} from "../src/mocks/data";
+  isRealApiMode,
+  getTimeout,
+  logTestInfo,
+  ensureAppReady,
+  completeInquiryWizard,
+} from "./test-utils";
+import { setE2eDebateScenario } from "./test-utils";
 
 test.describe("Tournament Mode", () => {
   test.beforeEach(async ({ page }) => {
@@ -29,21 +32,9 @@ test.describe("Tournament Mode", () => {
       test.skip();
     }
 
-    // Mock tournament response
-    await page.route("**/v1/sessions/*/debate/run", async (route) => {
-      const url = new URL(route.request().url());
-      const sessionId = url.pathname.split("/")[2];
-      const response = createDebateResponseWithTournament(sessionId);
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(response),
-      });
-    });
-
-    // Navigate to landing page
     await page.goto("/");
     await ensureAppReady(page);
+    await setE2eDebateScenario(page, "tournament");
 
     // Create session
     const queryInput = page.locator('textarea#query');
@@ -53,18 +44,10 @@ test.describe("Tournament Mode", () => {
 
     // Complete inquiry gate
     await expect(page).toHaveURL(/\/s\/[^/]+\/inquiry/, { timeout: getTimeout(10000) });
-    await expect(page.locator("h2")).toContainText("Inquiry Gate");
+    await expect(page.locator("h2")).toContainText("Shape your debate");
 
-    const firstInput = page.locator('input[id*="q-scope"], input[type="text"]').first();
-    if (await firstInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await firstInput.fill("Test scope");
-    }
+    await completeInquiryWizard(page);
 
-    const proceedButton = page.getByRole("button", { name: /proceed|submit|continue/i });
-    await expect(proceedButton).toBeEnabled({ timeout: getTimeout(5000) });
-    await proceedButton.click();
-
-    // Navigate to debate page
     await expect(page).toHaveURL(/\/s\/[^/]+\/debate/, { timeout: getTimeout(10000) });
     await expect(page.locator("h2")).toContainText("Structured Debate");
 
@@ -74,8 +57,7 @@ test.describe("Tournament Mode", () => {
       await runDebateButton.click();
     }
 
-    // Wait for debate results
-    await expect(page.locator("text=PROPONENT").or(page.locator("text=pro"))).toBeVisible({
+    await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({
       timeout: getTimeout(30000),
     });
 
@@ -85,27 +67,31 @@ test.describe("Tournament Mode", () => {
     });
 
     // Verify rankings tab shows positions
-    await expect(page.locator("text=Rankings")).toBeVisible();
-    await expect(page.locator("text=Match Log")).toBeVisible();
+    await expect(page.getByRole("tab", { name: /rankings/i })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /match log/i })).toBeVisible();
 
     // Check that rankings are displayed
     const rankingsTab = page.locator('button:has-text("Rankings")');
     await rankingsTab.click();
-    await expect(page.locator("text=PROPONENT").or(page.locator("text=pro"))).toBeVisible();
-    await expect(page.locator("text=DEVILS_ADVOCATE").or(page.locator("text=con"))).toBeVisible();
+    await expect(page.getByText(/\bPROPONENT\b/).first()).toBeVisible();
+    await expect(page.getByText(/DEVILS ADVOCATE/i).first()).toBeVisible();
+    await expect(page.getByText(/Tie-break order:/i)).toBeVisible();
+    await expect(page.getByText(/Only 1 match/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Export CSV/i })).toBeVisible();
 
     // Check match log tab
     const matchesTab = page.locator('button:has-text("Match Log")');
     await matchesTab.click();
-    await expect(page.locator("text=vs")).toBeVisible();
+    await expect(page.getByText(/^vs$/).first()).toBeVisible();
+    await expect(page.getByText(/beat/i).first()).toBeVisible();
 
     // Verify contract assertions still hold
-    const positionCards = page.locator('[class*="position-card"], .position-card');
+    const positionCards = page.locator("[data-testid='position-card']");
     const positionCount = await positionCards.count();
     expect(positionCount).toBeGreaterThanOrEqual(2);
 
     // Verify receipt is still displayed (fail-closed)
-    const verificationToggle = page.locator("text=Verification").first();
+    const verificationToggle = page.locator(".verification-panel > button").first();
     await expect(verificationToggle).toBeVisible();
 
     logTestInfo("✓ Tournament mode test passed!");
@@ -126,11 +112,8 @@ test.describe("Tournament Mode", () => {
     const submitButton = page.getByRole("button", { name: /create session/i });
     await submitButton.click();
 
-    // Complete inquiry and run debate
     await expect(page).toHaveURL(/\/s\/[^/]+\/inquiry/, { timeout: getTimeout(10000) });
-    const proceedButton = page.getByRole("button", { name: /proceed|submit|continue/i });
-    await expect(proceedButton).toBeEnabled({ timeout: getTimeout(5000) });
-    await proceedButton.click();
+    await completeInquiryWizard(page);
 
     await expect(page).toHaveURL(/\/s\/[^/]+\/debate/, { timeout: getTimeout(10000) });
     const runDebateButton = page.getByRole("button", { name: /run debate/i });
@@ -138,7 +121,7 @@ test.describe("Tournament Mode", () => {
       await runDebateButton.click();
     }
 
-    await expect(page.locator("text=PROPONENT").or(page.locator("text=pro"))).toBeVisible({
+    await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({
       timeout: getTimeout(30000),
     });
 
@@ -146,7 +129,7 @@ test.describe("Tournament Mode", () => {
     await expect(page.locator("text=Tournament Rankings")).not.toBeVisible();
 
     // But positions should still be displayed (contract maintained)
-    const positionCards = page.locator('[class*="position-card"], .position-card');
+    const positionCards = page.locator("[data-testid='position-card']");
     const positionCount = await positionCards.count();
     expect(positionCount).toBeGreaterThanOrEqual(2);
 

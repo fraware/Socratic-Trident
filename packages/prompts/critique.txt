@@ -7,6 +7,9 @@ Rules:
 •	If you introduce new factual claims in your critique, you MUST cite evidence from the provided evidence pool or mark them with uncertainty.
 •	Focus on identifying weaknesses, missing evidence, logical gaps, and unstated assumptions.
 •	Be specific: reference specific claims, evidence, or reasoning from the position you're critiquing.
+•	No generic critique language. Every criticism must name the exact claim_id when available and explain why that claim matters for the user's exact decision.
+•	For high-severity criticisms, include a falsifiable test condition or concrete disconfirming evidence request.
+•	Suggested improvements must be actionable and specific (what evidence/assumption to update), not generic "clarify more" advice.
 
 USER
 Task: Critique an opposing position and identify its weaknesses, gaps, and areas for improvement.

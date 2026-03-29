@@ -20,14 +20,40 @@ import type { DebateRound, JsonPatchOperation } from "@/lib/types";
 interface RoundTimelineViewProps {
   rounds?: DebateRound[];
   positions?: Array<{ stance_id: string; stance?: string; thesis?: string }>;
+  /** When true and rounds are missing, show an explicit empty state. */
+  expectedMultiRound?: boolean;
 }
 
-export function RoundTimelineView({ rounds, positions = [] }: RoundTimelineViewProps) {
+export function RoundTimelineView({
+  rounds,
+  positions = [],
+  expectedMultiRound = false,
+}: RoundTimelineViewProps) {
   const [expandedRounds, setExpandedRounds] = useState<Set<number>>(new Set());
   const [selectedPatchRound, setSelectedPatchRound] = useState<number | null>(null);
 
   if (!rounds || rounds.length === 0) {
-    return null; // Graceful degradation: don't render if rounds data missing
+    if (!expectedMultiRound) {
+      return null;
+    }
+    return (
+      <div id="results-rounds" role="region" aria-labelledby="rounds-empty-heading">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Clock className="h-5 w-5 text-muted-foreground" />
+              <CardTitle id="rounds-empty-heading">Debate Rounds Timeline</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              Multi-round outputs were expected for this run but are not present in the bundle. The
+              debate may have completed in a single pass, or round metadata was omitted.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   const toggleRound = (roundNumber: number) => {
@@ -114,11 +140,12 @@ export function RoundTimelineView({ rounds, positions = [] }: RoundTimelineViewP
   };
 
   return (
+    <div id="results-rounds" role="region" aria-labelledby="rounds-heading">
     <Card>
       <CardHeader>
         <div className="flex items-center gap-2">
           <Clock className="h-5 w-5 text-primary" />
-          <CardTitle>Debate Rounds Timeline</CardTitle>
+          <CardTitle id="rounds-heading">Debate Rounds Timeline</CardTitle>
           <Badge variant="outline" className="ml-auto">
             {rounds.length} round{rounds.length !== 1 ? "s" : ""}
           </Badge>
@@ -223,5 +250,6 @@ export function RoundTimelineView({ rounds, positions = [] }: RoundTimelineViewP
         </div>
       </CardContent>
     </Card>
+    </div>
   );
 }

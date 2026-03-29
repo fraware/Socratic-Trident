@@ -2,6 +2,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { existsSync } from "fs";
+import type { ServerResponse } from "http";
+import type { ProxyServer } from "http-proxy";
 
 // Vite plugin to resolve workspace package imports
 // Handles TypeScript source files and missing exports
@@ -23,9 +25,9 @@ const resolveWorkspacePackages = () => {
         return invariantsTsPath;
       }
       
-      // Handle @trident/verifier/src/bundle.browser.js -> dist/bundle.browser.js
+      // Handle @trident/verifier/bundle-browser -> dist/bundle.browser.js
       // This allows importing from source paths that resolve to dist
-      if (id === "@trident/verifier/src/bundle.browser.js") {
+      if (id === "@trident/verifier/bundle-browser") {
         const bundleBrowserPath = path.resolve(__dirname, "../../packages/verifier/dist/bundle.browser.js");
         if (existsSync(bundleBrowserPath)) {
           return bundleBrowserPath;
@@ -38,19 +40,56 @@ const resolveWorkspacePackages = () => {
 };
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Base path for deployment (supports subdirectory deployments)
   // Can be overridden via --base flag: vite build --base=/app/
   base: process.env.BASE_PATH || "/",
   server: {
     host: "localhost",
     port: process.env.PORT ? parseInt(process.env.PORT, 10) : 8080,
-    strictPort: false, // Allow fallback to next available port if 8080 is taken
+    // For E2E we must *not* silently fall back; otherwise Playwright may hit an unrelated process
+    // already bound to the expected port (leading to confusing "#root not found" failures).
+    strictPort: process.env.VITE_E2E === "true",
     hmr: {
       overlay: false,
     },
     // Ensure server starts even if there are initial errors
     open: false, // Don't open browser automatically
+    // Same-origin /v1 → API in dev (see TRIDENT_API_BASE_URL default in config.ts)
+    proxy:
+      mode === "development"
+        ? {
+            "/v1": {
+              target: "http://localhost:4000",
+              changeOrigin: true,
+              configure: (proxy: ProxyServer) => {
+                proxy.on("error", (err, _req, res) => {
+                  const r = res as ServerResponse | undefined;
+                  if (!r || typeof r.writeHead !== "function" || r.headersSent) {
+                    return;
+                  }
+                  const errno = err as NodeJS.ErrnoException;
+                  const code = errno.code ?? err.name;
+                  const reason =
+                    (errno.message && errno.message.trim()) ||
+                    (code === "ECONNREFUSED"
+                      ? "connection refused (nothing listening on port 4000)"
+                      : err.name || String(err));
+                  const body = JSON.stringify({
+                    error: "API_PROXY_ERROR",
+                    message: `Dev server could not reach the API at http://localhost:4000 (${code}: ${reason}). Start the API (e.g. pnpm --filter @trident/api dev) or run pnpm verify:local with Docker.`,
+                    details: reason,
+                  });
+                  r.writeHead(502, {
+                    "Content-Type": "application/json; charset=utf-8",
+                    "Content-Length": Buffer.byteLength(body, "utf8"),
+                  });
+                  r.end(body);
+                });
+              },
+            },
+          }
+        : undefined,
   },
   plugins: [
     react(),
@@ -92,4 +131,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

@@ -234,6 +234,7 @@ function VerificationReport({
 
   return (
     <div
+      data-testid="verification-report"
       className={`rounded-lg border p-4 space-y-4 ${result.level === "full"
           ? "bg-pro/5 border-pro/30"
           : result.success
@@ -706,11 +707,36 @@ export function VerificationDrawer({
         toast.error("Verification failed", "One or more checks did not pass");
       }
 
-      // Notify parent for fail-closed gate
       onVerificationComplete?.(result);
     } catch (error) {
       setVerificationStatus("failed");
-      toast.error("Verification error", error instanceof Error ? error.message : "Unknown error");
+      const msg = error instanceof Error ? error.message : "Unknown error";
+      toast.error("Verification error", msg);
+      const failed: FullVerificationResult = {
+        level: "none",
+        success: false,
+        checks: [
+          {
+            name: "Unexpected error",
+            passed: false,
+            message: msg,
+            category: "structural",
+          },
+        ],
+        errors: [msg],
+        timestamp: Date.now(),
+        bundleHash: {
+          computed: null,
+          claimed: bundle.commitment?.bundle_hash || receipt.bundle_hash || null,
+          matched: false,
+        },
+        publisherSignature: { present: false, verified: false },
+        sthSignature: { present: false, verified: false },
+        inclusionProof: { present: false, verified: false },
+        verifierMode: "full",
+      };
+      setVerificationResult(failed);
+      onVerificationComplete?.(failed);
     }
   }, [bundle, receipt, toast, onVerificationComplete]);
 

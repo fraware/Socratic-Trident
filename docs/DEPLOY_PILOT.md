@@ -1,16 +1,25 @@
 # Pilot Deployment Guide
 
+**Purpose**: Deploy Socratic Trident to a single VM using Docker Compose + Nginx reverse proxy, with a hardened pilot posture.
+
+**Audience**: Operators and infra engineers deploying a pilot stack.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `DATABASE_SETUP.md`, `docs/SECURITY.md`, `docs/KEY_MANAGEMENT.md`, `docs/STAGE_SMOKE.md`.
+
 This guide covers deploying Socratic Trident to a single VM using Docker Compose with an Nginx reverse proxy.
 
 ## Architecture Overview
 
 The pilot deployment uses:
+
 - **Single VM**: All services run on one machine
 - **Docker Compose**: Orchestrates API, Ledger, UI, and PostgreSQL services
 - **Nginx**: TLS-terminating reverse proxy
 - **Persistent PostgreSQL volume**: Database data survives container restarts
 
-See [infra/README.md](../infra/README.md) for detailed architecture documentation.
+See [docs/RUNBOOK.md](RUNBOOK.md) and [DATABASE_SETUP.md](../DATABASE_SETUP.md) for architecture and operational details.
 
 ## Prerequisites
 
@@ -32,6 +41,7 @@ See [infra/README.md](../infra/README.md) for detailed architecture documentatio
 ### Domain Configuration
 
 You'll need:
+
 - **API domain**: e.g., `api.yourdomain.com`
 - **Ledger domain**: e.g., `ledger.yourdomain.com`
 - **UI domain**: e.g., `app.yourdomain.com` (or serve from API domain)
@@ -122,6 +132,7 @@ sudo certbot --nginx -d api.yourdomain.com -d ledger.yourdomain.com -d app.yourd
 If using your own certificates:
 
 1. Place certificates in `/etc/nginx/ssl/`:
+
    ```bash
    sudo mkdir -p /etc/nginx/ssl
    sudo cp your-cert.crt /etc/nginx/ssl/
@@ -144,6 +155,7 @@ nano infra/compose/.env
 ```
 
 **Required Configuration:**
+
 - `DATABASE_URL`: PostgreSQL connection string (internal Docker network)
 - `ALLOWED_ORIGINS`: Comma-separated list of frontend origins
 - `AUTH_ENABLED=true`: Enable authentication
@@ -154,6 +166,7 @@ nano infra/compose/.env
 - `TRIDENT_LEDGER_BASE_URL`: Public Ledger URL (HTTPS)
 
 **Generate Ed25519 Keys:**
+
 ```bash
 # Generate ledger keys
 pnpm --filter @trident/canonical generate-keypair
@@ -462,7 +475,7 @@ openssl s_client -connect api.yourdomain.com:443 -servername api.yourdomain.com
 
 ## Additional Resources
 
-- Infrastructure overview: [infra/README.md](../infra/README.md)
+- Infrastructure overview: `infra/compose/docker-compose.pilot.yml` and `infra/nginx/nginx.conf`
 - Environment variables: [infra/compose/.env.pilot.example](../infra/compose/.env.pilot.example)
 - Operational runbook: [docs/RUNBOOK.md](RUNBOOK.md)
 - Security documentation: [docs/SECURITY.md](SECURITY.md)

@@ -43,6 +43,16 @@ warn() {
   echo -e "${YELLOW}⚠${NC} $1"
 }
 
+STRICT_RELEASE="${STRICT_RELEASE:-true}"
+
+strict_or_warn() {
+  if [ "$STRICT_RELEASE" = "true" ]; then
+    error "$1"
+  else
+    warn "$1"
+  fi
+}
+
 # Get script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -371,7 +381,7 @@ if [ "${SKIP_COMPOSE_UP:-false}" != "true" ]; then
       warn "  - Port conflicts"
       warn ""
       warn "For test environments, this may be acceptable"
-      warn "Compose stack startup skipped (environment/configuration issue - non-blocking for test)"
+      strict_or_warn "Compose stack startup skipped (environment/configuration issue)"
       warn "To fix:"
       warn "  1. Check logs: $COMPOSE_CMD -f $COMPOSE_FILE logs"
       warn "  2. Verify .env file: $ENV_FILE"
@@ -398,7 +408,7 @@ if [ "${SKIP_COMPOSE_UP:-false}" != "true" ]; then
       done
       
       if [ "${SKIP_COMPOSE_UP:-false}" = "true" ]; then
-        warn "Compose stack startup skipped (environment configuration issue - non-blocking for test)"
+        strict_or_warn "Compose stack startup skipped (environment configuration issue)"
         warn "To fix:"
         warn "  1. Ensure .env file exists: $ENV_FILE"
         warn "  2. Set required environment variables (see .env.pilot.example)"
@@ -466,7 +476,7 @@ if [ "${SKIP_COMPOSE_UP:-false}" != "true" ]; then
         warn "This is often due to missing production environment variables"
         warn "For test environments, this may be acceptable"
         warn ""
-        warn "Compose stack startup skipped (environment configuration issue - non-blocking for test)"
+        strict_or_warn "Compose stack startup skipped (environment configuration issue)"
         warn "To fix:"
         warn "  1. Ensure .env file exists: $ENV_FILE"
         warn "  2. Set required environment variables (see .env.pilot.example)"

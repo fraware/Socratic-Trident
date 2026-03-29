@@ -1,5 +1,13 @@
 # UI Deployment Guide
 
+**Purpose**: Deploy the Vite UI (`apps/ui`) safely, with a clear separation between build-time and runtime configuration.
+
+**Audience**: Operators and frontend engineers deploying the UI.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/DEPLOY_PILOT.md`, `docs/DEPLOY_VERCEL.md`, `docs/SECURITY.md`, `apps/ui/README.md`.
+
 This guide provides step-by-step instructions for deploying the Socratic Trident UI to production environments.
 
 ## Overview
@@ -26,6 +34,7 @@ The UI uses a **runtime configuration strategy** that allows the same build arti
 For convenience, use the deployment script:
 
 **PowerShell (Windows):**
+
 ```powershell
 # Deploy to staging
 pnpm --filter @trident/ui deploy:staging
@@ -35,6 +44,7 @@ pnpm --filter @trident/ui deploy:prod
 ```
 
 **Bash (Linux/Mac):**
+
 ```bash
 # Deploy to staging
 cd apps/ui
@@ -63,6 +73,7 @@ pnpm build
 ```
 
 The build process:
+
 - Compiles TypeScript
 - Bundles and minifies assets
 - Copies public assets (including `config.json.example`)
@@ -116,18 +127,18 @@ Edit `config.json` with your environment-specific values:
 
 #### Configuration Options
 
-| Field | Type | Description | Default |
-|-------|------|-------------|---------|
-| `apiBaseUrl` | string | Trident API server URL | `http://localhost:4000` |
-| `ledgerBaseUrl` | string | Ledger/Transparency server URL | `http://localhost:4001` |
-| `authToken` | string | Bearer token for API requests (optional) | undefined |
-| `enableDebugPanel` | boolean | Enable debug panel (production: false) | false |
-| `enableLocalCache` | boolean | Enable localStorage caching | true |
-| `enableFullVerifier` | boolean | Enable full receipt verification | true |
-| `verifierPublicKey` | string | Ed25519 public key for verification | undefined |
-| `cacheTtlMs` | number | Cache TTL in milliseconds | 86400000 (24h) |
-| `requestTimeoutMs` | number | API request timeout in milliseconds | 30000 (30s) |
-| `basePath` | string | Base path for routing (e.g., "/app") | "/" |
+| Field                | Type    | Description                              | Default                 |
+| -------------------- | ------- | ---------------------------------------- | ----------------------- |
+| `apiBaseUrl`         | string  | Trident API server URL                   | `http://localhost:4000` |
+| `ledgerBaseUrl`      | string  | Ledger/Transparency server URL           | `http://localhost:4001` |
+| `authToken`          | string  | Bearer token for API requests (optional) | undefined               |
+| `enableDebugPanel`   | boolean | Enable debug panel (production: false)   | false                   |
+| `enableLocalCache`   | boolean | Enable localStorage caching              | true                    |
+| `enableFullVerifier` | boolean | Enable full receipt verification         | true                    |
+| `verifierPublicKey`  | string  | Ed25519 public key for verification      | undefined               |
+| `cacheTtlMs`         | number  | Cache TTL in milliseconds                | 86400000 (24h)          |
+| `requestTimeoutMs`   | number  | API request timeout in milliseconds      | 30000 (30s)             |
+| `basePath`           | string  | Base path for routing (e.g., "/app")     | "/"                     |
 
 **Security Note**: Never commit `config.json` with real tokens to version control. Use environment-specific config files managed outside the repository.
 
@@ -184,28 +195,28 @@ Deploy to Nginx, Apache, or any static file server.
 server {
     listen 80;
     server_name ui.yourdomain.com;
-    
+
     root /var/www/trident-ui/dist;
     index index.html;
-    
+
     # Serve config.json
     location /config.json {
         add_header Cache-Control "no-cache, no-store, must-revalidate";
         add_header Pragma "no-cache";
         add_header Expires "0";
     }
-    
+
     # SPA routing - serve index.html for all routes
     location / {
         try_files $uri $uri/ /index.html;
     }
-    
+
     # Cache static assets
     location /assets/ {
         expires 1y;
         add_header Cache-Control "public, immutable";
     }
-    
+
     # Security headers (see docs/SECURITY.md)
     add_header X-Frame-Options "DENY" always;
     add_header X-Content-Type-Options "nosniff" always;
@@ -219,12 +230,12 @@ server {
 <VirtualHost *:80>
     ServerName ui.yourdomain.com
     DocumentRoot /var/www/trident-ui/dist
-    
+
     <Directory /var/www/trident-ui/dist>
         Options -Indexes +FollowSymLinks
         AllowOverride All
         Require all granted
-        
+
         # SPA routing
         RewriteEngine On
         RewriteBase /
@@ -233,7 +244,7 @@ server {
         RewriteCond %{REQUEST_FILENAME} !-d
         RewriteRule . /index.html [L]
     </Directory>
-    
+
     # Don't cache config.json
     <FilesMatch "config\.json$">
         Header set Cache-Control "no-cache, no-store, must-revalidate"
@@ -321,20 +332,23 @@ pnpm build -- --base=/app/
 The same build artifact can be deployed to multiple environments by changing only the `config.json` file:
 
 1. **Build once**:
+
    ```bash
    pnpm build
    ```
 
 2. **Deploy to staging** with `config.staging.json`:
-   
+
    **PowerShell:**
+
    ```powershell
    # Copy staging config to dist
    Copy-Item config.staging.json apps/ui/dist/config.json -Force
    # Deploy apps/ui/dist/ to staging
    ```
-   
+
    **Bash:**
+
    ```bash
    # Copy staging config to dist
    cp config.staging.json apps/ui/dist/config.json
@@ -342,21 +356,23 @@ The same build artifact can be deployed to multiple environments by changing onl
    ```
 
 3. **Deploy to production** with `config.production.json`:
-   
+
    **PowerShell:**
+
    ```powershell
    # Copy production config to dist
    Copy-Item config.production.json apps/ui/dist/config.json -Force
    # Deploy apps/ui/dist/ to production
    ```
-   
+
    **Bash:**
+
    ```bash
    # Copy production config to dist
    cp config.production.json apps/ui/dist/config.json
    # Deploy apps/ui/dist/ to production
    ```
-   
+
    **Note**: If `config.staging.json` or `config.production.json` don't exist, you can:
    1. Copy `apps/ui/dist/config.json.example` to `apps/ui/dist/config.json`
    2. Edit `apps/ui/dist/config.json` with environment-specific values
@@ -430,6 +446,7 @@ After deployment, verify:
 **Symptoms**: Health check shows "Using build-time defaults"
 
 **Solutions**:
+
 1. Verify `config.json` exists in `dist/` directory
 2. Check file is accessible at `/config.json` URL
 3. Verify web server allows JSON files
@@ -440,6 +457,7 @@ After deployment, verify:
 **Symptoms**: 404 errors on page refresh or direct navigation
 
 **Solutions**:
+
 1. Ensure web server is configured for SPA routing (see Nginx/Apache examples)
 2. Verify `basePath` in `config.json` matches deployment path
 3. Check React Router `basename` is set correctly
@@ -449,6 +467,7 @@ After deployment, verify:
 **Symptoms**: Assets not loading, routes not working
 
 **Solutions**:
+
 1. Ensure `basePath` in `config.json` matches build-time `--base` flag
 2. Verify all asset paths are relative (Vite handles this automatically)
 3. Check web server is serving from correct directory
@@ -458,13 +477,14 @@ After deployment, verify:
 **Symptoms**: API requests fail with CORS errors
 
 **Solutions**:
+
 1. Verify `apiBaseUrl` in `config.json` is correct
 2. Ensure API server allows requests from UI domain
 3. Check API CORS configuration
 
 ## Security Considerations
 
-1. **Never commit `config.json` with real tokens
+1. \*\*Never commit `config.json` with real tokens
 2. **Use environment-specific config files** managed outside repository
 3. **Restrict access** to `config.json` if it contains sensitive data
 4. **Rotate tokens** regularly
@@ -493,14 +513,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: "pnpm"
-      
+          cache: 'pnpm'
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      
+
       - name: Build UI
         run: pnpm --filter @trident/ui build
-      
+
       - name: Deploy to staging
         if: github.ref == 'refs/heads/main'
         run: |

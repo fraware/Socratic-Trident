@@ -66,6 +66,12 @@ export default function HealthCheckPage() {
         status: "ok",
         message: `API URL: ${TRIDENT_API_BASE_URL}`,
       });
+    } else if (TRIDENT_API_BASE_URL === "") {
+      checks.push({
+        name: "API Configuration",
+        status: "ok",
+        message: "Same-origin /v1 (Vite dev proxy → http://localhost:4000)",
+      });
     } else {
       checks.push({
         name: "API Configuration",

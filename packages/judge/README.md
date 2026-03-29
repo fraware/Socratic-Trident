@@ -31,7 +31,7 @@ const result = await judgeDebateOutput({
 }, {
   useLLM: true, // Optional: use LLM for nuanced scoring
   modelProvider: "openai",
-  model: "gpt-4o-mini"
+  model: "<model-name>"
 });
 
 console.log(result.scores.overall.score); // 0-100
@@ -47,6 +47,7 @@ Scores are stored in the bundle under `/eval/` section. **This section is non-co
 3. **Analysis vs. Commitment**: Evaluation scores are for analysis and improvement, not part of the verifiable commitment
 
 The `/eval/` section includes:
+
 - `judge_scores`: All score dimensions with rationales
 - `judge_metadata`: Judge version, timestamp, model used
 
@@ -55,7 +56,7 @@ The `/eval/` section includes:
 Use `runCalibrationCheck()` to verify judge consistency against known anchors:
 
 ```typescript
-import { runCalibrationCheck, CALIBRATION_ANCHORS } from "@trident/judge";
+import { runCalibrationCheck, CALIBRATION_ANCHORS } from '@trident/judge';
 
 const check = await runCalibrationCheck(CALIBRATION_ANCHORS[0]);
 console.log(check.passed); // true if within tolerance
@@ -64,7 +65,7 @@ console.log(check.passed); // true if within tolerance
 Use `runStabilityCheck()` to verify judge consistency across multiple runs:
 
 ```typescript
-import { runStabilityCheck } from "@trident/judge";
+import { runStabilityCheck } from '@trident/judge';
 
 const stability = await runStabilityCheck(input, { runs: 3 });
 console.log(stability.stable); // true if variance is low

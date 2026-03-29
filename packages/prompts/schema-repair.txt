@@ -6,6 +6,7 @@ Rules:
 •	Preserve as much of the original content as possible.
 •	Fix structural errors (missing fields, wrong types, invalid values).
 •	Do not add content that wasn't in the original.
+•	For schema "Position": top-level keys must include stance_id, stance, model_ref, thesis, steelman, vulnerabilities, evidence, confidence, safety. Do not invent evidence_id values that are not already present in the invalid JSON or clearly derivable from its evidence[] / key_claims supported_by lists.
 
 USER
 The following JSON output failed schema validation. Please repair it to match the required schema.

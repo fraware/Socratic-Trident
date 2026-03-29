@@ -10,23 +10,23 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./src/buffer-utils.js": {
+    "./buffer-utils": {
       "types": "./dist/buffer-utils.d.ts",
       "default": "./dist/buffer-utils.js"
     },
-    "./src/merkle.browser.js": {
+    "./merkle-browser": {
       "types": "./dist/merkle.browser.d.ts",
       "default": "./dist/merkle.browser.js"
     },
-    "./src/sha256.browser.js": {
+    "./sha256-browser": {
       "types": "./dist/sha256.browser.d.ts",
       "default": "./dist/sha256.browser.js"
     },
-    "./src/jcs.js": {
+    "./jcs": {
       "types": "./dist/jcs.d.ts",
       "default": "./dist/jcs.js"
     },
-    "./src/ed25519.js": {
+    "./ed25519": {
       "types": "./dist/ed25519.d.ts",
       "default": "./dist/ed25519.js"
     }
@@ -35,7 +35,7 @@
     "build": "npx tsc -p tsconfig.json",
     "typecheck": "npx tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "lint": "node -e \"console.log('canonical lint stub')\""
+    "lint": "eslint . --ext .ts"
   },
   "dependencies": {
     "canonicalize": "^2.1.0",

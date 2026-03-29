@@ -19,7 +19,7 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
     "test:contract:stage": "vitest run test/contract-stage.spec.ts",
-    "lint": "node -e \"console.log('spec lint stub')\""
+    "lint": "eslint . --ext .ts"
   },
   "dependencies": {
     "ajv": "^8.17.1",

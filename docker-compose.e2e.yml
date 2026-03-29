@@ -65,13 +65,15 @@ services:
       TRIDENT_API_BASE_URL: ${TRIDENT_API_BASE_URL:-http://localhost:4000}
       TRIDENT_LEDGER_BASE_URL: ${TRIDENT_LEDGER_BASE_URL:-http://ledger:4001}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:3000,http://localhost:5173,http://localhost:8081}
-      MODEL_PROVIDER: ${MODEL_PROVIDER:-stub}
-      MODEL_NAME: ${MODEL_NAME:-stub-model}
-      USE_REAL_MODELS: ${USE_REAL_MODELS:-false}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-prime_intellect}
+      MODEL_NAME: ${MODEL_NAME:-openai/gpt-5}
+      PRIME_INTELLECT_MODEL: ${PRIME_INTELLECT_MODEL:-openai/gpt-5}
+      USE_REAL_MODELS: ${USE_REAL_MODELS:-true}
       USE_DEBATE_ENGINE: ${USE_DEBATE_ENGINE:-false}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      PRIME_INTELLECT_API_KEY: ${PRIME_INTELLECT_API_KEY:-}
     ports:
       - "4000:4000"
     depends_on:

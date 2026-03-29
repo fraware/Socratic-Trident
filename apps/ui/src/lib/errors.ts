@@ -23,6 +23,9 @@ export const UI_ERROR_CODES = {
   
   // Evidence discipline
   EVIDENCE_STRICT_FAIL: "EVIDENCE_STRICT_FAIL",
+
+  /** Model output did not yield enough valid positions (HTTP 424). */
+  INSUFFICIENT_POSITIONS: "INSUFFICIENT_POSITIONS",
   
   // Rate limiting
   RATE_LIMITED: "RATE_LIMITED",
@@ -85,6 +88,12 @@ export const UI_ERROR_MESSAGES: Record<UIErrorCode, { title: string; message: st
   [UI_ERROR_CODES.EVIDENCE_STRICT_FAIL]: {
     title: "Evidence Discipline Failure",
     message: "The debate could not be completed due to evidence quality issues.",
+    recoverable: true,
+  },
+  [UI_ERROR_CODES.INSUFFICIENT_POSITIONS]: {
+    title: "Model output incomplete",
+    message:
+      "The debate could not be completed because the model did not return enough valid stance outputs. Try again or adjust time budget and provider settings.",
     recoverable: true,
   },
   [UI_ERROR_CODES.RATE_LIMITED]: {
@@ -170,6 +179,10 @@ export function mapHttpStatusToErrorCode(status: number, apiCode?: string): UIEr
     case 422:
       return apiCode === "EVIDENCE_STRICT_FAIL" 
         ? UI_ERROR_CODES.EVIDENCE_STRICT_FAIL 
+        : UI_ERROR_CODES.VALIDATION_ERROR;
+    case 424:
+      return apiCode === "INSUFFICIENT_POSITIONS"
+        ? UI_ERROR_CODES.INSUFFICIENT_POSITIONS
         : UI_ERROR_CODES.VALIDATION_ERROR;
     case 429:
       return UI_ERROR_CODES.RATE_LIMITED;

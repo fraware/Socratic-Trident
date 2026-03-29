@@ -1,5 +1,13 @@
 # Game Day: Pilot Failure Scenarios
 
+**Purpose**: Provide reproducible failure scenarios to validate resilience and fail-closed behavior in pilot deployments.
+
+**Audience**: Operators and engineers running Game Day exercises.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `docs/STAGE_SMOKE.md`, `docs/TROUBLESHOOTING_UI.md`, `docs/SECURITY.md`.
+
 This document describes reproducible failure scenarios for testing pilot deployment resilience and UI fail-closed behavior.
 
 ## Overview
@@ -16,11 +24,13 @@ Game Day scenarios test how the system handles failures and ensure the UI never 
 ## Scenario 1: 429 Rate Limit
 
 ### Objective
+
 Test UI behavior when API returns 429 Rate Limit errors.
 
 ### Steps
 
 1. **Configure rate limiting** (if not already configured):
+
    ```bash
    # Edit infra/compose/.env
    RATE_LIMIT_ENABLED=true
@@ -29,11 +39,13 @@ Test UI behavior when API returns 429 Rate Limit errors.
    ```
 
 2. **Restart API service**:
+
    ```bash
    docker compose -f infra/compose/docker-compose.pilot.yml restart api
    ```
 
 3. **Trigger rate limit**:
+
    ```bash
    # Make rapid requests to exhaust rate limit
    for i in {1..10}; do
@@ -71,6 +83,7 @@ Test UI behavior when API returns 429 Rate Limit errors.
 ## Scenario 2: 422 Evidence Hard-Fail
 
 ### Objective
+
 Test UI behavior when evidence strictness is set to `hard_fail` and violations occur.
 
 ### Steps
@@ -82,19 +95,21 @@ Test UI behavior when evidence strictness is set to `hard_fail` and violations o
    - Create a new session
 
 2. **Create session with query that triggers violations**:
+
    ```bash
    SESSION_RESPONSE=$(curl -s -X POST http://localhost/v1/sessions \
      -H "Content-Type: application/json" \
      -d '{"query": "Claim with insufficient evidence"}')
-   
+
    SESSION_ID=$(echo "$SESSION_RESPONSE" | jq -r '.session_id')
    ```
 
 3. **Complete inquiry**:
+
    ```bash
    # Get questions
    QUESTIONS=$(curl -s -X POST "http://localhost/v1/sessions/$SESSION_ID/inquiry/questions")
-   
+
    # Submit minimal answers (may trigger violations)
    curl -s -X POST "http://localhost/v1/sessions/$SESSION_ID/inquiry/answers" \
      -H "Content-Type: application/json" \
@@ -102,6 +117,7 @@ Test UI behavior when evidence strictness is set to `hard_fail` and violations o
    ```
 
 4. **Run debate with hard_fail**:
+
    ```bash
    curl -X POST "http://localhost/v1/sessions/$SESSION_ID/debate/run" \
      -H "Content-Type: application/json" \
@@ -136,16 +152,19 @@ Test UI behavior when evidence strictness is set to `hard_fail` and violations o
 ## Scenario 3: Ledger Offline
 
 ### Objective
+
 Test UI behavior when ledger service is unavailable.
 
 ### Steps
 
 1. **Stop ledger service**:
+
    ```bash
    docker compose -f infra/compose/docker-compose.pilot.yml stop ledger
    ```
 
 2. **Verify ledger is offline**:
+
    ```bash
    curl http://localhost/ledger/health
    # Should fail or timeout
@@ -158,6 +177,7 @@ Test UI behavior when ledger service is unavailable.
    - Run debate
 
 4. **Observe API behavior**:
+
    ```bash
    # Check API logs
    docker compose -f infra/compose/docker-compose.pilot.yml logs api | tail -20
@@ -172,14 +192,16 @@ Test UI behavior when ledger service is unavailable.
      - Error indicates ledger connectivity issue
 
 6. **Test recovery**:
+
    ```bash
    # Restart ledger
    docker compose -f infra/compose/docker-compose.pilot.yml start ledger
-   
+
    # Wait for ledger to be healthy
    sleep 5
    curl http://localhost/ledger/health
    ```
+
    - In UI, click retry
    - Verify debate completes successfully
 
@@ -193,6 +215,7 @@ Test UI behavior when ledger service is unavailable.
 ## Scenario 4: API Restart Mid-Session
 
 ### Objective
+
 Test UI behavior when API service restarts during an active session.
 
 ### Steps
@@ -205,6 +228,7 @@ Test UI behavior when API service restarts during an active session.
    - Immediately proceed to next step
 
 2. **Restart API service mid-request**:
+
    ```bash
    # While debate is running, restart API
    docker compose -f infra/compose/docker-compose.pilot.yml restart api

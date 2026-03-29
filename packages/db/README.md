@@ -5,16 +5,23 @@ Database package for Socratic Trident using Prisma with PostgreSQL.
 ## Setup
 
 1. Set `DATABASE_URL` environment variable:
+
    ```bash
-   export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+   # If you started Postgres via the repo root docker-compose.yml, use host port 5433:
+   export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
+
+   # If you run native/local Postgres yourself, 5432 is typical:
+   # export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
    ```
 
 2. Generate Prisma client:
+
    ```bash
    pnpm db:generate
    ```
 
 3. Run migrations:
+
    ```bash
    pnpm db:migrate
    ```
@@ -33,7 +40,7 @@ The `docker-compose.yml` at the repo root includes a Postgres service. To use it
 docker-compose up postgres -d
 
 # Run migrations
-DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident" pnpm db:migrate
+DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident" pnpm db:migrate
 
 # Start API (will use DATABASE_URL from environment)
 pnpm --filter=@trident/api dev
