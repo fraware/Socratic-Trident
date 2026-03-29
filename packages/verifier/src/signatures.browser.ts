@@ -5,9 +5,9 @@
  * to the Node.js versions for the same inputs.
  */
 
-import { jcs } from "@trident/canonical/src/jcs.js";
-import { ed25519Verify } from "@trident/canonical/src/ed25519.js";
-import { stringToUint8Array } from "@trident/canonical/src/buffer-utils.js";
+import { jcs } from "@trident/canonical/jcs";
+import { ed25519Verify } from "@trident/canonical/ed25519";
+import { stringToUint8Array } from "@trident/canonical/buffer-utils";
 import type { CommitmentRecord, SignedTreeHead } from "./types.js";
 
 /**
@@ -51,21 +51,14 @@ export async function verifyPublisherSignatureBrowser(
     throw new Error("Publisher sig_ed25519 is missing or invalid");
   }
 
-  // Signature is computed over the commitment record with sig_ed25519 set to null
+  // Signature is computed over the full commitment record with sig_ed25519 set to null.
+  // Preserve optional extension fields to match backend signing canonicalization.
   const signingRecord = {
-    bundle_hash: commitmentRecord.bundle_hash,
-    commit_id: commitmentRecord.commit_id,
-    commit_version: commitmentRecord.commit_version,
-    dataset_tag: commitmentRecord.dataset_tag,
-    merkle_root: commitmentRecord.merkle_root,
-    prev_bundle_hash: commitmentRecord.prev_bundle_hash,
+    ...commitmentRecord,
     publisher: {
-      pubkey_ed25519: commitmentRecord.publisher.pubkey_ed25519,
-      publisher_id: commitmentRecord.publisher.publisher_id,
-      sig_ed25519: null // Signature field set to null during signing
+      ...commitmentRecord.publisher,
+      sig_ed25519: null,
     },
-    submitted_at: commitmentRecord.submitted_at,
-    visibility: commitmentRecord.visibility
   };
 
   const canonical = jcs(signingRecord);

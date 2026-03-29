@@ -2,8 +2,7 @@
  * Ledger (transparency log) verification utilities.
  */
 
-import { logLeafHash, verifyLogProof, formatHash } from "@trident/canonical";
-import { jcs } from "@trident/canonical";
+import { logLeafHash, verifyLogProof } from "@trident/canonical";
 import type { CommitmentRecord, InclusionProof, SignedTreeHead } from "./types.js";
 
 /**
@@ -49,8 +48,8 @@ export function verifyLedgerInclusionProof(
  * This is a consistency check: the STH should match what we compute from the proof.
  */
 export function verifySTHRootConsistency(
-  inclusionProof: InclusionProof,
-  sth: SignedTreeHead
+  _inclusionProof: InclusionProof,
+  _sth: SignedTreeHead
 ): boolean {
   // The STH root_hash should match what we can verify from the inclusion proof
   // This is already checked in verifyLedgerInclusionProof, but we can add

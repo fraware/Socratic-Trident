@@ -15,10 +15,10 @@ Configured in `apps/ui/src/lib/config.ts`:
 
 ```typescript
 export const UI_EXPECTED_VERSIONS = {
-  apiMajor: "1",  // Expects API v1.x.x
+  apiMajor: '1', // Expects API v1.x.x
   schemas: {
-    "rb": "1",      // Expects rb.v1
-    "receipt": "1", // Expects receipt.v1
+    rb: '1', // Expects rb.v1
+    receipt: '1', // Expects receipt.v1
   },
 };
 ```
@@ -28,15 +28,18 @@ export const UI_EXPECTED_VERSIONS = {
 The UI's `assessCompatibility()` function categorizes compatibility into three levels:
 
 ### `ok` - Compatible
+
 - API major version matches (e.g., `1.0.0`, `1.1.0`, `1.2.3`)
 - Schema major versions match (e.g., `rb.v1`, `receipt.v1`)
 - Minor/patch differences are acceptable
 
 ### `warn` - Warning
+
 - Missing version headers (permissive for backwards compat)
 - Minor/patch differences (informational)
 
 ### `block` - Incompatible (Blocks UI Rendering)
+
 - API major version mismatch (e.g., `2.0.0` when expecting `1.x.x`)
 - Schema major version mismatch (e.g., `rb.v2` when expecting `rb.v1`)
 
@@ -45,11 +48,13 @@ The UI's `assessCompatibility()` function categorizes compatibility into three l
 Schema versions use the format: `{prefix}.v{major}`
 
 Examples:
+
 - `rb.v1` - Bundle schema version 1
 - `receipt.v1` - Receipt schema version 1
 - `rb.v2` - Bundle schema version 2 (breaking change)
 
 The UI parser handles:
+
 - Comma-separated values: `"rb.v1,receipt.v1"`
 - Version format with "v": `"rb.v1"`
 - Version format without "v": `"rb.1"` (legacy support)
@@ -76,6 +81,7 @@ A schema change is **breaking** if the major version increments:
 - `receipt.v1` → `receipt.v2` (breaking)
 
 Breaking changes require:
+
 1. Updating canonical schema version
 2. Updating UI version expectations in `config.ts`
 3. Updating UI contracts to match new schema
@@ -84,6 +90,7 @@ Breaking changes require:
 ## Non-Breaking Changes
 
 Non-breaking changes (no version bump needed):
+
 - Adding optional fields
 - Changing field descriptions
 - Adding enum values (backwards compatible)

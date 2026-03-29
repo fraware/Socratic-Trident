@@ -2,12 +2,116 @@
  * Schema repair logic: attempts to fix invalid JSON using repair prompt.
  */
 
-import { getPrompt, PROMPTS } from "@trident/prompts";
-import { callModel, parseModelResponse, type ModelCallOptions } from "./model.js";
+import { getPrompt } from "@trident/prompts";
+import type { ModelProvider } from "@trident/model-providers";
+import { parsePrimeIntellectModelJson } from "@trident/model-providers";
+import { jsonrepair } from "jsonrepair";
+import { callModel, type ModelCallOptions } from "./model.js";
+import {
+  coercePositionPayloadForValidation,
+  type PositionCoercionIdentity
+} from "./position-coerce.js";
 import { validatePositionSchema, validateSynthesisSchema, formatValidationErrors } from "./validation.js";
 import type { Position, Synthesis } from "./types.js";
+import { debateEngineVerboseLogging, truncateJson } from "./debate-debug.js";
 
 const MAX_REPAIR_ATTEMPTS = 2;
+const MAX_INVALID_JSON_PROMPT_CHARS = 14_000;
+
+export type RepairModelOptions = ModelCallOptions & {
+  /** When set, repair calls the real LLM instead of the local mock in `model.ts`. */
+  modelProvider?: ModelProvider;
+  repairTimeoutMs?: number;
+  /** Prefix for `[DEBATE_ENGINE][repair:…]` logs (e.g. stance or flow name). */
+  debugLabel?: string;
+};
+
+function truncateInvalidJsonForRepairPrompt(obj: unknown): string {
+  const s = JSON.stringify(obj, null, 2);
+  if (s.length <= MAX_INVALID_JSON_PROMPT_CHARS) {
+    return s;
+  }
+  const head = 5200;
+  const tail = 2800;
+  const omitted = s.length - head - tail;
+  return `${s.slice(0, head)}\n… [truncated ${omitted} chars for prompt size] …\n${s.slice(-tail)}`;
+}
+
+function parseRepairJson(raw: string, providerName?: string): unknown {
+  const text = raw.trim();
+  if (!text) {
+    throw new Error("Empty repair model response");
+  }
+  if (providerName === "prime_intellect") {
+    try {
+      return parsePrimeIntellectModelJson(text);
+    } catch {
+      // Fall through to generic extraction (fences, balanced braces).
+    }
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    // continue
+  }
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fenced?.[1]) {
+    try {
+      return JSON.parse(fenced[1]);
+    } catch {
+      return JSON.parse(jsonrepair(fenced[1]));
+    }
+  }
+  const first = text.indexOf("{");
+  const last = text.lastIndexOf("}");
+  if (first >= 0 && last > first) {
+    const candidate = text.slice(first, last + 1);
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      return JSON.parse(jsonrepair(candidate));
+    }
+  }
+  return JSON.parse(jsonrepair(text));
+}
+
+async function invokeRepairLlm(options: RepairModelOptions, repairUserPrompt: string): Promise<string> {
+  if (options.modelProvider) {
+    const mp = options.modelProvider;
+    const repairModelOverride =
+      mp.name === "prime_intellect"
+        ? process.env.PRIME_INTELLECT_REPAIR_MODEL?.trim()
+        : undefined;
+    const base = {
+      system: `You are a JSON repair assistant for Socratic Trident. Fix the JSON to satisfy the schema exactly.
+Preserve all substantive claims, evidence references, and reasoning from the invalid JSON—do not replace content with placeholders or generic mock text.
+Output only valid JSON with no markdown fences.`,
+      user: repairUserPrompt,
+      model: (repairModelOverride && repairModelOverride.length > 0 ? repairModelOverride : options.model) as string,
+      temperature: 0.05,
+      timeout_ms: options.repairTimeoutMs ?? 60000
+    } as const;
+    const textOpts =
+      mp.name === "prime_intellect"
+        ? {
+            ...base,
+            max_tokens: Number(
+              process.env.PRIME_INTELLECT_REPAIR_MAX_TOKENS ||
+                process.env.PRIME_INTELLECT_POSITION_TEXT_MAX_TOKENS ||
+                "4096"
+            ),
+            json_mode: true
+          }
+        : { ...base };
+    const res = await mp.generateText(textOpts);
+    return res.text ?? "";
+  }
+  const response = await callModel({
+    ...options,
+    userPrompt: repairUserPrompt
+  });
+  return response.content;
+}
 
 export interface RepairResult<T> {
   success: boolean;
@@ -22,11 +126,11 @@ export interface RepairResult<T> {
 export async function repairPosition(
   invalidPosition: unknown,
   validationErrors: string[],
-  modelOptions: ModelCallOptions
+  modelOptions: RepairModelOptions
 ): Promise<RepairResult<Position>> {
   const repairPrompt = getPrompt("SCHEMA_REPAIR");
   const errorsText = formatValidationErrors(validationErrors);
-  const invalidJson = JSON.stringify(invalidPosition, null, 2);
+  const invalidJson = truncateInvalidJsonForRepairPrompt(invalidPosition);
 
   const filledPrompt = repairPrompt
     .replace("{{SCHEMA_NAME}}", "Position")
@@ -34,12 +138,8 @@ export async function repairPosition(
     .replace("{{INVALID_JSON}}", invalidJson);
 
   try {
-    const response = await callModel({
-      ...modelOptions,
-      userPrompt: filledPrompt
-    });
-
-    const repaired = parseModelResponse(response.content) as Position;
+    const content = await invokeRepairLlm(modelOptions, filledPrompt);
+    const repaired = parseRepairJson(content, modelOptions.modelProvider?.name) as Position;
     const validation = validatePositionSchema(repaired);
 
     if (validation.valid) {
@@ -58,10 +158,14 @@ export async function repairPosition(
       };
     }
   } catch (error) {
+    const em = error instanceof Error ? error.message : String(error);
+    console.error(
+      `[DEBATE_ENGINE][repair:${modelOptions.debugLabel ?? "position"}] repairPosition LLM/parse failed: ${em}`
+    );
     return {
       success: false,
       result: undefined,
-      errors: [error instanceof Error ? error.message : String(error)],
+      errors: [em],
       repairAttempts: 1
     };
   }
@@ -73,11 +177,11 @@ export async function repairPosition(
 export async function repairSynthesis(
   invalidSynthesis: unknown,
   validationErrors: string[],
-  modelOptions: ModelCallOptions
+  modelOptions: RepairModelOptions
 ): Promise<RepairResult<Synthesis>> {
   const repairPrompt = getPrompt("SCHEMA_REPAIR");
   const errorsText = formatValidationErrors(validationErrors);
-  const invalidJson = JSON.stringify(invalidSynthesis, null, 2);
+  const invalidJson = truncateInvalidJsonForRepairPrompt(invalidSynthesis);
 
   const filledPrompt = repairPrompt
     .replace("{{SCHEMA_NAME}}", "Synthesis")
@@ -85,12 +189,8 @@ export async function repairSynthesis(
     .replace("{{INVALID_JSON}}", invalidJson);
 
   try {
-    const response = await callModel({
-      ...modelOptions,
-      userPrompt: filledPrompt
-    });
-
-    const repaired = parseModelResponse(response.content) as Synthesis;
+    const content = await invokeRepairLlm(modelOptions, filledPrompt);
+    const repaired = parseRepairJson(content, modelOptions.modelProvider?.name) as Synthesis;
     const validation = validateSynthesisSchema(repaired);
 
     if (validation.valid) {
@@ -123,10 +223,12 @@ export async function repairSynthesis(
  */
 export async function validateAndRepairPosition(
   position: unknown,
-  modelOptions: ModelCallOptions,
-  maxAttempts: number = MAX_REPAIR_ATTEMPTS
+  modelOptions: RepairModelOptions,
+  maxAttempts: number = MAX_REPAIR_ATTEMPTS,
+  identity?: PositionCoercionIdentity
 ): Promise<RepairResult<Position>> {
-  let current = position;
+  const label = modelOptions.debugLabel ?? "position";
+  let current: unknown = coercePositionPayloadForValidation(position, identity);
   let attempts = 0;
 
   while (attempts < maxAttempts) {
@@ -141,12 +243,20 @@ export async function validateAndRepairPosition(
       };
     }
 
+    const errHead = validation.errors.slice(0, 12).join(" | ");
+    console.warn(
+      `[DEBATE_ENGINE][repair:${label}] invalid before repair (cycle ${attempts + 1}/${maxAttempts}): ${errHead}`
+    );
+    if (debateEngineVerboseLogging()) {
+      console.warn(`[DEBATE_ENGINE][repair:${label}] coerced payload preview: ${truncateJson(current, 2000)}`);
+    }
+
     // Attempt repair
     attempts++;
     const repairResult = await repairPosition(current, validation.errors, modelOptions);
 
     if (repairResult.success && repairResult.result) {
-      current = repairResult.result;
+      current = coercePositionPayloadForValidation(repairResult.result, identity);
       // Validate again
       const revalidation = validatePositionSchema(current);
       if (revalidation.valid) {
@@ -157,8 +267,20 @@ export async function validateAndRepairPosition(
           repairAttempts: attempts
         };
       }
+      console.warn(
+        `[DEBATE_ENGINE][repair:${label}] repair output still invalid: ${revalidation.errors.slice(0, 12).join(" | ")}`
+      );
+      if (debateEngineVerboseLogging()) {
+        console.warn(`[DEBATE_ENGINE][repair:${label}] post-repair preview: ${truncateJson(current, 2000)}`);
+      }
       // If still invalid, try again
     } else {
+      console.error(
+        `[DEBATE_ENGINE][repair:${label}] repair LLM returned unusable output: ${repairResult.errors.slice(0, 8).join(" | ")}`
+      );
+      if (debateEngineVerboseLogging()) {
+        console.warn(`[DEBATE_ENGINE][repair:${label}] last coerced payload: ${truncateJson(current, 2000)}`);
+      }
       return {
         success: false,
         result: undefined,
@@ -170,6 +292,12 @@ export async function validateAndRepairPosition(
 
   // Final validation
   const finalValidation = validatePositionSchema(current);
+  if (!finalValidation.valid) {
+    console.error(
+      `[DEBATE_ENGINE][repair:${label}] exhausted repair attempts; final errors: ${finalValidation.errors.slice(0, 12).join(" | ")}`
+    );
+    console.warn(`[DEBATE_ENGINE][repair:${label}] final payload preview: ${truncateJson(current, 1800)}`);
+  }
   return {
     success: finalValidation.valid,
     result: finalValidation.valid ? (current as Position) : undefined,
@@ -183,7 +311,7 @@ export async function validateAndRepairPosition(
  */
 export async function validateAndRepairSynthesis(
   synthesis: unknown,
-  modelOptions: ModelCallOptions,
+  modelOptions: RepairModelOptions,
   maxAttempts: number = MAX_REPAIR_ATTEMPTS
 ): Promise<RepairResult<Synthesis>> {
   let current = synthesis;

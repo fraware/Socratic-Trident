@@ -8,6 +8,8 @@ Rules:
 •	"minimal answer" should be <= 120 words but explicitly highlight which cruxes are most critical.
 •	Decision surface should clearly map how resolving each crux affects the conclusion.
 •	Prioritize cruxes where positions disagree most strongly.
+•	recommended_next_questions MUST be sharp and query-specific: each question should include a concrete decision variable, threshold, or test condition.
+•	Do NOT use generic questions like "What additional evidence would reduce uncertainty?" without naming what evidence about which claim/assumption.
 
 USER
 Task: Produce a synthesis that identifies common ground, focuses on the most discriminating cruxes/hinges, and provides a minimal answer that highlights which cruxes matter most.

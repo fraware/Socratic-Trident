@@ -5,16 +5,19 @@ Database package for Socratic Trident using Prisma with PostgreSQL.
 ## Setup
 
 1. Set `DATABASE_URL` environment variable:
+
    ```bash
    export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
    ```
 
 2. Generate Prisma client:
+
    ```bash
    pnpm db:generate
    ```
 
 3. Run migrations:
+
    ```bash
    pnpm db:migrate
    ```

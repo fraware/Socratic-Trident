@@ -5,10 +5,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { recomputeBundleCommitment, formatHashString } from "@trident/verifier";
-import { runDebate, type DebateInput } from "@trident/debate-engine";
-import { buildEvidencePack, flattenEvidencePack, type EvidencePack } from "@trident/evidence-pack";
-import { judgeDebateOutput, type JudgeResult } from "@trident/judge";
-import type { Bundle } from "@trident/verifier/src/types.js";
+import { DEFAULT_MODEL_PROVIDER, resolveDefaultModelName } from "@trident/model-providers";
+import {
+  runDebate,
+  summarizePositionFailures,
+  type DebateError,
+  type DebateInput
+} from "@trident/debate-engine";
+import { metricsStore } from "./metrics.js";
+import { buildEvidencePack, flattenEvidencePack, type EvidencePack, type EvidenceRef } from "@trident/evidence-pack";
+import { judgeDebateOutput, type JudgeInput, type JudgeResult } from "@trident/judge";
+import type { Bundle } from "@trident/verifier";
 
 /** Contract shape for a single vulnerability (bundle schema). */
 interface VulnerabilityItem {
@@ -22,6 +29,21 @@ interface EngineVulnerabilities {
   best_counterarguments?: string[];
   disconfirming_evidence_needed?: string[];
   known_failure_modes?: string[];
+}
+
+function envFlag(name: string, defaultValue: boolean): boolean {
+  const raw = process.env[name];
+  if (!raw) {
+    return defaultValue;
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "1" || normalized === "true" || normalized === "yes" || normalized === "on") {
+    return true;
+  }
+  if (normalized === "0" || normalized === "false" || normalized === "no" || normalized === "off") {
+    return false;
+  }
+  return defaultValue;
 }
 
 /**
@@ -59,6 +81,18 @@ function normalizeVulnerabilities(vuln: unknown): VulnerabilityItem[] {
     out.push({ severity: "medium", text: t, what_would_change_mind: "" });
   }
   return out;
+}
+
+/** Map engine evidence refs to judge input (exactOptionalPropertyTypes-safe). */
+function evidenceRefForJudge(e: EvidenceRef): JudgeInput["evidence_pack"]["provided"][number] {
+  const base = {
+    evidence_id: e.evidence_id,
+    provenance: { source: e.provenance.source }
+  };
+  if (e.retrieved_at != null && e.retrieved_at !== "") {
+    return { ...base, retrieved_at: e.retrieved_at };
+  }
+  return base;
 }
 
 /**
@@ -115,8 +149,11 @@ export async function generateDebateOutput(
     evidence_strictness?: boolean | "log_only" | "warn" | "hard_fail";
     inquiry_gate?: boolean;
     synthesis_style?: "minimal" | "detailed" | "crux_focused";
+    fast_mode?: boolean;
     stance_provider_map?: Record<string, { provider: string; model: string }>;
-  }
+  },
+  /** Session inquiry questions (with `text`) paired with answers for debate prompts. */
+  inquiryQuestions?: Array<{ q_id: string; text: string; category?: string }>
 ): Promise<DebateOutputWithConfig> {
   // Build evidence pack first (needed in both fixture and debate-engine modes)
   const evidencePack = await buildEvidencePack({
@@ -131,11 +168,13 @@ export async function generateDebateOutput(
   });
 
   const useDebateEngine = process.env.USE_DEBATE_ENGINE === "true";
-  const useRealModels = process.env.USE_REAL_MODELS === "true";
+  const useRealModels = process.env.USE_REAL_MODELS !== "false";
+  const provider = process.env.MODEL_PROVIDER || DEFAULT_MODEL_PROVIDER;
+  const fastMode = ablationConfig?.fast_mode ?? (process.env.FAST_MODE === "true");
 
   if (!useDebateEngine) {
     // Use fixture mode (default)
-    // eslint-disable-next-line no-console
+     
     console.log("[BUNDLE] Using fixture mode (USE_DEBATE_ENGINE=false)");
     const fixturePath = join(
       process.cwd(),
@@ -149,12 +188,14 @@ export async function generateDebateOutput(
     };
   }
 
-  // eslint-disable-next-line no-console
+   
   console.log(`[BUNDLE] Using debate engine mode (USE_DEBATE_ENGINE=true)`);
-  // eslint-disable-next-line no-console
+   
   console.log(`[BUNDLE] LLM mode: ${useRealModels ? "REAL MODELS" : "STUB MODE"} (USE_REAL_MODELS=${process.env.USE_REAL_MODELS || "false"})`);
-  // eslint-disable-next-line no-console
-  console.log(`[BUNDLE] Model provider: ${process.env.MODEL_PROVIDER || "stub"}, model: ${process.env.MODEL_NAME || "stub-model"}`);
+   
+  console.log(
+    `[BUNDLE] Model provider: ${provider}, model: ${resolveDefaultModelName(provider)}, fast_mode=${fastMode}`
+  );
 
   // Flatten evidence pack for debate engine (convert EvidenceRef[] to format expected by debate engine)
   const evidencePackRefs = flattenEvidencePack(evidencePack).map((ref) => ({
@@ -167,8 +208,7 @@ export async function generateDebateOutput(
 
   // Determine personas based on num_stances from ablation config
   // Default: 2 positions (PROPONENT, DEVILS_ADVOCATE) for default dissent
-  const numStances = ablationConfig?.num_stances ?? 2;
-  const defaultPersonas = ["PROPONENT", "DEVILS_ADVOCATE"];
+  const numStances = Math.max(2, Math.min(5, ablationConfig?.num_stances ?? (fastMode ? 2 : 2)));
   const extendedPersonas = ["PROPONENT", "DEVILS_ADVOCATE", "CAUSAL_ANALYST", "ALTERNATIVE_FRAMING", "RISK_ASSESSOR"];
   const personas = extendedPersonas.slice(0, Math.max(2, Math.min(5, numStances))) as DebateInput["debate_config"]["personas"];
 
@@ -186,9 +226,22 @@ export async function generateDebateOutput(
   }
 
   // Default evidence_strictness: "warn" for non-stub mode, "log_only" for stub mode
-  const isStubMode = process.env.USE_REAL_MODELS !== "true";
+  const isStubMode = process.env.USE_REAL_MODELS === "false";
   if (evidenceStrictness === undefined) {
     evidenceStrictness = isStubMode ? "log_only" : "warn";
+  }
+
+  const inquiry_qa: Array<{ question: string; answer: string }> = [];
+  if (inquiryQuestions && inquiryQuestions.length > 0 && inquiryAnswers.length > 0) {
+    for (const q of inquiryQuestions) {
+      const ans = inquiryAnswers.find((a) => a.q_id === q.q_id);
+      const raw = typeof ans?.answer === "string" ? ans.answer.trim() : "";
+      if (!raw || raw === "SKIPPED_BY_USER") continue;
+      const qt = typeof q.text === "string" ? q.text : "";
+      if (qt) {
+        inquiry_qa.push({ question: qt, answer: raw });
+      }
+    }
   }
 
   // Use debate-engine
@@ -203,21 +256,29 @@ export async function generateDebateOutput(
       user_stance: null,
       unknowns_acknowledged: []
     },
+    ...(inquiry_qa.length > 0 ? { inquiry_qa } : {}),
     debate_config: {
       min_positions: numStances,
       target_positions: numStances,
       personas,
-      rounds: { max_rounds: 1 },
+      rounds: { max_rounds: fastMode ? 1 : 1 },
       model_pool: [
         {
-          provider: process.env.MODEL_PROVIDER || "stub",
-          model: process.env.MODEL_NAME || "stub-model",
+          provider,
+          model: resolveDefaultModelName(provider),
           mode: "chat"
         }
       ],
       // Use stance_provider_map from config if provided
       ...(ablationConfig?.stance_provider_map ? { stance_provider_map: ablationConfig.stance_provider_map } : {}),
-      time_budget_ms: 60000, // 60 seconds for real LLM calls (was 8000ms)
+      time_budget_ms: fastMode
+        ? 4800
+        : Number(
+            process.env.DEBATE_TIME_BUDGET_MS ||
+              (provider === "prime_intellect"
+                ? String(Math.max(540_000, numStances * 165_000 + 120_000))
+                : "60000")
+          ),
       evidence_strictness: evidenceStrictness,
       ...(ablationConfig?.synthesis_style ? { synthesis_style: ablationConfig.synthesis_style } : {})
     },
@@ -225,29 +286,84 @@ export async function generateDebateOutput(
     evidence_pack_refs: evidencePackRefs,
     evidence_pack_full: evidencePack // Pass full EvidencePack structure for proper decoy detection
   };
+  (debateInput.debate_config as Record<string, unknown>).fast_mode = fastMode;
 
   const result = await runDebate(debateInput);
 
   // Handle hard_fail mode: return error with stable error shape
   if (!result.success) {
     const error = result.error;
-    // Log detailed error information
-    // eslint-disable-next-line no-console
-    console.error("[BUNDLE] Debate engine failed:", error);
+    try {
+      console.error("[BUNDLE] Debate engine failed (json):", JSON.stringify(error, null, 2));
+    } catch {
+      console.error("[BUNDLE] Debate engine failed:", error);
+    }
     if (error?.details && Array.isArray(error.details)) {
-      // eslint-disable-next-line no-console
       console.error("[BUNDLE] Error details:", error.details.join("; "));
     }
     if (error?.failed_positions && Array.isArray(error.failed_positions)) {
-      // eslint-disable-next-line no-console
       console.error("[BUNDLE] Failed positions:", error.failed_positions.join(", "));
     }
-    
+
+    if (error?.error === "Insufficient valid positions") {
+      const debErr = error as DebateError;
+      for (const ev of debErr.trace?.position_failures ?? []) {
+        metricsStore.recordDebatePositionFailureClass(ev.class);
+      }
+      metricsStore.recordSemanticError("INSUFFICIENT_POSITIONS");
+      const traceSummary =
+        debErr.trace_summary ??
+        (debErr.trace ? summarizePositionFailures(debErr.trace) : []);
+      throw {
+        code: "INSUFFICIENT_POSITIONS" as const,
+        message:
+          "The model did not return enough valid stance outputs. Retry the debate run or adjust time budget / provider settings.",
+        details: debErr.details ?? [],
+        failed_positions: debErr.failed_positions ?? [],
+        trace_summary: traceSummary
+      };
+    }
+
     // Check if this is an evidence discipline hard_fail error by checking error message
     if (error?.error && typeof error.error === "string" && error.error.includes("Evidence discipline violations")) {
+      const rawViolations =
+        Array.isArray((error as { violations?: unknown }).violations)
+          ? ((error as { violations?: Array<Record<string, unknown>> }).violations ?? [])
+          : [];
+      const violations = rawViolations
+        .map((v) => {
+          const type = typeof v.type === "string" ? v.type : "";
+          if (type !== "missing_citation" && type !== "unknown_evidence_id" && type !== "decoy_citation") {
+            return null;
+          }
+          if (
+            typeof v.stance_id !== "string" ||
+            typeof v.claim_id !== "string" ||
+            typeof v.claim_text !== "string" ||
+            typeof v.message !== "string"
+          ) {
+            return null;
+          }
+          return {
+            type,
+            stance_id: v.stance_id,
+            claim_id: v.claim_id,
+            claim_text: v.claim_text,
+            ...(typeof v.evidence_id === "string" ? { evidence_id: v.evidence_id } : {}),
+            message: v.message
+          };
+        })
+        .filter((v): v is {
+          type: "missing_citation" | "unknown_evidence_id" | "decoy_citation";
+          stance_id: string;
+          claim_id: string;
+          claim_text: string;
+          evidence_id?: string;
+          message: string;
+        } => v !== null);
       throw {
         code: "EVIDENCE_STRICT_FAIL",
-        violations: [],
+        violations,
         message: error.error,
         details: error.details || []
       };
@@ -265,7 +381,7 @@ export async function generateDebateOutput(
 
   // Ensure we pass a plain, serializable object with explicit positions (engine may return
   // object with getters or non-enumerable properties that get lost across module boundary)
-  const rawOutput = result.output as Record<string, unknown>;
+  const rawOutput = result.output as unknown as Record<string, unknown>;
   const positionsArray = Array.isArray(rawOutput.positions) ? rawOutput.positions : [];
   const debateOutputForReturn: Record<string, unknown> = { ...rawOutput, positions: positionsArray };
   if (positionsArray.length < 2) {
@@ -280,18 +396,9 @@ export async function generateDebateOutput(
       {
         debate_output: debateOutputForReturn,
         evidence_pack: {
-          provided: evidencePack.provided.map((e) => ({
-            evidence_id: e.evidence_id,
-            provenance: e.provenance
-          })),
-          retrieved: evidencePack.retrieved.map((e) => ({
-            evidence_id: e.evidence_id,
-            provenance: e.provenance
-          })),
-          decoy: evidencePack.decoy.map((e) => ({
-            evidence_id: e.evidence_id,
-            provenance: e.provenance
-          }))
+          provided: evidencePack.provided.map(evidenceRefForJudge),
+          retrieved: evidencePack.retrieved.map(evidenceRefForJudge),
+          decoy: evidencePack.decoy.map(evidenceRefForJudge)
         },
         inquiry: {
           questions: [], // Inquiry questions not available in debate engine context
@@ -299,9 +406,9 @@ export async function generateDebateOutput(
         }
       },
       {
-        useLLM: process.env.USE_REAL_MODELS === "true",
-        modelProvider: process.env.MODEL_PROVIDER || "openai",
-        model: process.env.MODEL_NAME || "gpt-4o-mini"
+        useLLM: envFlag("JUDGE_USE_LLM", process.env.USE_REAL_MODELS !== "false"),
+        modelProvider: process.env.MODEL_PROVIDER || DEFAULT_MODEL_PROVIDER,
+        model: resolveDefaultModelName(process.env.MODEL_PROVIDER || DEFAULT_MODEL_PROVIDER)
       }
     );
   } catch (error) {
@@ -386,7 +493,194 @@ export async function assembleBundle(
           const vulnerabilitiesArray = normalizeVulnerabilities(vuln);
           return { ...pos, vulnerabilities: vulnerabilitiesArray };
         });
-        return { ...raw, positions: normalizedPositions };
+        const tournamentRaw =
+          raw.tournament && typeof raw.tournament === "object"
+            ? (raw.tournament as Record<string, unknown>)
+            : null;
+        const normalizedTournament =
+          tournamentRaw &&
+          Array.isArray(tournamentRaw.matches)
+            ? {
+                ...tournamentRaw,
+                matches: tournamentRaw.matches.map((m) => {
+                  if (!m || typeof m !== "object") return m;
+                  const mm = m as Record<string, unknown>;
+                  const round = typeof mm.round === "number" && Number.isFinite(mm.round) ? mm.round : 1;
+                  return { ...mm, round };
+                })
+              }
+            : tournamentRaw;
+        const decisionSupportRaw =
+          raw.decision_support && typeof raw.decision_support === "object"
+            ? (raw.decision_support as Record<string, unknown>)
+            : null;
+        const normalizedDecisionSupport =
+          decisionSupportRaw &&
+          Array.isArray(decisionSupportRaw.options)
+            ? {
+                ...decisionSupportRaw,
+                options: decisionSupportRaw.options
+                  .map((opt) => {
+                    if (!opt || typeof opt !== "object") return null;
+                    const o = opt as Record<string, unknown>;
+                    const ciRaw =
+                      o.confidence_interval && typeof o.confidence_interval === "object"
+                        ? (o.confidence_interval as Record<string, unknown>)
+                        : {};
+                    const lowRaw = typeof ciRaw.low === "number" ? ciRaw.low : 0;
+                    const highRaw = typeof ciRaw.high === "number" ? ciRaw.high : 1;
+                    const low = Math.max(0, Math.min(1, lowRaw));
+                    const high = Math.max(low, Math.min(1, highRaw));
+                    return {
+                      ...o,
+                      confidence_interval: { low, high },
+                      links:
+                        o.links && typeof o.links === "object"
+                          ? {
+                              claim_ids: Array.isArray((o.links as Record<string, unknown>).claim_ids)
+                                ? (o.links as Record<string, unknown>).claim_ids
+                                : [],
+                              crux_ids: Array.isArray((o.links as Record<string, unknown>).crux_ids)
+                                ? (o.links as Record<string, unknown>).crux_ids
+                                : [],
+                              evidence_ids: Array.isArray((o.links as Record<string, unknown>).evidence_ids)
+                                ? (o.links as Record<string, unknown>).evidence_ids
+                                : []
+                            }
+                          : { claim_ids: [], crux_ids: [], evidence_ids: [] }
+                    };
+                  })
+                  .filter((opt) => opt !== null)
+              }
+            : decisionSupportRaw;
+        const diagnosticsRaw =
+          raw.claim_evidence_diagnostics && Array.isArray(raw.claim_evidence_diagnostics)
+            ? raw.claim_evidence_diagnostics
+            : (judgeResult as { claim_evidence_diagnostics?: unknown[] } | undefined)
+                ?.claim_evidence_diagnostics;
+        const normalizedClaimEvidenceDiagnostics =
+          Array.isArray(diagnosticsRaw)
+            ? diagnosticsRaw
+                .map((item) => {
+                  if (!item || typeof item !== "object") return null;
+                  const d = item as Record<string, unknown>;
+                  const scoreRaw = typeof d.evidence_strength_score === "number" ? d.evidence_strength_score : 0;
+                  const score = Math.max(0, Math.min(100, Math.round(scoreRaw)));
+                  const gradeRaw = typeof d.grade === "string" ? d.grade.toUpperCase() : "F";
+                  const grade = ["A", "B", "C", "D", "F"].includes(gradeRaw) ? gradeRaw : "F";
+                  const dimensionsRaw =
+                    d.dimensions && typeof d.dimensions === "object"
+                      ? (d.dimensions as Record<string, unknown>)
+                      : {};
+                  return {
+                    claim_id:
+                      typeof d.claim_id === "string" && d.claim_id.trim().length > 0
+                        ? d.claim_id
+                        : "unknown_claim",
+                    evidence_strength_score: score,
+                    grade,
+                    dimensions: {
+                      source_quality:
+                        typeof dimensionsRaw.source_quality === "number"
+                          ? Math.max(0, Math.min(100, Math.round(dimensionsRaw.source_quality)))
+                          : 0,
+                      recency_score:
+                        typeof dimensionsRaw.recency_score === "number"
+                          ? Math.max(0, Math.min(100, Math.round(dimensionsRaw.recency_score)))
+                          : 0,
+                      corroboration_count:
+                        typeof dimensionsRaw.corroboration_count === "number"
+                          ? Math.max(0, Math.round(dimensionsRaw.corroboration_count))
+                          : 0,
+                      conflict_flags_count:
+                        typeof dimensionsRaw.conflict_flags_count === "number"
+                          ? Math.max(0, Math.round(dimensionsRaw.conflict_flags_count))
+                          : 0,
+                      citation_integrity:
+                        typeof dimensionsRaw.citation_integrity === "number"
+                          ? Math.max(0, Math.min(100, Math.round(dimensionsRaw.citation_integrity)))
+                          : 0,
+                      coverage:
+                        typeof dimensionsRaw.coverage === "number"
+                          ? Math.max(0, Math.min(100, Math.round(dimensionsRaw.coverage)))
+                          : 0
+                    },
+                    supporting_evidence_ids: Array.isArray(d.supporting_evidence_ids)
+                      ? d.supporting_evidence_ids
+                      : [],
+                    conflicting_evidence_ids: Array.isArray(d.conflicting_evidence_ids)
+                      ? d.conflicting_evidence_ids
+                      : [],
+                    missing_evidence_notes: Array.isArray(d.missing_evidence_notes)
+                      ? d.missing_evidence_notes
+                      : []
+                  };
+                })
+                .filter((item) => item !== null)
+            : undefined;
+        const simulationModelRaw =
+          raw.simulation_model && typeof raw.simulation_model === "object"
+            ? (raw.simulation_model as Record<string, unknown>)
+            : null;
+        const normalizedSimulationModel =
+          simulationModelRaw
+            ? {
+                ...simulationModelRaw,
+                assumptions: Array.isArray(simulationModelRaw.assumptions)
+                  ? simulationModelRaw.assumptions.map((a) => {
+                      if (!a || typeof a !== "object") return null;
+                      const aa = a as Record<string, unknown>;
+                      return {
+                        id: typeof aa.id === "string" ? aa.id : "unknown_assumption",
+                        label: typeof aa.label === "string" ? aa.label : "Assumption",
+                        default_state:
+                          aa.default_state === "off" ? "off" : "on",
+                        confidence:
+                          typeof aa.confidence === "number"
+                            ? Math.max(0, Math.min(1, aa.confidence))
+                            : 0.5,
+                      };
+                    }).filter((a) => a !== null)
+                  : [],
+                cruxes: Array.isArray(simulationModelRaw.cruxes) ? simulationModelRaw.cruxes : [],
+                dependency_edges: Array.isArray(simulationModelRaw.dependency_edges)
+                  ? simulationModelRaw.dependency_edges.map((e) => {
+                      if (!e || typeof e !== "object") return null;
+                      const ee = e as Record<string, unknown>;
+                      return {
+                        from_type: ee.from_type === "crux" ? "crux" : "assumption",
+                        from_id: typeof ee.from_id === "string" ? ee.from_id : "unknown_source",
+                        to_type:
+                          ee.to_type === "claim" || ee.to_type === "decision_option"
+                            ? ee.to_type
+                            : "ranking",
+                        to_id: typeof ee.to_id === "string" ? ee.to_id : "unknown_target",
+                        weight:
+                          typeof ee.weight === "number"
+                            ? Math.max(-1, Math.min(1, ee.weight))
+                            : 0,
+                      };
+                    }).filter((e) => e !== null)
+                  : [],
+                base_outcomes:
+                  simulationModelRaw.base_outcomes && typeof simulationModelRaw.base_outcomes === "object"
+                    ? simulationModelRaw.base_outcomes
+                    : { option_ordering: [], option_confidence: [] },
+                delta_projection: Array.isArray(simulationModelRaw.delta_projection)
+                  ? simulationModelRaw.delta_projection
+                  : [],
+              }
+            : null;
+        return {
+          ...raw,
+          ...(normalizedTournament ? { tournament: normalizedTournament } : {}),
+          ...(normalizedDecisionSupport ? { decision_support: normalizedDecisionSupport } : {}),
+          ...(normalizedClaimEvidenceDiagnostics
+            ? { claim_evidence_diagnostics: normalizedClaimEvidenceDiagnostics }
+            : {}),
+          ...(normalizedSimulationModel ? { simulation_model: normalizedSimulationModel } : {}),
+          positions: normalizedPositions
+        };
       })()
     },
     revision: {
@@ -498,7 +792,7 @@ export async function assembleBundle(
     const evidenceStrictness = debateConfig?.evidence_strictness;
     // Default to "warn" if not specified and not stub mode
     const isStubMode = debateConfig?.model_pool?.[0]?.provider === "stub" ||
-      process.env.USE_REAL_MODELS !== "true";
+      process.env.USE_REAL_MODELS === "false";
     const effectiveStrictness = evidenceStrictness || (isStubMode ? "log_only" : "warn");
 
     if (effectiveStrictness === "warn") {
@@ -510,6 +804,19 @@ export async function assembleBundle(
       }));
       whatUserSaw.warnings = warnings;
     }
+  }
+
+  const outputForDisplay =
+    bundle.debate && typeof bundle.debate === "object" && "debate_output" in bundle.debate
+      ? (bundle.debate.debate_output as Record<string, unknown>)
+      : null;
+  const diagnosticsForDisplay = outputForDisplay?.claim_evidence_diagnostics;
+  if (Array.isArray(diagnosticsForDisplay) && diagnosticsForDisplay.length > 0) {
+    displayObj.expected_claim_evidence_diagnostics = true;
+  }
+  const scenarioForDisplay = outputForDisplay?.simulation_model;
+  if (scenarioForDisplay && typeof scenarioForDisplay === "object") {
+    displayObj.expected_scenario_simulator = true;
   }
 
   return bundle;

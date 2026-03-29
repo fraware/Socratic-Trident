@@ -47,8 +47,20 @@
     "requestTimeoutMs": {
       "type": "number",
       "description": "API request timeout in milliseconds",
-      "default": 30000,
-      "example": 30000
+      "default": 20000,
+      "example": 20000
+    },
+    "inquiryTimeoutMs": {
+      "type": "number",
+      "description": "Inquiry question generation timeout in milliseconds (must be >= API INQUIRY_BUDGET_MS for slow models)",
+      "default": 480000,
+      "example": 480000
+    },
+    "debateRunTimeoutMs": {
+      "type": "number",
+      "description": "Debate run timeout in milliseconds (LLM + bundle + ledger; should exceed API DEBATE_TIME_BUDGET_MS and fallbacks, typically >= 900000 for Prime / GPT-5)",
+      "default": 960000,
+      "example": 960000
     },
     "basePath": {
       "type": "string",

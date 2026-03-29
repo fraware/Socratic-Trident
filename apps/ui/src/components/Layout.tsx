@@ -1,23 +1,14 @@
 import { ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { Shield, Scale, FileCheck, Triangle } from "lucide-react";
-import { getApiHost, ENABLE_MOCK_API } from "@/lib/config";
+import { Link, NavLink } from "react-router-dom";
 import { MockApiBanner } from "@/components/MockApiBanner";
 import { SkipLink } from "@/components/SkipLink";
+import tridentLogo from "@/assets/Trident-Logo.png";
 
 interface LayoutProps {
   children: ReactNode;
 }
 
-const contracts = [
-  { icon: Shield, label: "Ask-before-answer" },
-  { icon: Scale, label: "Default dissent" },
-  { icon: FileCheck, label: "Verifiable receipts" },
-];
-
 export function Layout({ children }: LayoutProps) {
-  const apiHost = ENABLE_MOCK_API ? "mock" : getApiHost();
-
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Skip Navigation Link - must be first focusable element */}
@@ -31,9 +22,11 @@ export function Layout({ children }: LayoutProps) {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             {/* Logo and Title */}
             <Link to="/" className="flex items-center gap-3 group">
-              <div className="p-2 bg-primary rounded-lg group-hover:bg-primary/90 transition-colors">
-                <Triangle className="h-5 w-5 text-primary-foreground" />
-              </div>
+              <img
+                src={tridentLogo}
+                alt="Socratic Trident logo"
+                className="h-9 w-9 rounded-md object-contain"
+              />
               <div>
                 <h1 className="font-serif text-xl font-semibold text-foreground">
                   Socratic Trident
@@ -43,19 +36,20 @@ export function Layout({ children }: LayoutProps) {
                 </p>
               </div>
             </Link>
-
-            {/* Contracts + Env */}
-            <div className="flex flex-wrap items-center gap-2">
-              {contracts.map(({ icon: Icon, label }) => (
-                <div key={label} className="contract-badge">
-                  <Icon className="h-3 w-3" />
-                  <span>{label}</span>
-                </div>
-              ))}
-              <div className="env-chip ml-2">
-                API: {apiHost}
-              </div>
-            </div>
+            <nav className="flex items-center gap-2">
+              <NavLink
+                to="/transparency"
+                className={({ isActive }) =>
+                  `text-sm px-3 py-1.5 rounded-md transition-colors ${
+                    isActive
+                      ? "bg-accent text-accent-foreground"
+                      : "text-muted-foreground hover:text-foreground hover:bg-accent/60"
+                  }`
+                }
+              >
+                Transparency
+              </NavLink>
+            </nav>
           </div>
         </div>
       </header>
@@ -73,7 +67,7 @@ export function Layout({ children }: LayoutProps) {
               Built on epistemic integrity • All debates are cryptographically logged
             </p>
             <div className="flex items-center gap-4">
-              <span className="font-mono text-xs">v0.1.0</span>
+              <span className="font-mono text-xs">v1.2.9</span>
             </div>
           </div>
         </div>

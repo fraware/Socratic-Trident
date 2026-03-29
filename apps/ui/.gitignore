@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+playwright-report/
+test-results/
 
 # Runtime configuration (contains environment-specific values, never commit)
 public/config.json

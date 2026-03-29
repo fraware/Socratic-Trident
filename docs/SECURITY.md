@@ -5,6 +5,7 @@ This document provides security hardening guidance for deploying the Socratic Tr
 ## Overview
 
 The UI is designed with security-first principles:
+
 - Authentication tokens stored in memory only (never persisted)
 - Debug features disabled by default in production
 - Strict Content Security Policy (CSP) support
@@ -47,15 +48,16 @@ The token is accessed via `TRIDENT_AUTH_TOKEN` in `apps/ui/src/lib/config.ts` an
 
 ```typescript
 // Production: Explicit opt-in required
-ENABLE_DEBUG_PANEL = VITE_ENABLE_DEBUG_PANEL === "true"
+ENABLE_DEBUG_PANEL = VITE_ENABLE_DEBUG_PANEL === 'true';
 
 // Development: Enabled by default, can opt-out
-ENABLE_DEBUG_PANEL = VITE_ENABLE_DEBUG_PANEL !== "false"
+ENABLE_DEBUG_PANEL = VITE_ENABLE_DEBUG_PANEL !== 'false';
 ```
 
 ### Security Implications
 
 The debug panel exposes:
+
 - API request/response history
 - Version headers
 - Request IDs
@@ -99,6 +101,7 @@ if (age < CACHE_TTL_MS && age >= 0) {
 ### Testing
 
 Cache TTL enforcement is tested in `apps/ui/src/hooks/__tests__/useDebateCache.test.ts`:
+
 - Expired entries are removed
 - Valid entries are loaded
 - Clock skew (negative age) is rejected
@@ -111,7 +114,7 @@ Cache TTL enforcement is tested in `apps/ui/src/hooks/__tests__/useDebateCache.t
 Deploy the UI with the following CSP headers:
 
 ```http
-Content-Security-Policy: 
+Content-Security-Policy:
   default-src 'self';
   script-src 'self' 'unsafe-inline' 'unsafe-eval';
   style-src 'self' 'unsafe-inline';
@@ -126,25 +129,25 @@ Content-Security-Policy:
 
 ### CSP Breakdown
 
-| Directive | Value | Purpose |
-|-----------|-------|---------|
-| `default-src` | `'self'` | Default source for all resources |
-| `script-src` | `'self' 'unsafe-inline' 'unsafe-eval'` | Required for Vite HMR in dev; tighten for production |
-| `style-src` | `'self' 'unsafe-inline'` | Required for Tailwind CSS |
-| `img-src` | `'self' data: https:` | Allow images from self, data URIs, and HTTPS |
-| `font-src` | `'self' data:` | Allow fonts from self and data URIs |
-| `connect-src` | `'self' https://api.yourdomain.com https://ledger.yourdomain.com` | Restrict API calls to known endpoints |
-| `frame-ancestors` | `'none'` | Prevent clickjacking |
-| `base-uri` | `'self'` | Restrict base tag usage |
-| `form-action` | `'self'` | Restrict form submissions |
-| `upgrade-insecure-requests` | (flag) | Upgrade HTTP to HTTPS |
+| Directive                   | Value                                                             | Purpose                                              |
+| --------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- |
+| `default-src`               | `'self'`                                                          | Default source for all resources                     |
+| `script-src`                | `'self' 'unsafe-inline' 'unsafe-eval'`                            | Required for Vite HMR in dev; tighten for production |
+| `style-src`                 | `'self' 'unsafe-inline'`                                          | Required for Tailwind CSS                            |
+| `img-src`                   | `'self' data: https:`                                             | Allow images from self, data URIs, and HTTPS         |
+| `font-src`                  | `'self' data:`                                                    | Allow fonts from self and data URIs                  |
+| `connect-src`               | `'self' https://api.yourdomain.com https://ledger.yourdomain.com` | Restrict API calls to known endpoints                |
+| `frame-ancestors`           | `'none'`                                                          | Prevent clickjacking                                 |
+| `base-uri`                  | `'self'`                                                          | Restrict base tag usage                              |
+| `form-action`               | `'self'`                                                          | Restrict form submissions                            |
+| `upgrade-insecure-requests` | (flag)                                                            | Upgrade HTTP to HTTPS                                |
 
 ### Production CSP (Stricter)
 
 For production builds, use a stricter CSP:
 
 ```http
-Content-Security-Policy: 
+Content-Security-Policy:
   default-src 'self';
   script-src 'self';
   style-src 'self' 'unsafe-inline';
@@ -159,6 +162,7 @@ Content-Security-Policy:
 ```
 
 **Note**: Remove `'unsafe-inline'` and `'unsafe-eval'` from `script-src` for production. This requires:
+
 - Inlining critical CSS (or using nonce-based CSP)
 - Avoiding `eval()` and `new Function()` in production code
 
@@ -170,23 +174,23 @@ Content-Security-Policy:
 server {
     listen 443 ssl http2;
     server_name ui.yourdomain.com;
-    
+
     root /var/www/trident-ui/dist;
     index index.html;
-    
+
     # CSP Header
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://api.yourdomain.com https://ledger.yourdomain.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" always;
-    
+
     # Security Headers
     add_header X-Frame-Options "DENY" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-XSS-Protection "1; mode=block" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-    
+
     # HSTS
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
-    
+
     location / {
         try_files $uri $uri/ /index.html;
     }
@@ -228,21 +232,22 @@ Create `vercel.json`:
 #### Cloudflare Workers Example
 
 ```javascript
-addEventListener('fetch', event => {
+addEventListener('fetch', (event) => {
   event.respondWith(handleRequest(event.request));
 });
 
 async function handleRequest(request) {
   const response = await fetch(request);
   const newResponse = new Response(response.body, response);
-  
-  newResponse.headers.set('Content-Security-Policy', 
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://api.yourdomain.com https://ledger.yourdomain.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;"
+
+  newResponse.headers.set(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://api.yourdomain.com https://ledger.yourdomain.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;",
   );
   newResponse.headers.set('X-Frame-Options', 'DENY');
   newResponse.headers.set('X-Content-Type-Options', 'nosniff');
   newResponse.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  
+
   return newResponse;
 }
 ```
@@ -262,14 +267,14 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 
 ### Header Explanations
 
-| Header | Value | Purpose |
-|--------|-------|---------|
-| `X-Frame-Options` | `DENY` | Prevent clickjacking attacks |
-| `X-Content-Type-Options` | `nosniff` | Prevent MIME type sniffing |
-| `X-XSS-Protection` | `1; mode=block` | Legacy XSS protection (modern browsers use CSP) |
-| `Referrer-Policy` | `strict-origin-when-cross-origin` | Control referrer information leakage |
-| `Permissions-Policy` | `geolocation=(), microphone=(), camera=()` | Disable unnecessary browser features |
-| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains; preload` | Force HTTPS connections |
+| Header                      | Value                                          | Purpose                                         |
+| --------------------------- | ---------------------------------------------- | ----------------------------------------------- |
+| `X-Frame-Options`           | `DENY`                                         | Prevent clickjacking attacks                    |
+| `X-Content-Type-Options`    | `nosniff`                                      | Prevent MIME type sniffing                      |
+| `X-XSS-Protection`          | `1; mode=block`                                | Legacy XSS protection (modern browsers use CSP) |
+| `Referrer-Policy`           | `strict-origin-when-cross-origin`              | Control referrer information leakage            |
+| `Permissions-Policy`        | `geolocation=(), microphone=(), camera=()`     | Disable unnecessary browser features            |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains; preload` | Force HTTPS connections                         |
 
 ## Dependency Security
 
@@ -301,6 +306,7 @@ Add to your CI pipeline:
 ### Package Review
 
 Before merging dependencies, review:
+
 - Package maintainer reputation
 - Recent update frequency
 - Known vulnerabilities (check npm advisories)
@@ -314,6 +320,7 @@ Before merging dependencies, review:
 **Never commit sensitive values to version control.**
 
 Use environment variables for:
+
 - `VITE_TRIDENT_AUTH_TOKEN`: API authentication token
 - `VITE_TRIDENT_API_BASE_URL`: Backend API URL
 - `VITE_TRIDENT_LEDGER_BASE_URL`: Ledger service URL
@@ -349,6 +356,7 @@ All `VITE_*` variables are injected at build time and included in the client bun
 ### Token Exposure
 
 If `VITE_TRIDENT_AUTH_TOKEN` is exposed:
+
 1. Rotate the token immediately in the backend
 2. Update the token in deployment secrets
 3. Redeploy the UI
@@ -357,6 +365,7 @@ If `VITE_TRIDENT_AUTH_TOKEN` is exposed:
 ### CSP Violations
 
 If CSP blocks legitimate resources:
+
 1. Check browser console for violation reports
 2. Update CSP header to allow required sources
 3. Use `report-uri` to collect violation reports
@@ -365,6 +374,7 @@ If CSP blocks legitimate resources:
 ### Cache Issues
 
 If cache TTL is not enforced:
+
 1. Clear all localStorage entries
 2. Verify `CACHE_TTL_MS` is correctly configured
 3. Test cache expiration logic

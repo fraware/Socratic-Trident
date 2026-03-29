@@ -82,6 +82,8 @@ describe("judgeDebateOutput", () => {
     expect(result.scores.revision_readiness.score).toBeGreaterThanOrEqual(0);
     expect(result.scores.overall.score).toBeGreaterThanOrEqual(0);
     expect(result.scores.overall.score).toBeLessThanOrEqual(100);
+    expect(result.claim_evidence_diagnostics).toHaveLength(1);
+    expect(result.claim_evidence_diagnostics[0]?.claim_id).toBe("claim_1");
     expect(result.judge_metadata.judge_version).toBe("1.0.0");
   });
 
@@ -152,6 +154,7 @@ describe("judgeDebateOutput", () => {
 
     expect(result.scores.evidence_coverage.metrics.decoy_citation_rate).toBeGreaterThan(0);
     expect(result.scores.evidence_coverage.metrics.decoy_citations).toContain("decoy_1");
+    expect(result.claim_evidence_diagnostics[0]?.dimensions.citation_integrity).toBeLessThan(50);
     // Decoy citations should heavily penalize the score
     expect(result.scores.evidence_coverage.score).toBeLessThan(50);
   });

@@ -6,6 +6,8 @@ Rules:
 •	Must list at least 3 cruxes (hinges) that, if resolved, would change which position is best.
 •	Must give "minimal answer" in <= 120 words.
 •	Must propose next questions to ask the user.
+•	Next questions must be concrete and decision-relevant (include measurable threshold, scenario, or assumption to test).
+•	Avoid generic wording and avoid repeating boilerplate across questions.
 
 USER
 Task: Produce a synthesis that identifies common ground, cruxes/hinges, and the minimal answer with explicit caveats.

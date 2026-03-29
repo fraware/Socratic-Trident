@@ -15,10 +15,12 @@
     "build": "npx tsc -p tsconfig.json",
     "typecheck": "npx tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "lint": "node -e \"console.log('model-providers lint stub')\""
+    "test:live": "vitest run test/prime-intellect.live.test.ts",
+    "lint": "eslint . --ext .ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.2",
+    "jsonrepair": "^3.13.3",
     "openai": "^4.67.0"
   },
   "devDependencies": {

@@ -19,6 +19,8 @@ model Session {
   created_at      DateTime @default(now())
   inquiry_questions Json?  // Array<{ q_id: string, text: string, category?: string }>
   inquiry_answers Json?   // Array<{ q_id: string, answer: string, source: string }>
+  /// Archived bundles keyed by commitment.bundle_hash (previous runs) for revision lineage / parent fetch
+  bundles_by_hash Json?
   status          String   @default("active") // "active" | "completed" | "archived"
   
   artifacts       Artifact[]

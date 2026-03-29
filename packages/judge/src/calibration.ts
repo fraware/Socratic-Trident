@@ -2,7 +2,7 @@
  * Judge calibration harness: anchors and stability checks.
  */
 
-import type { CalibrationAnchor, JudgeResult, JudgeScores } from "./types.js";
+import type { CalibrationAnchor, JudgeResult } from "./types.js";
 import { judgeDebateOutput } from "./judge.js";
 
 /**

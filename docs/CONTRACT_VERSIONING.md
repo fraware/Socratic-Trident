@@ -5,12 +5,14 @@ This document defines the versioning policy for Socratic Trident API and schema 
 ## Version Format
 
 ### API Version (`X-API-Version`)
+
 - **Format**: Semantic versioning (e.g., `1.0.0`, `1.1.0`, `2.0.0`)
 - **Major** (X.0.0): Breaking changes
 - **Minor** (x.Y.0): New features, additive optional fields
 - **Patch** (x.y.Z): Bug fixes, non-breaking changes
 
 ### Schema Version (`X-Schemas-Version`)
+
 - **Format**: Comma-separated list with optional minor version (e.g., `rb.v1`, `rb.v1.1`, `receipt.v1`)
 - **Major** (v1 → v2): Breaking changes only
 - **Minor** (v1 → v1.1): Additive optional fields, new optional nested objects
@@ -25,6 +27,7 @@ This document defines the versioning policy for Socratic Trident API and schema 
 ### Schema Major Version Bump (rb.v1 → rb.v2)
 
 **Only for breaking changes:**
+
 - Removing a required field
 - Adding a required field (without default)
 - Changing field types (string → number, array → object)
@@ -35,6 +38,7 @@ This document defines the versioning policy for Socratic Trident API and schema 
 ### Schema Minor Version Bump (rb.v1 → rb.v1.1)
 
 **For additive optional changes:**
+
 - Adding optional fields to existing objects
 - Adding new optional nested objects
 - Adding new enum values (if clients handle unknown values gracefully)
@@ -42,6 +46,7 @@ This document defines the versioning policy for Socratic Trident API and schema 
 - Adding new optional endpoints or response fields
 
 **Examples of minor version bumps:**
+
 - Adding `tournament` field to `debate_output` (optional)
 - Adding `rounds` array to `debate_output` (optional)
 - Adding `argument_graph` to `debate_output` (optional)
@@ -76,11 +81,13 @@ The UI uses three compatibility levels:
 ### Backwards Compatibility Guarantees
 
 **Schema Minor Versions (v1 → v1.1):**
+
 - Old bundles (`rb.v1`) remain valid
 - New bundles (`rb.v1.1`) can be rendered by old UI (missing fields ignored)
 - UI degrades gracefully when optional fields are missing
 
 **Schema Major Versions (v1 → v2):**
+
 - Breaking changes require UI update
 - Old bundles may not validate against new schema
 - New bundles may not render in old UI
@@ -106,18 +113,19 @@ The UI parses schema versions to extract major and minor components:
 if (receivedMajor === expectedMajor) {
   // Minor version difference → warn (not block)
   if (receivedMinor !== expectedMinor) {
-    return { level: "warn", reason: "Schema minor version upgrade" };
+    return { level: 'warn', reason: 'Schema minor version upgrade' };
   }
-  return { level: "ok" };
+  return { level: 'ok' };
 }
 
 // Major version mismatch → block
-return { level: "block", reason: "Schema major version mismatch" };
+return { level: 'block', reason: 'Schema major version mismatch' };
 ```
 
 ## Version Header Format
 
 ### Current Format
+
 ```
 X-API-Version: 1.1.0
 X-Schemas-Version: rb.v1.1,receipt.v1
@@ -126,24 +134,28 @@ X-Schemas-Version: rb.v1.1,receipt.v1
 ### Examples
 
 **Initial release:**
+
 ```
 X-API-Version: 1.0.0
 X-Schemas-Version: rb.v1,receipt.v1
 ```
 
 **After adding tournament field (minor bump):**
+
 ```
 X-API-Version: 1.1.0
 X-Schemas-Version: rb.v1.1,receipt.v1
 ```
 
 **After adding multi-round support (minor bump):**
+
 ```
 X-API-Version: 1.2.0
 X-Schemas-Version: rb.v1.2,receipt.v1
 ```
 
 **After breaking change (major bump):**
+
 ```
 X-API-Version: 2.0.0
 X-Schemas-Version: rb.v2,receipt.v1
@@ -173,6 +185,7 @@ X-Schemas-Version: rb.v2,receipt.v1
 ### Compatibility Matrix Tests
 
 Tests ensure:
+
 - UI can render bundles from previous minor schema versions
 - Contract tests ensure server advertises correct versions
 - Old fixtures still verify against current schema
@@ -197,6 +210,7 @@ Tests ensure:
 ### Example 1: Adding Tournament Field (Minor Bump)
 
 **Schema Change:**
+
 ```json
 {
   "debate_output": {
@@ -211,11 +225,13 @@ Tests ensure:
 ```
 
 **Version Bump:**
+
 - Schema: `rb.v1` → `rb.v1.1`
 - API: `1.0.0` → `1.1.0`
 - Header: `X-Schemas-Version: rb.v1.1,receipt.v1`
 
 **Compatibility:**
+
 - Old bundles (`rb.v1`) still valid
 - New bundles (`rb.v1.1`) render in old UI (tournament field ignored)
 - UI shows `warn` when receiving `rb.v1.1` but expecting `rb.v1`
@@ -223,6 +239,7 @@ Tests ensure:
 ### Example 2: Breaking Change (Major Bump)
 
 **Schema Change:**
+
 ```json
 {
   "debate_output": {
@@ -235,11 +252,13 @@ Tests ensure:
 ```
 
 **Version Bump:**
+
 - Schema: `rb.v1.1` → `rb.v2`
 - API: `1.1.0` → `2.0.0`
 - Header: `X-Schemas-Version: rb.v2,receipt.v1`
 
 **Compatibility:**
+
 - Old bundles (`rb.v1.1`) invalid against new schema
 - New bundles (`rb.v2`) block rendering in old UI
 - UI shows `block` when receiving `rb.v2` but expecting `rb.v1`

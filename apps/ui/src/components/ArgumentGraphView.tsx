@@ -14,9 +14,11 @@ import type { ArgumentGraph, GraphNode, GraphEdge } from "@/lib/types";
 
 interface ArgumentGraphViewProps {
   graph: ArgumentGraph;
+  /** When true, render graph body only (e.g. inside DebateResultsSection). */
+  embedded?: boolean;
 }
 
-export function ArgumentGraphView({ graph }: ArgumentGraphViewProps) {
+export function ArgumentGraphView({ graph, embedded = false }: ArgumentGraphViewProps) {
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
 
   const toggleNode = (nodeId: string) => {
@@ -188,23 +190,29 @@ export function ArgumentGraphView({ graph }: ArgumentGraphViewProps) {
     );
   };
 
+  const body = (
+    <div className="space-y-4">
+      {Array.from(nodesByPosition.entries()).map(([positionId, nodes]) => (
+        <div key={positionId}>
+          <h3 className="font-semibold mb-2">Position: {positionId}</h3>
+          <div className="space-y-1">
+            {nodes.map(renderNode)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
+  if (embedded) {
+    return body;
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Argument Graph</CardTitle>
       </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {Array.from(nodesByPosition.entries()).map(([positionId, nodes]) => (
-            <div key={positionId}>
-              <h3 className="font-semibold mb-2">Position: {positionId}</h3>
-              <div className="space-y-1">
-                {nodes.map(renderNode)}
-              </div>
-            </div>
-          ))}
-        </div>
-      </CardContent>
+      <CardContent>{body}</CardContent>
     </Card>
   );
 }

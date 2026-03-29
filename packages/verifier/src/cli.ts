@@ -4,7 +4,6 @@
  * Verifies bundles, receipts, disclosed leaves, and revision chains.
  */
 
-import { readFileSync } from "node:fs";
 import {
   verifyReceipt,
   verifyDisclosedLeavesFile,
@@ -101,6 +100,7 @@ function main() {
           process.exit(1);
         }
       }
+        break;
 
       case "disclosed": {
         const filePath = options.file;
@@ -124,6 +124,7 @@ function main() {
           process.exit(1);
         }
       }
+        break;
 
       case "revision": {
         const parentPath = options.parent;
@@ -151,6 +152,7 @@ function main() {
           process.exit(1);
         }
       }
+        break;
 
       default: {
         console.error(`Error: Unknown command: ${command}`);

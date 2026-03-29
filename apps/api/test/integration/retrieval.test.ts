@@ -6,6 +6,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
 
 const API_URL = process.env.TRIDENT_API_BASE_URL || "http://localhost:4000";
+const FAST_MODE = process.env.INTEGRATION_FAST_MODE !== "false";
+const itFull = FAST_MODE ? it.skip : it;
 
 /**
  * Helper to make API requests.
@@ -45,14 +47,14 @@ async function createCompleteSession(query: string): Promise<string> {
   return sessionId;
 }
 
-describe("Retrieval Integration Tests", () => {
+describe.sequential("Retrieval Integration Tests", () => {
   beforeAll(async () => {
     try {
       const healthCheck = await apiRequest("GET", "/health");
       if (healthCheck.status !== 200) {
         throw new Error("API health check failed");
       }
-    } catch (error) {
+    } catch {
       throw new Error(`API not available at ${API_URL}. Start the API server before running integration tests.`);
     }
   });
@@ -92,7 +94,7 @@ describe("Retrieval Integration Tests", () => {
       expect(Array.isArray(pack.provided)).toBe(true);
     });
 
-    it("provenance fields are correct in retrieved evidence", async () => {
+    itFull("provenance fields are correct in retrieved evidence", async () => {
       const sessionId = await createCompleteSession("Test query");
 
       const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
@@ -150,7 +152,7 @@ describe("Retrieval Integration Tests", () => {
       expect(retrieved.length).toBeLessThanOrEqual(2);
     });
 
-    it("domain_allowlist is applied", async () => {
+    itFull("domain_allowlist is applied", async () => {
       const sessionId = await createCompleteSession("Test query");
 
       const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
@@ -207,7 +209,7 @@ describe("Retrieval Integration Tests", () => {
   });
 
   describe("evidence pack structure", () => {
-    it("evidence pack has correct structure with retrieval", async () => {
+    itFull("evidence pack has correct structure with retrieval", async () => {
       const sessionId = await createCompleteSession("Test query");
 
       const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
