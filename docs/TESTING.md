@@ -1,5 +1,13 @@
 # Testing Guide
 
+**Purpose**: Define the recommended testing order, commands, and the test matrix used for local development, CI, and release gating.
+
+**Audience**: Developers and operators running tests locally or validating deployments.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `docs/STAGE_SMOKE.md`, `docs/CONTRACT_VERSIONING.md`, `.github/workflows/ci.yml`.
+
 Canonical testing references for local development, CI, and release gating.
 
 ## Recommended Order

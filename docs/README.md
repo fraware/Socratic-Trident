@@ -1,42 +1,52 @@
 # Documentation Index
 
-This index defines which docs are authoritative and where to go for each task.
+This index is the canonical map of first-party engineering documentation in this repository. It is organized by audience and task, and it explicitly identifies the source of truth for each topic.
 
-## Start Here
+## Start here (most people)
 
-- `docs/RUNBOOK.md` - Canonical operational guide (local setup, services, testing, verification, release gates)
-- `README.md` - Project overview and architecture
-- `DATABASE_SETUP.md` - Postgres topology and connection strings across local workflows
+- **Operations source of truth**: `docs/RUNBOOK.md` (local setup, running services, testing, verification, troubleshooting)
+- **Project overview**: `README.md` (what it is, architecture, pointers)
+- **Database topology / ports**: `DATABASE_SETUP.md` (compose variants and connection strings)
 
-## Development
+## Day-to-day development
 
-- `docs/LOCAL_DEVELOPMENT.md` - Day-to-day local development setup
-- `docs/LLM_BUILD_AFTER_CHANGES.md` - Build workflow for model-related changes
-- `docs/SCHEMA_MANAGEMENT.md` - Schema lifecycle and update process
+- **Local development workflow**: `docs/LOCAL_DEVELOPMENT.md`
+- **Schema lifecycle (how to change schemas safely)**: `docs/SCHEMA_MANAGEMENT.md`
 
-## Testing and Quality
+## Testing, verification, and release gates
 
-- `docs/TESTING.md` - Testing matrix and command reference
-- `docs/STAGE_SMOKE.md` - Deployed stack smoke test procedure
-- `docs/GAME_DAY.md` - Failure scenarios and resilience exercises
-- `docs/TROUBLESHOOTING_UI.md` - UI-specific troubleshooting
+- **Test matrix + commands**: `docs/TESTING.md`
+- **Stage smoke checklist (deployed stack)**: `docs/STAGE_SMOKE.md`
+- **Failure scenarios / resilience exercises**: `docs/GAME_DAY.md`
+- **UI troubleshooting**: `docs/TROUBLESHOOTING_UI.md`
 
-## Deployment and Operations
+## Deployment and operations
 
-- `docs/DEPLOY_PILOT.md` - Pilot deployment
-- `docs/DEPLOY_UI.md` - UI deployment guidance
-- `docs/DEPLOY_VERCEL.md` - Vercel deployment for `apps/ui`
-- `docs/OBSERVABILITY.md` - Metrics/logging operational guidance
-- `docs/SECURITY.md` - Security model and reporting
-- `docs/KEY_MANAGEMENT.md` - Key lifecycle practices
+- **Pilot deployment**: `docs/DEPLOY_PILOT.md`
+- **UI deployment (general)**: `docs/DEPLOY_UI.md`
+- **UI deployment (Vercel for `apps/ui`)**: `docs/DEPLOY_VERCEL.md`
 
-## Specs and Contracts
+## Observability (two different layers)
 
-- `packages/spec/openapi.yaml` - API contract source of truth
-- `packages/spec/ui-contract/README.md` - UI contract quick start
-- `docs/CONTRACT_VERSIONING.md` - Contract versioning policy
-- `docs/SCHEMA_VERSIONING.md` - Schema versioning policy
+- **API structured logs, metrics, readiness, alerting hooks**: `docs/API_OBSERVABILITY.md`
+- **UI privacy-safe analytics and event allowlists**: `docs/OBSERVABILITY.md`
 
-## Notes and Historical Material
+## Security and key management
 
-- `docs/adr/` - Architecture decision records
+- **Security model + reporting**: `docs/SECURITY.md`
+- **Key lifecycle and operational practices**: `docs/KEY_MANAGEMENT.md`
+
+## Specs, contracts, and versioning
+
+- **API contract (canonical)**: `packages/spec/openapi.yaml`
+- **UI integration contract artifacts (OpenAPI + schemas)**: `packages/spec/ui-contract/` (see `packages/spec/ui-contract/README.md`)
+- **Contract versioning policy**: `docs/CONTRACT_VERSIONING.md`
+- **Schema versioning policy**: `docs/SCHEMA_VERSIONING.md`
+
+## Product / architecture specs
+
+- **Decision intelligence implementation spec**: `docs/DECISION_INTELLIGENCE_IMPLEMENTATION_SPEC.md`
+
+## Repository notes
+
+- **This repo does not currently track ADRs**. If ADRs are introduced, create `docs/adr/` and add an index entry here.

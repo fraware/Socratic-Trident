@@ -1,5 +1,13 @@
 # Local Development Setup
 
+**Purpose**: Day-to-day developer workflow for building, running, and iterating locally.
+
+**Audience**: Developers working in the monorepo.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `docs/TESTING.md`, `DATABASE_SETUP.md`, `apps/api/README.md`, `apps/ui/README.md`.
+
 Canonical references:
 
 - `docs/RUNBOOK.md` for full operational workflows

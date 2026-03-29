@@ -1,5 +1,13 @@
 # Pilot Deployment Guide
 
+**Purpose**: Deploy Socratic Trident to a single VM using Docker Compose + Nginx reverse proxy, with a hardened pilot posture.
+
+**Audience**: Operators and infra engineers deploying a pilot stack.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `DATABASE_SETUP.md`, `docs/SECURITY.md`, `docs/KEY_MANAGEMENT.md`, `docs/STAGE_SMOKE.md`.
+
 This guide covers deploying Socratic Trident to a single VM using Docker Compose with an Nginx reverse proxy.
 
 ## Architecture Overview

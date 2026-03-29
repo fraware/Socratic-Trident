@@ -31,7 +31,7 @@ const result = await judgeDebateOutput({
 }, {
   useLLM: true, // Optional: use LLM for nuanced scoring
   modelProvider: "openai",
-  model: "gpt-4o-mini"
+  model: "<model-name>"
 });
 
 console.log(result.scores.overall.score); // 0-100

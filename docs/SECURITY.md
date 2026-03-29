@@ -1,6 +1,14 @@
 # Security Guide for Pilot Deployment
 
-This document provides security hardening guidance for deploying the Socratic Trident UI in production environments.
+**Purpose**: Provide security hardening guidance for deploying Socratic Trident in pilot/production environments, with concrete “safe defaults” and operator checklists.
+
+**Audience**: Operators, infra engineers, and developers shipping pilot deployments.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/KEY_MANAGEMENT.md`, `docs/DEPLOY_PILOT.md`, `docs/RUNBOOK.md`, `apps/api/README.md`.
+
+This document provides security hardening guidance for deploying Socratic Trident in production environments.
 
 ## Overview
 

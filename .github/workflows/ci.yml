@@ -36,6 +36,23 @@ jobs:
       - name: Format Check
         run: pnpm format:check
 
+  docs-links:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check markdown links (first-party docs)
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: >
+            --verbose
+            --no-progress
+            --accept '200,429'
+            --exclude-path 'openssl-3.6.0/**'
+            --exclude-path 'docs/reports/**'
+            -- README.md CHANGELOG.md DATABASE_SETUP.md docs/**/*.md apps/**/README.md packages/**/README.md
+
   typecheck:
     runs-on: ubuntu-latest
     steps:

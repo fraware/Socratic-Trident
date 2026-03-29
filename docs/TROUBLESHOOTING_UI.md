@@ -1,5 +1,13 @@
 # UI Troubleshooting Guide
 
+**Purpose**: Fast diagnosis and fixes for common UI integration problems (connectivity, config, contract mismatch) when running locally or against a pilot/stage stack.
+
+**Audience**: Developers and operators supporting the UI.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `docs/LOCAL_DEVELOPMENT.md`, `docs/DEPLOY_UI.md`, `docs/STAGE_SMOKE.md`.
+
 ## Network Error: "Connection failed - Failed to fetch"
 
 ### Problem

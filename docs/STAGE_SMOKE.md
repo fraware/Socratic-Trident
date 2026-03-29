@@ -1,5 +1,13 @@
 # Stage Smoke Test
 
+**Purpose**: Validate a deployed pilot stack end-to-end (contract tests, E2E tests, receipt verification) against a live deployment.
+
+**Audience**: Operators and engineers validating a stage/pilot environment.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `docs/TESTING.md`, `docs/DEPLOY_PILOT.md`, `docs/CONTRACT_VERSIONING.md`.
+
 The stage smoke test validates a deployed pilot stack end-to-end to ensure it's working correctly. It runs contract tests, E2E tests, and receipt verification against a live deployment.
 
 ## Overview

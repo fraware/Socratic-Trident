@@ -67,7 +67,7 @@ if (bundleVersion !== 'rb.v1' || receiptVersion !== 'receipt.v1') {
 
 ## Endpoints
 
-See `../UI_INTEGRATION_CONTRACT.md` for complete endpoint documentation.
+See `openapi.yaml` for the complete endpoint documentation.
 
 ### Core Endpoints
 
@@ -117,7 +117,7 @@ The bundle contains these UI-reliant paths:
 - `bundle.evidence_context.pack.retrieved[]` - Retrieved evidence
 - `bundle.display.what_user_saw.warnings[]` - Warnings (when `evidence_strictness=warn`)
 
-See `../UI_INTEGRATION_CONTRACT.md` for complete bundle structure documentation.
+See `bundle.schema.json` and `receipt.schema.json` for the complete bundle/receipt structure documentation.
 
 ## Versioning
 

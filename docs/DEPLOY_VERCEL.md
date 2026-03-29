@@ -1,5 +1,10 @@
 # Deploying on Vercel (and what must run elsewhere)
 
+**Purpose**: Explain how to host the Vite UI on Vercel, and what components must be hosted elsewhere.
+**Audience**: Operators and frontend engineers deploying `apps/ui`.
+**Last reviewed**: 2026-03-29.
+**Related**: `docs/DEPLOY_UI.md`, `docs/DEPLOY_PILOT.md`, `docs/RUNBOOK.md`, `apps/ui/README.md`.
+
 ## What Vercel is good for here
 
 - **The UI** (`apps/ui`): static Vite build, CDN, SPA routing. This repo includes a root `vercel.json` that builds with Turborepo and serves `apps/ui/dist`.

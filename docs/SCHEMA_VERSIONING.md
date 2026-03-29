@@ -1,5 +1,13 @@
 # Schema Versioning and Compatibility
 
+**Purpose**: Define how schema versions are encoded, compared, and enforced between API and UI, including UI behavior on mismatches.
+
+**Audience**: API and UI engineers maintaining contracts and compatibility logic.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/CONTRACT_VERSIONING.md`, `docs/SCHEMA_MANAGEMENT.md`, `packages/spec/ui-contract/`, `apps/ui/src/lib/config.ts`.
+
 This document describes how schema versions are managed and how the UI handles version compatibility.
 
 ## Version Headers

@@ -1,5 +1,13 @@
 # Game Day: Pilot Failure Scenarios
 
+**Purpose**: Provide reproducible failure scenarios to validate resilience and fail-closed behavior in pilot deployments.
+
+**Audience**: Operators and engineers running Game Day exercises.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `docs/STAGE_SMOKE.md`, `docs/TROUBLESHOOTING_UI.md`, `docs/SECURITY.md`.
+
 This document describes reproducible failure scenarios for testing pilot deployment resilience and UI fail-closed behavior.
 
 ## Overview

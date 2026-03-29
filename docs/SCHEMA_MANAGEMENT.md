@@ -1,5 +1,13 @@
 # Schema Management and Versioning
 
+**Purpose**: Define how schemas/contracts are authored, updated, validated, and shipped to prevent API/UI drift.
+
+**Audience**: API and UI engineers making schema or contract changes.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/CONTRACT_VERSIONING.md`, `docs/SCHEMA_VERSIONING.md`, `packages/spec/openapi.yaml`, `packages/spec/ui-contract/`, `packages/spec/test/contract.spec.ts`.
+
 This document describes how schemas are managed to prevent drift between UI and backend.
 
 ## Single Source of Truth

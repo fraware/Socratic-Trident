@@ -1,5 +1,13 @@
 # API observability (structured logs, metrics, alerts)
 
+**Purpose**: Describe the API's structured logs, metrics endpoint, readiness checks, and in-process alert signals.
+
+**Audience**: Operators and backend engineers running `@trident/api`.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/RUNBOOK.md`, `docs/OBSERVABILITY.md`, `docs/DEPLOY_PILOT.md`, `apps/api/README.md`.
+
 The `@trident/api` service emits **JSON-friendly structured logs** (via Fastify/pino), exposes **`GET /metrics`** (JSON or Prometheus text), and may log **`ops.alert.candidate`** lines when in-process thresholds are crossed.
 
 ## Structured log fields

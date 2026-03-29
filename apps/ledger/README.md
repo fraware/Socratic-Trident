@@ -6,6 +6,13 @@ A minimal file-backed transparency log for Socratic Trident.
 
 The ledger service provides an append-only transparency log that stores commitment records and generates Signed Tree Heads (STH) and inclusion proofs. It implements the transparency log invariants defined in `packages/spec/invariants.md`.
 
+## Documentation
+
+- `docs/README.md` - canonical documentation map
+- `docs/RUNBOOK.md` - operational workflows (run locally, test, verify)
+- `docs/KEY_MANAGEMENT.md` - operator key lifecycle for pilot deployments
+- `docs/SECURITY.md` - security guidance
+
 ## Features
 
 - **Append-only log**: Stores commitment records in `data/log.jsonl`

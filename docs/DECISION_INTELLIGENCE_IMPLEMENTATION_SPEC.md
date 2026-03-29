@@ -1,5 +1,10 @@
 # Decision Intelligence Implementation Spec
 
+**Purpose**: Implementation-focused spec for high-value UI decision-intelligence capabilities, aligned with contract-first and fail-closed behavior.
+**Audience**: Product engineers and platform engineers implementing UI modules and contract changes.
+**Last reviewed**: 2026-03-29.
+**Related**: `docs/README.md`, `docs/SCHEMA_MANAGEMENT.md`, `docs/CONTRACT_VERSIONING.md`, `packages/spec/ui-contract/`.
+
 ## Purpose
 
 Define a state-of-the-art implementation plan for five high-value UI capabilities:

@@ -1,8 +1,14 @@
 # Socratic Trident Runbook
 
-**Single source of truth for all operational workflows.**
+**Purpose**: Single source of truth for operational workflows (local dev, testing, verification, deployment validation).
 
-This runbook provides step-by-step instructions for all common tasks. Every command has been tested in CI or verified in production use.
+**Audience**: Developers and operators running Socratic Trident.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/README.md`, `docs/TESTING.md`, `DATABASE_SETUP.md`, `docs/STAGE_SMOKE.md`.
+
+This runbook provides step-by-step instructions for all common tasks. Every command is intended to be CI-backed or production-verified; when that is not true, the relevant section must say so explicitly.
 
 ## Table of Contents
 
@@ -298,7 +304,7 @@ STAGE_SMOKE_API_URL=https://api.example.com pnpm --filter @trident/spec test
    - Tests deployed API endpoints (skips automatically when env vars not set)
    - Validates live API responses against schemas
 
-**Fixture Requirements**: All bundle fixtures must include `meta` object, proper `evidence_context.pack` structure (`provided`, `retrieved`, `decoy`), and conform to schema patterns. See `packages/spec/FIXTURE_UPDATE_GUIDE.md` for details.
+**Fixture Requirements**: All bundle fixtures must include `meta` object, proper `evidence_context.pack` structure (`provided`, `retrieved`, `decoy`), and conform to schema patterns. See `packages/spec/README.md` for the canonical checklist and `packages/spec/fixtures/` for examples.
 
 **Verification**: Both commands are run in CI.
 

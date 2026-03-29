@@ -1,5 +1,13 @@
 # UI Deployment Guide
 
+**Purpose**: Deploy the Vite UI (`apps/ui`) safely, with a clear separation between build-time and runtime configuration.
+
+**Audience**: Operators and frontend engineers deploying the UI.
+
+**Last reviewed**: 2026-03-29.
+
+**Related**: `docs/DEPLOY_PILOT.md`, `docs/DEPLOY_VERCEL.md`, `docs/SECURITY.md`, `apps/ui/README.md`.
+
 This guide provides step-by-step instructions for deploying the Socratic Trident UI to production environments.
 
 ## Overview
