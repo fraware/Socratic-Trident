@@ -40,6 +40,53 @@ function getQuestionId(q: InquiryQuestion): string {
   return q.id || q.q_id || "";
 }
 
+/** Body text as shown in API responses (uses `text` from inquiry.ts). */
+export function getInquiryQuestionBodyText(q: InquiryQuestion): string {
+  const t = q.prompt || q.question || (typeof q.text === "string" ? q.text : "");
+  return (t || "").trim() || "this question";
+}
+
+function getAnswerTypeRaw(q: InquiryQuestion): string {
+  const t = q.answer_type;
+  return typeof t === "string" ? t : "text";
+}
+
+function isOtherChoice(value: string): boolean {
+  return /\bother\b|\bcustom\b|something else/i.test(value);
+}
+
+/** Whether the stored answer string satisfies the question type (required path). */
+export function isInquiryAnswerSatisfied(q: InquiryQuestion, raw: string | undefined): boolean {
+  const v = (raw ?? "").trim();
+  if (!v) return false;
+  const at = getAnswerTypeRaw(q);
+  if (at === "multi_choice") {
+    return v.split("||").some((s) => s.trim().length > 0);
+  }
+  if (at === "choice_with_detail") {
+    try {
+      const o = JSON.parse(v) as { c?: unknown; d?: unknown };
+      if (!(typeof o.c === "string" && o.c.trim().length > 0)) return false;
+      if (isOtherChoice(o.c)) {
+        return typeof o.d === "string" && o.d.trim().length > 0;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (at === "number") {
+    return !Number.isNaN(Number(v));
+  }
+  if (at === "date") {
+    return v.length >= 4;
+  }
+  if (at === "likert_5") {
+    return /^[1-5]$/.test(v) || v.length > 0;
+  }
+  return true;
+}
+
 /**
  * Check if a question is required
  */
@@ -63,7 +110,8 @@ export function assertInquiryComplete(
   const requiredQuestions = questions.filter(isRequired);
   const unanswered = requiredQuestions.filter((q) => {
     const id = getQuestionId(q);
-    return !id || !answerMap[id]?.trim();
+    if (!id) return true;
+    return !isInquiryAnswerSatisfied(q, answerMap[id]);
   });
 
   if (unanswered.length > 0) {
@@ -73,6 +121,39 @@ export function assertInquiryComplete(
       `${unanswered.length} required question(s) unanswered: [${ids}]`
     );
   }
+}
+
+/** User-facing summary for toasts (short labels for unanswered required questions). */
+export function getInquiryIncompleteSummary(
+  questions: InquiryQuestion[],
+  answers: Record<string, string> | InquiryAnswer[]
+): string {
+  const answerMap: Record<string, string> = Array.isArray(answers)
+    ? answers.reduce((acc, a) => ({ ...acc, [a.q_id]: a.answer }), {})
+    : answers;
+
+  const requiredQuestions = questions.filter(isRequired);
+  const unanswered = requiredQuestions.filter((q) => {
+    const id = getQuestionId(q);
+    if (!id) return true;
+    return !isInquiryAnswerSatisfied(q, answerMap[id]);
+  });
+
+  if (unanswered.length === 0) return "";
+
+  const labels = unanswered.map((q) => {
+    const body = getInquiryQuestionBodyText(q);
+    const short = body.length > 48 ? `${body.slice(0, 45)}…` : body;
+    return short;
+  });
+
+  const n = unanswered.length;
+  const list =
+    labels.length <= 2
+      ? labels.join(" and ")
+      : `${labels.slice(0, 2).join(", ")} and ${n - 2} more`;
+
+  return `${n} required ${n === 1 ? "answer" : "answers"} left — ${list}`;
 }
 
 /**
@@ -104,7 +185,7 @@ export function getUnansweredCount(
   const requiredQuestions = questions.filter(isRequired);
   const answered = requiredQuestions.filter((q) => {
     const id = getQuestionId(q);
-    return id && answerMap[id]?.trim();
+    return id && isInquiryAnswerSatisfied(q, answerMap[id]);
   }).length;
 
   return {

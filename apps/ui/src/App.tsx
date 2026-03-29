@@ -9,6 +9,7 @@ import NewSessionPage from "./pages/NewSession";
 import InquiryPage from "./pages/InquiryPage";
 import DebatePage from "./pages/DebatePage";
 import HealthCheckPage from "./pages/HealthCheck";
+import TransparencyPage from "./pages/TransparencyPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -27,6 +28,7 @@ const App = () => {
             <Routes>
               <Route path="/" element={<NewSessionPage />} />
               <Route path="/health" element={<HealthCheckPage />} />
+              <Route path="/transparency" element={<TransparencyPage />} />
               <Route path="/s/:sessionId/inquiry" element={<InquiryPage />} />
               <Route path="/s/:sessionId/debate" element={<DebatePage />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

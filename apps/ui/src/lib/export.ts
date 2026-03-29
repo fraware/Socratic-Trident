@@ -7,10 +7,19 @@
  */
 
 import JSZip from "jszip";
-import type { ResponseBundle, CommitReceipt, Position, Synthesis, EvidenceItem } from "./types";
+import type {
+  ResponseBundle,
+  CommitReceipt,
+  Position,
+  Synthesis,
+  EvidenceItem,
+  DecisionSupport,
+} from "./types";
+import { getCruxDisplayText } from "./synthesisCrux";
 import { UI_EXPECTED_VERSIONS } from "./config";
 import { getLastVersionHeaders } from "./api";
 import type { FullVerificationResult } from "./verifier-shim";
+import tridentLogo from "@/assets/Trident-Logo.png";
 
 // ============================================
 // Types
@@ -215,6 +224,7 @@ export function generatePlainText(
 ): string {
   const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
   const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
+  const decisionSupport = bundle.debate?.debate_output?.decision_support as DecisionSupport | undefined;
   const bundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash;
   // Use provided timestamp or placeholder for determinism
   const exportedAt = exportTimestamp || "[EXPORT_TIMESTAMP]";
@@ -235,13 +245,28 @@ export function generatePlainText(
     }
     if (synthesis.cruxes?.length) {
       text += `Key Cruxes:\n${synthesis.cruxes.map((c) => {
-        const cruxText = typeof c === "string" ? c : c?.text || "";
+        const cruxText = getCruxDisplayText(c);
         return `  • ${cruxText}`;
       }).join("\n")}\n\n`;
     }
     if (synthesis.next_questions?.length) {
       text += `Questions for Further Inquiry:\n${synthesis.next_questions.map((q) => `  • ${q}`).join("\n")}\n\n`;
     }
+  }
+
+  if (decisionSupport?.options?.length) {
+    text += `DECISION SUPPORT\n${"─".repeat(40)}\n\n`;
+    decisionSupport.options.forEach((option, i) => {
+      const tag = option.recommended ? " [RECOMMENDED]" : "";
+      text += `[${i + 1}] ${option.title}${tag}\n`;
+      text += `  Upside: ${option.expected_upside.score_0_100}/100\n`;
+      text += `  Downside: ${option.expected_downside.score_0_100}/100\n`;
+      text += `  Confidence: ${option.confidence_band} (${Math.round(option.confidence_interval.low * 100)}-${Math.round(option.confidence_interval.high * 100)}%)\n`;
+      if (option.safe_next_step) {
+        text += `  Next Step: ${option.safe_next_step}\n`;
+      }
+      text += `  Links: claims=${option.links.claim_ids.length}, cruxes=${option.links.crux_ids.length}, evidence=${option.links.evidence_ids.length}\n\n`;
+    });
   }
 
   text += `POSITIONS (${positions.length})\n${"─".repeat(40)}\n\n`;
@@ -299,6 +324,7 @@ export function generateExportHtml(
 ): string {
   const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
   const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
+  const decisionSupport = bundle.debate?.debate_output?.decision_support as DecisionSupport | undefined;
   
   // Flatten evidence pack from arrays (provided/retrieved/decoy) to map by evidence_id
   const packRaw = bundle.evidence_context?.pack || {};
@@ -360,6 +386,24 @@ export function generateExportHtml(
     h3 { font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.05em; color: #666; margin-bottom: 0.5rem; }
     p { margin-bottom: 1rem; }
     .header { border-bottom: 2px solid #1a1a2e; padding-bottom: 1rem; margin-bottom: 2rem; }
+    .header-brand { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; }
+    .header-logo { width: 28px; height: 28px; object-fit: contain; opacity: 0.9; }
+    .meta-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      border: 1px solid #e0e0e0;
+      border-radius: 0.375rem;
+      padding: 0.5rem 0.75rem;
+      margin-bottom: 1.25rem;
+      background: #fafafa;
+      color: #666;
+      font-size: 0.72rem;
+    }
+    .meta-strip-left { display: flex; align-items: center; gap: 0.5rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .meta-strip-logo { width: 14px; height: 14px; object-fit: contain; opacity: 0.75; }
+    .meta-strip-id { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
     .meta { font-size: 0.875rem; color: #666; }
     .synthesis-box { background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem; }
     .position { background: #fff; border: 1px solid #e0e0e0; border-radius: 0.5rem; padding: 1.5rem; margin-bottom: 1rem; }
@@ -386,9 +430,19 @@ export function generateExportHtml(
 </head>
 <body>
   <header class="header">
-    <h1>Socratic Trident - Debate Summary</h1>
+    <div class="header-brand">
+      <img src="${tridentLogo}" alt="Socratic Trident logo" class="header-logo" />
+      <h1>Socratic Trident - Debate Summary</h1>
+    </div>
     <p class="meta">Session: ${escapeHtml(bundle.session_id)} | Generated: ${bundle.created_at ? new Date(bundle.created_at).toISOString() : "N/A"}</p>
-  </header>`;
+  </header>
+  <section class="meta-strip">
+    <div class="meta-strip-left">
+      <img src="${tridentLogo}" alt="" aria-hidden="true" class="meta-strip-logo" />
+      <span>Export metadata</span>
+    </div>
+    <span class="meta-strip-id">${escapeHtml(receipt.commit_id)}</span>
+  </section>`;
 
   if (synthesis) {
     html += `<section><h2>Synthesis</h2>`;
@@ -400,7 +454,7 @@ export function generateExportHtml(
     }
     if (synthesis.cruxes?.length) {
       html += `<h3>Key Cruxes</h3><ul>${synthesis.cruxes.map((c) => {
-        const cruxText = typeof c === "string" ? c : c?.text || "";
+        const cruxText = getCruxDisplayText(c);
         return `<li>${escapeHtml(cruxText)}</li>`;
       }).join("")}</ul>`;
     }
@@ -408,6 +462,31 @@ export function generateExportHtml(
       html += `<h3>Questions for Further Inquiry</h3><ul>${synthesis.next_questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>`;
     }
     html += `</section>`;
+  }
+
+  if (decisionSupport?.options?.length) {
+    html += `<section><h2>Decision Support</h2>`;
+    html += `<div class="space-y-3">`;
+    decisionSupport.options.forEach((option) => {
+      html += `<article class="position">`;
+      html += `<div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.5rem">`;
+      html += `<strong>${escapeHtml(option.title)}</strong>`;
+      if (option.recommended) {
+        html += `<span class="citation">RECOMMENDED</span>`;
+      }
+      html += `<span class="citation">Up ${option.expected_upside.score_0_100}/100</span>`;
+      html += `<span class="citation">Down ${option.expected_downside.score_0_100}/100</span>`;
+      html += `<span class="citation">CI ${Math.round(option.confidence_interval.low * 100)}-${Math.round(option.confidence_interval.high * 100)}%</span>`;
+      html += `</div>`;
+      html += `<p>${escapeHtml(option.expected_upside.text)}</p>`;
+      html += `<p style="color:#555">${escapeHtml(option.expected_downside.text)}</p>`;
+      if (option.safe_next_step) {
+        html += `<p><strong>Next step:</strong> ${escapeHtml(option.safe_next_step)}</p>`;
+      }
+      html += `<p style="font-size:.8rem;color:#666">Links: claims=${option.links.claim_ids.length}, cruxes=${option.links.crux_ids.length}, evidence=${option.links.evidence_ids.length}</p>`;
+      html += `</article>`;
+    });
+    html += `</div></section>`;
   }
 
   html += `<section><h2>Positions (${positions.length})</h2>`;
@@ -494,7 +573,11 @@ export function generateExportMeta(
   if (options.verificationResult) {
     const result = options.verificationResult;
     verificationStatus = {
-      status: result.success ? "verified" : result.level === "partial" ? "partial" : "unverified",
+      status: result.success
+        ? result.level === "full"
+          ? "verified"
+          : "partial"
+        : "unverified",
       reason: result.success
         ? "All verification checks passed"
         : result.errors.length > 0
@@ -618,6 +701,8 @@ function deterministicStringify(obj: unknown, space?: number): string {
 
 export interface ExportZipResult {
   blob: Blob;
+  /** Raw ZIP bytes (same archive as `blob`). Prefer in Node/tests when Blob lacks arrayBuffer. */
+  bytes: Uint8Array;
   filename: string;
   files: string[];
 }
@@ -689,18 +774,20 @@ export async function generateExportZip(
   zip.file(manifestFilename, deterministicStringify(manifest, 2), { date: fixedDate });
   files.push(manifestFilename);
 
-  // Generate ZIP with deterministic settings
-  const blob = await zip.generateAsync({
-    type: "blob",
+  // Generate ZIP bytes then wrap as Blob so Node/Vitest and browsers get a valid archive.
+  const zipBytes = await zip.generateAsync({
+    type: "uint8array",
     compression: "DEFLATE",
     compressionOptions: { level: 6 },
     comment: `Socratic Trident Export - ${sessionId}`,
-    // Use fixed date for ZIP metadata
     date: fixedDate,
   });
 
+  const blob = new Blob([zipBytes], { type: "application/zip" });
+
   return {
     blob,
+    bytes: zipBytes,
     filename: `socratic-trident-${sessionId}.zip`,
     files,
   };

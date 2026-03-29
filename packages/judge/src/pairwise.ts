@@ -2,7 +2,11 @@
  * Pairwise position comparison for tournament ranking.
  */
 
-import { createProviderInstance } from "@trident/model-providers";
+import {
+  createProviderInstance,
+  DEFAULT_MODEL_PROVIDER,
+  resolveDefaultModelName
+} from "@trident/model-providers";
 import type { PositionForJudge } from "./types.js";
 import type { JudgeInput } from "./types.js";
 
@@ -19,6 +23,8 @@ export interface PairwiseResult {
   judge_metadata: {
     method: "llm" | "heuristic";
     timestamp: string;
+    calibration: "calibrated" | "uncalibrated" | "fallback";
+    basis: string[];
     model_used?: {
       provider: string;
       model: string;
@@ -43,7 +49,7 @@ async function comparePositionForJudgesPairwise(
     model?: string;
   }
 ): Promise<PairwiseResult> {
-  const useLLM = options?.useLLM ?? process.env.USE_REAL_MODELS === "true";
+  const useLLM = options?.useLLM ?? process.env.USE_REAL_MODELS !== "false";
 
   if (useLLM) {
     return await compareWithLLM(positionA, positionB, context, options);
@@ -64,8 +70,10 @@ async function compareWithLLM(
     model?: string;
   }
 ): Promise<PairwiseResult> {
-  const provider = createProviderInstance(options?.modelProvider || "openai");
-  const model = options?.model || "gpt-4o-mini";
+  const configuredProvider = options?.modelProvider || process.env.MODEL_PROVIDER || DEFAULT_MODEL_PROVIDER;
+  const configuredModel = options?.model || resolveDefaultModelName(configuredProvider);
+  const provider = createProviderInstance(configuredProvider);
+  const model = configuredModel;
 
   const prompt = buildPairwisePrompt(positionA, positionB, context);
 
@@ -108,6 +116,8 @@ async function compareWithLLM(
       judge_metadata: {
         method: "llm",
         timestamp: new Date().toISOString(),
+        calibration: "uncalibrated",
+        basis: ["evidence quality", "uncertainty handling", "citation coverage"],
         model_used: {
           provider: options?.modelProvider || "openai",
           model
@@ -115,9 +125,7 @@ async function compareWithLLM(
       }
     };
   } catch (error) {
-    // Fallback to heuristic if LLM fails
-    console.warn(`LLM pairwise comparison failed, falling back to heuristic: ${error instanceof Error ? error.message : String(error)}`);
-    return compareWithHeuristic(positionA, positionB, context);
+    throw error instanceof Error ? error : new Error(String(error));
   }
 }
 
@@ -161,7 +169,9 @@ function compareWithHeuristic(
     rationale,
     judge_metadata: {
       method: "heuristic",
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      calibration: "fallback",
+      basis: ["evidence quality", "uncertainty handling", "citation coverage"]
     }
   };
 }
@@ -169,7 +179,7 @@ function compareWithHeuristic(
 /**
  * Compute heuristic score for a position (0-1).
  */
-function computeHeuristicScore(position: PositionForJudge, context: PairwiseContext): number {
+function computeHeuristicScore(position: PositionForJudge, _context: PairwiseContext): number {
   let score = 0;
   let weightSum = 0;
 
@@ -325,8 +335,6 @@ function buildHeuristicRationale(
     return `Both positions scored similarly (${scoreA.toFixed(2)} vs ${scoreB.toFixed(2)}). The difference is within the margin of error.`;
   }
 
-  const winnerPos = winner === "a" ? positionA : positionB;
-  const loserPos = winner === "a" ? positionB : positionA;
   const winnerScore = winner === "a" ? scoreA : scoreB;
   const loserScore = winner === "a" ? scoreB : scoreA;
 

@@ -12,10 +12,41 @@ import { dirname, join } from "node:path";
  * Usage:
  *   pnpm test:e2e              # Runs mock project (default)
  *   pnpm test:e2e:mock         # Explicitly run mock project
- *   pnpm test:e2e:real         # Run real project (requires backend)
+ *   pnpm test:e2e:real         # Real project (MSW off); or set E2E_MODE=real
  */
 
 const apiBaseUrl = process.env.VITE_TRIDENT_API_BASE_URL || "http://localhost:4000";
+// Use a Vite-adjacent default to reduce collisions with API/dev services.
+const uiPort = process.env.PLAYWRIGHT_UI_PORT || "5179";
+const uiBaseUrl = `http://localhost:${uiPort}`;
+
+/**
+ * Whether the Playwright-started Vite dev server uses MSW (`VITE_TRIDENT_MOCK_API=true`).
+ * Real-backend E2E must disable MSW; `pnpm test:e2e:real` passes `--project=real` only.
+ */
+function resolveMockMode(): boolean {
+  const mode = process.env.E2E_MODE;
+  if (mode === "real") return false;
+  if (mode === "mock") return true;
+
+  const argv = process.argv;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--project" || arg === "-p") {
+      const next = argv[i + 1];
+      if (next === "real") return false;
+      if (next === "mock") return true;
+    }
+    if (arg.startsWith("--project=")) {
+      const v = arg.slice("--project=".length);
+      if (v === "real") return false;
+      if (v === "mock") return true;
+    }
+  }
+  return true;
+}
+
+const mockMode = resolveMockMode();
 
 // Build web server configuration based on mode
 function getWebServerConfig(mockMode: boolean) {
@@ -24,9 +55,11 @@ function getWebServerConfig(mockMode: boolean) {
   if (mockMode) {
     // Mock mode: enable MSW
     env.VITE_TRIDENT_MOCK_API = "true";
+    env.VITE_E2E = "true";
   } else {
     // Real API mode: disable MSW, use configured API URL
     env.VITE_TRIDENT_MOCK_API = "false";
+    env.VITE_E2E = "true";
     env.VITE_TRIDENT_API_BASE_URL = apiBaseUrl;
 
     // Include auth token if provided
@@ -44,7 +77,7 @@ function getWebServerConfig(mockMode: boolean) {
     ...process.env, // Get system vars like PATH
     ...env, // Add our VITE_* vars
     NODE_ENV: "development",
-    PORT: "8081", // Explicitly set PORT last to override any existing value
+    PORT: uiPort, // Explicitly set PORT last to override any existing value
   };
 
   // Use a Node.js script to start vite - this is more reliable than
@@ -52,8 +85,7 @@ function getWebServerConfig(mockMode: boolean) {
   const scriptPath = join(__dirname, "scripts", "start-dev-server.js");
 
   return {
-    command: "node",
-    args: [scriptPath],
+    command: `node "${scriptPath}"`,
     env: serverEnv,
     cwd: __dirname,
   };
@@ -79,12 +111,23 @@ export default defineConfig({
   timeout: 30000,
 
   use: {
-    baseURL: "http://localhost:8081",
+    baseURL: uiBaseUrl,
     trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
     actionTimeout: 30000,
     navigationTimeout: 30000,
+  },
+
+  webServer: {
+    ...getWebServerConfig(mockMode),
+    url: uiBaseUrl,
+    // Avoid accidentally reusing an unrelated process bound to the port.
+    // If you want reuse for local speed, set PLAYWRIGHT_REUSE_SERVER=true explicitly.
+    reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === "true",
+    timeout: mockMode ? 120 * 1000 : 180 * 1000,
+    stdout: "pipe",
+    stderr: "pipe",
   },
 
   projects: [
@@ -94,14 +137,7 @@ export default defineConfig({
       testMatch: /.*\.spec\.ts$/,
       use: {
         ...devices["Desktop Chrome"],
-      },
-      webServer: {
-        ...getWebServerConfig(true),
-        url: "http://localhost:8081",
-        reuseExistingServer: !process.env.CI,
-        timeout: 120 * 1000,
-        stdout: "pipe",
-        stderr: "pipe",
+        permissions: ["clipboard-read", "clipboard-write"],
       },
     },
     // Real project: Opt-in, requires backend, MSW disabled
@@ -112,14 +148,6 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
       },
       timeout: 60000, // Longer timeout for real API calls
-      webServer: {
-        ...getWebServerConfig(false),
-        url: "http://localhost:8081",
-        reuseExistingServer: !process.env.CI,
-        timeout: 180 * 1000, // Longer timeout for backend startup
-        stdout: "pipe",
-        stderr: "pipe",
-      },
       // Set environment variable so test-utils can detect real API mode
       env: {
         E2E_REAL_API: "true",

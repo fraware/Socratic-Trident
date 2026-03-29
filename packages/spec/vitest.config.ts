@@ -18,6 +18,12 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
+      thresholds: {
+        lines: 85,
+        functions: 80,
+        branches: 75,
+        statements: 85
+      },
       exclude: [
         "**/node_modules/**",
         "**/dist/**",

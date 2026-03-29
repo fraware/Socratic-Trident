@@ -13,7 +13,7 @@ import {
   verifyLedgerInclusionProofBrowser,
   verifySTHRootConsistencyBrowser
 } from "./ledger.browser.js";
-import { uint8ArrayToHex } from "@trident/canonical/src/buffer-utils.js";
+import { uint8ArrayToHex } from "@trident/canonical/buffer-utils";
 
 // Re-export bundle utilities for external use
 export { recomputeBundleCommitmentBrowser, formatHashStringBrowser } from "./bundle.browser.js";

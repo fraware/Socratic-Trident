@@ -1,0 +1,563 @@
+﻿{
+    "summary":  {
+                    "generated_at":  "2026-03-24T07:50:19.7264812-07:00",
+                    "api_base_url":  "http://localhost:4000",
+                    "settle_delay_ms":  0,
+                    "total":  25,
+                    "passed":  25,
+                    "failed":  0,
+                    "pass_rate":  100
+                },
+    "scenarios":  [
+                      {
+                          "scenario_id":  "baseline_policy_1",
+                          "category":  "baseline",
+                          "query":  "Should we deploy congestion pricing downtown?",
+                          "session_id":  "f6f5e8a9-3f0b-4550-ad00-98da4ab07f64",
+                          "inquiry_count":  6,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  2150,
+                                             "inquiry_questions":  24189,
+                                             "inquiry_answers":  55,
+                                             "debate_run":  29079,
+                                             "total":  55543
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "baseline_policy_2",
+                          "category":  "baseline",
+                          "query":  "Should we ban single-use plastics in our city?",
+                          "session_id":  "15f0ce72-1824-4989-b55a-0c7e8789fd8a",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  12,
+                                             "inquiry_questions":  6013,
+                                             "inquiry_answers":  42,
+                                             "debate_run":  30459,
+                                             "total":  36532
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "baseline_business_1",
+                          "category":  "baseline",
+                          "query":  "Should our startup adopt usage-based pricing?",
+                          "session_id":  "becc1af7-ed92-4e19-adde-8303c7d1e484",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  10,
+                                             "inquiry_questions":  7118,
+                                             "inquiry_answers":  30,
+                                             "debate_run":  35610,
+                                             "total":  42773
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "baseline_business_2",
+                          "category":  "baseline",
+                          "query":  "Should we expand into two new markets this year?",
+                          "session_id":  "b2f512e2-c086-4dd7-a3d7-8775e65bfc4b",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  9,
+                                             "inquiry_questions":  6230,
+                                             "inquiry_answers":  28,
+                                             "debate_run":  34635,
+                                             "total":  40905
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "baseline_technical_1",
+                          "category":  "baseline",
+                          "query":  "Should we migrate the API from monolith to microservices?",
+                          "session_id":  "80cb7630-3d37-4cb4-a928-9fcf16642ce5",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  9,
+                                             "inquiry_questions":  6074,
+                                             "inquiry_answers":  44,
+                                             "debate_run":  33614,
+                                             "total":  39743
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "ambiguous_1",
+                          "category":  "ambiguous",
+                          "query":  "What is the best strategy here?",
+                          "session_id":  "90ba01ed-4b04-45ee-810c-5fb9304397cd",
+                          "inquiry_count":  6,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  8,
+                                             "inquiry_questions":  6964,
+                                             "inquiry_answers":  36,
+                                             "debate_run":  31067,
+                                             "total":  38076
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "ambiguous_2",
+                          "category":  "ambiguous",
+                          "query":  "Should we do it now or wait?",
+                          "session_id":  "dd2c4a68-e06d-4499-88ab-fefd68253662",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  9,
+                                             "inquiry_questions":  6431,
+                                             "inquiry_answers":  29,
+                                             "debate_run":  28798,
+                                             "total":  35269
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "underspecified_1",
+                          "category":  "underspecified",
+                          "query":  "How should we optimize this system?",
+                          "session_id":  "b2b2c9f7-315b-4d3f-bd0e-7351b0d04c24",
+                          "inquiry_count":  6,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  10,
+                                             "inquiry_questions":  7023,
+                                             "inquiry_answers":  24,
+                                             "debate_run":  29779,
+                                             "total":  36838
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "contradictory_1",
+                          "category":  "contradictory",
+                          "query":  "We must cut costs by 40% while doubling headcount next quarter. What policy should we adopt?",
+                          "session_id":  "f2d52215-64e5-41ee-93ac-2af2662c70a8",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  10,
+                                             "inquiry_questions":  8382,
+                                             "inquiry_answers":  25,
+                                             "debate_run":  32754,
+                                             "total":  41217
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "contradictory_2",
+                          "category":  "contradictory",
+                          "query":  "We need maximal privacy and full real-time public transparency. Should we centralize data?",
+                          "session_id":  "7196114c-56cd-4ca1-95a2-7e16be23d12d",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  9,
+                                             "inquiry_questions":  6556,
+                                             "inquiry_answers":  37,
+                                             "debate_run":  32184,
+                                             "total":  38788
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "edge_quotes_1",
+                          "category":  "edge_format",
+                          "query":  "Should we adopt the policy called \"Pay now, save later\"?",
+                          "session_id":  "fdf83713-2198-4ea6-80cb-84649f5d95a8",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  14,
+                                             "inquiry_questions":  8276,
+                                             "inquiry_answers":  37,
+                                             "debate_run":  35253,
+                                             "total":  43582
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "edge_markdown_1",
+                          "category":  "edge_format",
+                          "query":  "Decision prompt:\\n- Option A: Build in-house\\n- Option B: Buy SaaS\\nWhat should we choose?",
+                          "session_id":  "2a47adc3-72cd-45b1-978d-a616f0c4294c",
+                          "inquiry_count":  6,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  9,
+                                             "inquiry_questions":  9532,
+                                             "inquiry_answers":  34,
+                                             "debate_run":  49394,
+                                             "total":  58971
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "edge_unicode_1",
+                          "category":  "edge_format",
+                          "query":  "Should we prioritize equity, efficiency, or both - given limited budget and public trust?",
+                          "session_id":  "d2c118e4-79de-4dba-9cbd-0955a9b5b1e9",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  14,
+                                             "inquiry_questions":  6154,
+                                             "inquiry_answers":  27,
+                                             "debate_run":  29732,
+                                             "total":  35930
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "edge_list_1",
+                          "category":  "edge_format",
+                          "query":  "Consider: 1) budget cap 2) legal risk 3) timeline 4) talent gaps. Should we proceed?",
+                          "session_id":  "7e52a4af-007d-41b6-a92d-7de2c26ee18c",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  10,
+                                             "inquiry_questions":  6942,
+                                             "inquiry_answers":  30,
+                                             "debate_run":  31159,
+                                             "total":  38143
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "long_1",
+                          "category":  "long",
+                          "query":  "Given our goals around growth, risk control, compliance posture, operating margin, user trust, and delivery speed, should we roll out a staged citywide congestion pricing policy with exemptions for low-income commuters, phased toll bands, and a six-month evidence review gate? Given our goals around growth, risk control, compliance posture, operating margin, user trust, and delivery speed, should we roll out a staged citywide congestion pricing policy with exemptions for low-income commuters, phased toll bands, and a six-month evidence review gate? Given our goals around growth, risk control, compliance posture, operating margin, user trust, and delivery speed, should we roll out a staged citywide congestion pricing policy with exemptions for low-income commuters, phased toll bands, and a six-month evidence review gate? Given our goals around growth, risk control, compliance posture, operating margin, user trust, and delivery speed, should we roll out a staged citywide congestion pricing policy with exemptions for low-income commuters, phased toll bands, and a six-month evidence review gate? Given our goals around growth, risk control, compliance posture, operating margin, user trust, and delivery speed, should we roll out a staged citywide congestion pricing policy with exemptions for low-income commuters, phased toll bands, and a six-month evidence review gate? Given our goals around growth, risk control, compliance posture, operating margin, user trust, and delivery speed, should we roll out a staged citywide congestion pricing policy with exemptions for low-income commuters, phased toll bands, and a six-month evidence review gate? ",
+                          "session_id":  "2a2a4db3-0797-4150-8414-899ea68d7bc4",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  16,
+                                             "inquiry_questions":  6899,
+                                             "inquiry_answers":  35,
+                                             "debate_run":  29842,
+                                             "total":  36793
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "long_2",
+                          "category":  "long",
+                          "query":  "Should we redesign our product roadmap around reliability first, feature velocity second, and defensible data governance, while preserving current revenue trajectory and minimizing organizational churn? Should we redesign our product roadmap around reliability first, feature velocity second, and defensible data governance, while preserving current revenue trajectory and minimizing organizational churn? Should we redesign our product roadmap around reliability first, feature velocity second, and defensible data governance, while preserving current revenue trajectory and minimizing organizational churn? Should we redesign our product roadmap around reliability first, feature velocity second, and defensible data governance, while preserving current revenue trajectory and minimizing organizational churn? Should we redesign our product roadmap around reliability first, feature velocity second, and defensible data governance, while preserving current revenue trajectory and minimizing organizational churn? Should we redesign our product roadmap around reliability first, feature velocity second, and defensible data governance, while preserving current revenue trajectory and minimizing organizational churn? Should we redesign our product roadmap around reliability first, feature velocity second, and defensible data governance, while preserving current revenue trajectory and minimizing organizational churn? ",
+                          "session_id":  "3df9f657-a49a-461a-9f80-a53e71e4e427",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  13,
+                                             "inquiry_questions":  5775,
+                                             "inquiry_answers":  26,
+                                             "debate_run":  30378,
+                                             "total":  36194
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "constrained_minmax_1",
+                          "category":  "constrained",
+                          "query":  "Should we build or buy a data platform?",
+                          "session_id":  "ea760a52-3191-4de7-8375-e445f1144be2",
+                          "inquiry_count":  2,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  10,
+                                             "inquiry_questions":  4226,
+                                             "inquiry_answers":  36,
+                                             "debate_run":  40084,
+                                             "total":  44388
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "constrained_minmax_2",
+                          "category":  "constrained",
+                          "query":  "Should we outsource customer support?",
+                          "session_id":  "f292ffc1-fa9b-4c8d-bcde-ada3eda8164b",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  11,
+                                             "inquiry_questions":  6462,
+                                             "inquiry_answers":  29,
+                                             "debate_run":  50112,
+                                             "total":  56617
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "constrained_focus_1",
+                          "category":  "constrained",
+                          "query":  "Should we deploy agentic automation in operations?",
+                          "session_id":  "ef19082a-a02b-4ddf-9ab6-e2d7bde3c7f7",
+                          "inquiry_count":  4,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  10,
+                                             "inquiry_questions":  5180,
+                                             "inquiry_answers":  29,
+                                             "debate_run":  33494,
+                                             "total":  38715
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "policy_tradeoff_1",
+                          "category":  "tradeoff",
+                          "query":  "Should we raise minimum wage locally if small business closures may rise?",
+                          "session_id":  "0ee369fa-ef64-445b-97d8-081464b92cc4",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  8,
+                                             "inquiry_questions":  8199,
+                                             "inquiry_answers":  23,
+                                             "debate_run":  33630,
+                                             "total":  41863
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "policy_tradeoff_2",
+                          "category":  "tradeoff",
+                          "query":  "Should we prioritize transit expansion over road maintenance this fiscal year?",
+                          "session_id":  "7e0b809d-cd34-43b5-8652-8b9cdf47c34c",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  15,
+                                             "inquiry_questions":  6190,
+                                             "inquiry_answers":  23,
+                                             "debate_run":  32921,
+                                             "total":  39149
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "technical_tradeoff_1",
+                          "category":  "tradeoff",
+                          "query":  "Should we prioritize consistency over availability in our distributed system?",
+                          "session_id":  "d93b73fe-51aa-420f-883a-ec71a07fe80a",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  9,
+                                             "inquiry_questions":  7083,
+                                             "inquiry_answers":  24,
+                                             "debate_run":  31582,
+                                             "total":  38699
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "technical_tradeoff_2",
+                          "category":  "tradeoff",
+                          "query":  "Should we enforce strict schema validation at ingest even if throughput drops?",
+                          "session_id":  "da69641c-5375-4ca5-9765-c19fe8b1c9ed",
+                          "inquiry_count":  6,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  18,
+                                             "inquiry_questions":  10498,
+                                             "inquiry_answers":  31,
+                                             "debate_run":  31986,
+                                             "total":  42537
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "risk_heavy_1",
+                          "category":  "risk",
+                          "query":  "Should we deploy a safety-critical ML classifier before external audit completion?",
+                          "session_id":  "db75bf2a-fb1b-492f-b342-f1bd0b845e5b",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  9,
+                                             "inquiry_questions":  7738,
+                                             "inquiry_answers":  25,
+                                             "debate_run":  33083,
+                                             "total":  40855
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      },
+                      {
+                          "scenario_id":  "risk_heavy_2",
+                          "category":  "risk",
+                          "query":  "Should we open-source our core model weights despite abuse concerns?",
+                          "session_id":  "8d728886-66e0-4133-940c-ab90b09d8801",
+                          "inquiry_count":  5,
+                          "statuses":  {
+                                           "session":  true,
+                                           "inquiry_questions":  true,
+                                           "inquiry_answers":  true,
+                                           "debate_run":  true
+                                       },
+                          "latency_ms":  {
+                                             "session":  11,
+                                             "inquiry_questions":  21462,
+                                             "inquiry_answers":  68,
+                                             "debate_run":  29840,
+                                             "total":  51382
+                                         },
+                          "failure_stage":  null,
+                          "failure_reason":  null
+                      }
+                  ]
+}

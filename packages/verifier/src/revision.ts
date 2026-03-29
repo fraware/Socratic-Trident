@@ -2,7 +2,6 @@
  * Revision chain verification utilities.
  */
 
-import { formatHashString } from "./bundle.js";
 import type { Bundle } from "./types.js";
 import { jcs } from "@trident/canonical";
 

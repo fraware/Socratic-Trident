@@ -30,6 +30,7 @@ The contract tests validate API contracts and schema compliance:
    - Requires deployed stack to run
 
 These tests run in CI and **block merges** if they fail, ensuring:
+
 - Breaking changes require explicit version bumps
 - Schema changes are validated
 - UI paths remain accessible
@@ -52,6 +53,7 @@ STAGE_SMOKE_API_URL=https://api.example.com pnpm --filter @trident/spec test
 ### Fixture Requirements
 
 All bundle fixtures must include:
+
 - `meta` object with `api_version` and `schemas_version`
 - `evidence_context.pack` with `provided`, `retrieved`, and `decoy` arrays
 - `bundle_id` matching pattern `^rb_\d+$`
@@ -59,6 +61,7 @@ All bundle fixtures must include:
 - `revision` object with `parent_bundle_hash`, `revision_reason`, `what_changed` (array of strings), and `json_patch_rfc6902`
 
 All receipt fixtures must include:
+
 - `commit_id` matching pattern `^cmt_\d+$`
 
 See `FIXTURE_UPDATE_GUIDE.md` for detailed fixture update instructions.
@@ -68,5 +71,3 @@ See `FIXTURE_UPDATE_GUIDE.md` for detailed fixture update instructions.
 See `VERSION_BUMP_RULES.md` for detailed guidance on when and how to bump versions when making contract changes.
 
 **Golden Rule**: Any change that breaks the contract tests requires a version bump.
-
-

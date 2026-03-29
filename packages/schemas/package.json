@@ -7,7 +7,7 @@
     "build": "echo \"schemas: nothing to build yet\"",
     "typecheck": "echo \"schemas: no TS to typecheck\"",
     "test": "echo \"schemas: no tests yet\"",
-    "lint": "node -e \"console.log('schemas lint stub')\""
+    "lint": "eslint ."
   },
   "devDependencies": {
     "eslint": "^9.18.0"

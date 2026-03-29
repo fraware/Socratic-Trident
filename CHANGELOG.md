@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+
 - **API Container Architecture**: Simplified to use hoisted dependencies (`node-linker=hoisted`) with build-time Prisma client generation
   - Prisma client is now generated at build time in the builder stage, not at runtime
   - Removed complex symlink management for pnpm store resolution
@@ -15,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Improved reliability and faster container startup
 
 ### Added
+
 - Core infrastructure for transparency-first debate system
 - Cryptographic primitives (JCS canonicalization, SHA-256, Merkle trees, Ed25519)
 - Verifier library and CLI tool (`st-verify`)
@@ -32,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI/CD pipeline with GitHub Actions
 
 ### Known Limitations
+
 - No production deployment configuration (pilot uses Docker Compose)
 - Transparency log service (v0) - public ledger with mirroring/checkpoint distribution planned for future versions
 - Default mode uses StubProvider (real models require `USE_REAL_MODELS=true` and API keys)
@@ -44,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - 2026-01-27
 
 ### Added
+
 - Initial release candidate (v0.1.0-rc.1)
 - Complete end-to-end workflow: session creation → inquiry → debate → verification
 - Cryptographic receipt generation and independent verification
@@ -62,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker Compose setup for local development
 
 ### Known Limitations
+
 - No production deployment configuration existed previously; pilot uses Docker Compose
 - Transparency log service (v0) - not yet a public ledger with mirroring/checkpoint distribution
 - Real model providers require explicit `USE_REAL_MODELS=true` flag and API keys

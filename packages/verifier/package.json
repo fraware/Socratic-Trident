@@ -14,11 +14,11 @@
       "types": "./dist/browser.d.ts",
       "default": "./dist/browser.js"
     },
-    "./src/types.js": {
+    "./types": {
       "types": "./dist/types.d.ts",
       "default": "./dist/types.js"
     },
-    "./src/bundle.browser.js": {
+    "./bundle-browser": {
       "types": "./dist/bundle.browser.d.ts",
       "default": "./dist/bundle.browser.js"
     }
@@ -30,7 +30,7 @@
     "build": "npx tsc -p tsconfig.json",
     "typecheck": "npx tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "lint": "node -e \"console.log('verifier lint stub')\""
+    "lint": "eslint . --ext .ts"
   },
   "dependencies": {
     "@trident/canonical": "workspace:*",

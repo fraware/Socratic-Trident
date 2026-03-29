@@ -27,7 +27,7 @@ describe.skipIf(!hasApiKey || !useRealModels)("Anthropic Provider Integration", 
       system: "You are a test assistant. Return valid JSON matching the schema.",
       user: "Return a JSON object with test_field='hello' and optional_field=42",
       schema: testSchema,
-      model: "claude-3-5-sonnet-20241022", // Use latest Claude model
+      model: "claude-sonnet-4-6",
       temperature: 0.7,
       max_tokens: 100
     });
@@ -50,7 +50,7 @@ describe.skipIf(!hasApiKey || !useRealModels)("Anthropic Provider Integration", 
     const response = await provider.generateText({
       system: "You are a test assistant.",
       user: "Say 'Hello, world!'",
-      model: "claude-3-5-sonnet-20241022",
+      model: "claude-sonnet-4-6",
       temperature: 0.7,
       max_tokens: 50
     });

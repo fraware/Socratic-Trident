@@ -2,7 +2,7 @@
  * Selective disclosure verification utilities.
  */
 
-import { leafHash, verifyProof, bundleNode, formatHash } from "@trident/canonical";
+import { leafHash, verifyProof, bundleNode } from "@trident/canonical";
 import type { DisclosedLeaves } from "./types.js";
 
 /**

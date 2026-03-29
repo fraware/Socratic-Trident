@@ -93,12 +93,17 @@ function getNumberConfig(
  * Base URL for the Trident API server
  * 
  * Priority: runtime config > VITE_TRIDENT_API_BASE_URL > default
- * @default "http://localhost:4000"
+ * 
+ * In Vite dev (`import.meta.env.DEV`), the default is **""** (same-origin) so requests
+ * hit `/v1/...` on the Vite dev server and are proxied to the API (see `vite.config.ts`).
+ * Set `VITE_TRIDENT_API_BASE_URL=http://localhost:4000` if you prefer direct cross-origin calls.
+ * 
+ * @default "" in dev, "http://localhost:4000" in production builds
  */
 export const TRIDENT_API_BASE_URL: string = getConfigValue(
   "apiBaseUrl",
   "VITE_TRIDENT_API_BASE_URL",
-  "http://localhost:4000"
+  import.meta.env.DEV ? "" : "http://localhost:4000"
 );
 
 /**
@@ -262,21 +267,39 @@ export const CACHE_TTL_MS: number = getNumberConfig(
 /**
  * API request timeout in milliseconds
  *
- * Priority: runtime config > VITE_REQUEST_TIMEOUT_MS > default (30 seconds)
+ * Priority: runtime config > VITE_REQUEST_TIMEOUT_MS > default (20 seconds)
  */
 export const REQUEST_TIMEOUT_MS: number = getNumberConfig(
   "requestTimeoutMs",
   "VITE_REQUEST_TIMEOUT_MS",
-  30000
+  20000
 );
 
 /**
- * Timeout for debate/run requests (multiple LLM calls).
- * Priority: runtime config > VITE_DEBATE_RUN_TIMEOUT_MS > default (5 minutes).
+ * Timeout for inquiry question generation requests.
+ * Inquiry can invoke real-model generation and often needs more than generic request timeout.
+ * Prime + slow models (e.g. GPT-5) may exceed several minutes; keep client budget >= API INQUIRY_BUDGET_MS.
+ * Priority: runtime config > VITE_INQUIRY_TIMEOUT_MS > default (8 minutes).
+ */
+export const INQUIRY_TIMEOUT_MS: number = Math.max(
+  REQUEST_TIMEOUT_MS,
+  getNumberConfig("inquiryTimeoutMs", "VITE_INQUIRY_TIMEOUT_MS", 480000)
+);
+
+/** Floor for debate/run: below this the client often aborts before the API finishes (Prime budget + fallbacks + synthesis). */
+const DEBATE_RUN_MIN_MS = 900000;
+
+/**
+ * Timeout for debate/run requests.
+ * Backend Prime debates can exceed 13m wall time (two stances, json fallbacks, repair, synthesis, ledger);
+ * client budget must stay above that or the UI aborts while the API is still working (httpStatus 0 / NETWORK_TIMEOUT).
+ * Clamped to at least DEBATE_RUN_MIN_MS and INQUIRY_TIMEOUT_MS so stale runtime configs (e.g. 300000) still work.
+ * Priority: runtime config > VITE_DEBATE_RUN_TIMEOUT_MS > default (16 minutes).
  */
 export const DEBATE_RUN_TIMEOUT_MS: number = Math.max(
-  60000,
-  getNumberConfig("debateRunTimeoutMs", "VITE_DEBATE_RUN_TIMEOUT_MS", 300000)
+  DEBATE_RUN_MIN_MS,
+  INQUIRY_TIMEOUT_MS,
+  getNumberConfig("debateRunTimeoutMs", "VITE_DEBATE_RUN_TIMEOUT_MS", 960000)
 );
 
 // ============================================
@@ -301,6 +324,9 @@ export function getBasePath(): string {
  * Get just the host portion of the API base URL (for display)
  */
 export function getApiHost(): string {
+  if (!TRIDENT_API_BASE_URL || TRIDENT_API_BASE_URL.trim() === "") {
+    return typeof window !== "undefined" ? window.location.host : "localhost";
+  }
   try {
     return new URL(TRIDENT_API_BASE_URL).host;
   } catch {

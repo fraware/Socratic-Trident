@@ -21,6 +21,7 @@ The ledger service provides an append-only transparency log that stores commitme
 Append a commitment record to the log.
 
 **Request body:**
+
 ```json
 {
   "commitment_record": {
@@ -40,6 +41,7 @@ Append a commitment record to the log.
 ```
 
 **Response:**
+
 ```json
 {
   "sth": {
@@ -65,6 +67,7 @@ Append a commitment record to the log.
 Get the latest Signed Tree Head.
 
 **Response:**
+
 ```json
 {
   "pubkey_ed25519": "...",
@@ -81,6 +84,7 @@ Get the latest Signed Tree Head.
 Get a commitment record by commit_id.
 
 **Response:**
+
 ```json
 {
   "bundle_hash": "sha256:...",
@@ -89,11 +93,58 @@ Get a commitment record by commit_id.
 }
 ```
 
+### GET /v1/records
+
+List commitment records in reverse append order with cursor pagination and optional filters.
+
+**Query parameters:**
+
+- `cursor` (opaque string)
+- `limit` (1-100, default 25)
+- `from`, `to` (ISO-8601 timestamps)
+- `commit_id` (exact match)
+- `bundle_hash` (exact `sha256:...` match)
+
+**Response shape:**
+
+```json
+{
+  "items": [
+    {
+      "commit_id": "cmt_...",
+      "bundle_hash": "sha256:...",
+      "merkle_root": "sha256:...",
+      "submitted_at": "2026-03-26T00:00:00.000Z",
+      "leaf_index": 123
+    }
+  ],
+  "page": {
+    "next_cursor": "opaque-or-null",
+    "has_more": true,
+    "limit": 25
+  },
+  "latest_sth": { "...": "..." }
+}
+```
+
+### GET /v1/record/by-bundle-hash/:bundle_hash
+
+Get one or more commitment records that share the same `bundle_hash`.
+
+### GET /v1/proof/inclusion/:commit_id
+
+Get proof package for a single commit:
+
+- `commitment_record`
+- `inclusion_proof`
+- fresh `sth`
+
 ### GET /v1/consistency?from=4&to=8
 
 Get a consistency proof for power-of-two case.
 
 **Response:**
+
 ```json
 {
   "proof_version": "consistency.v1",

@@ -7,6 +7,8 @@ Rules:
 •	If critiques introduce new factual claims, you MUST cite evidence from the provided evidence pool or mark them with uncertainty.
 •	Address valid criticisms by strengthening evidence, clarifying reasoning, or acknowledging limitations.
 •	Maintain verifiability: document what changed and why.
+•	Avoid generic edits. Each revision must map to at least one specific criticism_id or claim_id.
+•	If a high-severity criticism is not accepted, explicitly justify rejection with evidence or a clear assumption boundary.
 
 USER
 Task: Revise your position based on critiques from other positions.
@@ -32,6 +34,7 @@ Revision requirements:
   - Acknowledging limitations where appropriate
   - Adding missing evidence citations
 •	Document changes in a revision_note field explaining what changed and why.
+•	In revision_note, include concrete "before -> after" deltas for top changes.
 •	All new factual claims must cite evidence or include uncertainty_note.
 
 Position schema:

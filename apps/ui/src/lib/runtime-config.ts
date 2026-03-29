@@ -29,6 +29,7 @@ export interface RuntimeConfig {
   verifierPublicKey?: string;
   cacheTtlMs?: number;
   requestTimeoutMs?: number;
+  inquiryTimeoutMs?: number;
   debateRunTimeoutMs?: number;
   basePath?: string;
 }

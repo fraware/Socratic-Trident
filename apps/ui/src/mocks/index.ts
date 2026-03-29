@@ -19,34 +19,21 @@ export async function initMockApi(): Promise<void> {
   try {
     const { worker } = await import("./browser");
 
-    // In Playwright/test environments, service workers may not work reliably
-    // Use a shorter timeout and allow fallback
-    const startPromise = worker.start({
+    await worker.start({
       onUnhandledRequest: "bypass", // Don't warn about unhandled requests (assets, etc.)
       serviceWorker: {
         url: "/mockServiceWorker.js",
       },
       quiet: true, // Suppress MSW warnings
-      // In test environments, wait a bit longer for service worker registration
+      // In test environments, wait for registration before continuing.
       waitUntilReady: isTestEnv,
     });
 
-    // Timeout after 2 seconds - don't block app rendering
-    await Promise.race([
-      startPromise,
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("MSW start timeout")), 2000)
-      ),
-    ]).catch((error) => {
-      console.warn("[Mock API] MSW start timed out or failed:", error.message);
-      // Continue - app will work without MSW (will hit real API or fail gracefully)
-      // In E2E tests, Playwright route interception can be used instead
-    });
+    (window as unknown as { __MSW_READY__?: boolean }).__MSW_READY__ = true;
 
     console.log("[Mock API] MSW started - all API requests will be intercepted");
   } catch (error) {
     console.warn("[Mock API] Failed to start MSW:", error);
-    // Don't throw - allow app to continue without MSW
-    // In test environments, this might be expected if service workers aren't supported
+    (window as unknown as { __MSW_READY__?: boolean }).__MSW_READY__ = true;
   }
 }

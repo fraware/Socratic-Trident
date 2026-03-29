@@ -3,12 +3,12 @@
  * These tests require the ledger service to be running.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { submitToLedger, createCommitmentRecord } from "../src/commitment.js";
 import { assembleBundle, computeBundleCommitment, loadDebateOutputFixture } from "../src/bundle.js";
 import { generateQuestions } from "../src/inquiry.js";
-import { verifyReceipt } from "@trident/verifier/src/index.js";
-import type { Bundle, Receipt } from "@trident/verifier/src/types.js";
+import { verifyReceipt } from "@trident/verifier";
+import type { Receipt } from "@trident/verifier";
 
 const LEDGER_URL = process.env.TRIDENT_LEDGER_BASE_URL || process.env.LEDGER_URL || "http://localhost:4001";
 

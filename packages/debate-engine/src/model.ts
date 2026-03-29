@@ -2,8 +2,6 @@
  * Model call interface (stubbed for now).
  */
 
-import type { Position, Stance, DebateInput } from "./types.js";
-
 export interface ModelCallOptions {
   provider: string;
   model: string;
@@ -21,8 +19,8 @@ export interface ModelResponse {
 }
 
 /**
- * Stub model call - returns mock JSON response.
- * TODO: Replace with actual provider integration (OpenAI, Anthropic, etc.)
+ * Legacy stub used only when schema repair runs without a `modelProvider`
+ * (e.g. unit tests). Production repair paths use `RepairModelOptions.modelProvider`.
  */
 export async function callModel(options: ModelCallOptions): Promise<ModelResponse> {
   const startTime = Date.now();

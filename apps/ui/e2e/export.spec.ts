@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { getQueryInput, getSubmitButton, ensureAppReady } from "./test-utils";
+import { getQueryInput, getSubmitButton, ensureAppReady, completeInquiryWizard } from "./test-utils";
 
 /**
  * E2E tests for export functionality
@@ -14,7 +14,7 @@ test.describe("Export Bundle", () => {
     await getQueryInput(page).fill("Test export query");
     await getSubmitButton(page).click();
     await page.waitForURL(/\/inquiry$/);
-    await page.getByRole("button", { name: /proceed|continue/i }).click();
+    await completeInquiryWizard(page);
     await page.waitForURL(/\/debate$/);
     await page.getByRole("button", { name: /run.*debate/i }).click();
 
@@ -87,11 +87,9 @@ test.describe("Export Bundle", () => {
   test("copy text button copies to clipboard", async ({ page }) => {
     await page.getByRole("button", { name: /copy text/i }).click();
 
-    // Button should show "Copied"
-    await expect(page.getByRole("button", { name: /copied/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Copied$/ })).toBeVisible({ timeout: 5000 });
 
-    // Toast should appear
-    await expect(page.getByText(/copied/i)).toBeVisible();
+    await expect(page.getByText("Summary copied to clipboard")).toBeVisible();
   });
 });
 
@@ -102,7 +100,7 @@ test.describe("Export Privacy Controls", () => {
     await getQueryInput(page).fill("Test privacy query");
     await page.getByRole("button", { name: /begin|create/i }).click();
     await page.waitForURL(/\/inquiry$/);
-    await page.getByRole("button", { name: /proceed|continue/i }).click();
+    await completeInquiryWizard(page);
     await page.waitForURL(/\/debate$/);
     await page.getByRole("button", { name: /run.*debate/i }).click();
     await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({ timeout: 15000 });
@@ -150,7 +148,7 @@ test.describe("Export Meta Verification", () => {
     await getQueryInput(page).fill("Meta test query");
     await page.getByRole("button", { name: /begin|create/i }).click();
     await page.waitForURL(/\/inquiry$/);
-    await page.getByRole("button", { name: /proceed|continue/i }).click();
+    await completeInquiryWizard(page);
     await page.waitForURL(/\/debate$/);
     await page.getByRole("button", { name: /run.*debate/i }).click();
     await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({ timeout: 15000 });

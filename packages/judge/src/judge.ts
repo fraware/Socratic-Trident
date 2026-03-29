@@ -2,7 +2,11 @@
  * Main judge function: evaluates debate outputs.
  */
 
-import { createProviderInstance } from "@trident/model-providers";
+import {
+  createProviderInstance,
+  DEFAULT_MODEL_PROVIDER,
+  resolveDefaultModelName
+} from "@trident/model-providers";
 import { buildJudgePrompt, JUDGE_SYSTEM_PROMPT } from "./prompts.js";
 import { judgeScoresSchema } from "./schema.js";
 import {
@@ -10,6 +14,7 @@ import {
   computeDissentQualityMetrics,
   computeRevisionReadinessMetrics
 } from "./deterministic.js";
+import { computeClaimEvidenceDiagnostics } from "./evidence-diagnostics.js";
 import type { JudgeInput, JudgeResult, JudgeScores, DebateOutputForJudge } from "./types.js";
 
 /**
@@ -23,19 +28,28 @@ export async function judgeDebateOutput(
     model?: string;
   }
 ): Promise<JudgeResult> {
-  const useLLM = options?.useLLM ?? process.env.USE_REAL_MODELS === "true";
+  const useLLM = options?.useLLM ?? process.env.USE_REAL_MODELS !== "false";
   const debateOutput = input.debate_output as DebateOutputForJudge;
+  const configuredProvider = options?.modelProvider || process.env.MODEL_PROVIDER || DEFAULT_MODEL_PROVIDER;
+  const configuredModel = options?.model || resolveDefaultModelName(configuredProvider);
 
   // Compute deterministic metrics first (always done)
   const evidenceMetrics = computeEvidenceCoverageMetrics(debateOutput, input.evidence_pack);
   const dissentMetrics = computeDissentQualityMetrics(debateOutput);
   const revisionMetrics = computeRevisionReadinessMetrics(debateOutput);
+  const claimEvidenceDiagnostics = computeClaimEvidenceDiagnostics(debateOutput, input.evidence_pack);
 
   let scores: JudgeScores;
 
+  const defaultJudgeTimeoutMs =
+    configuredProvider === "prime_intellect"
+      ? Math.min(45000, Number(process.env.PRIME_INTELLECT_TIMEOUT_MS || "120000"))
+      : 90000;
+  const judgeTimeoutMs = Number(process.env.JUDGE_TIMEOUT_MS || String(defaultJudgeTimeoutMs));
+
   if (useLLM) {
     // Use LLM for nuanced scoring with rationales
-    const provider = createProviderInstance(options?.modelProvider || "openai");
+    const provider = createProviderInstance(configuredProvider);
     const promptInput = {
       debateOutput: input.debate_output,
       evidencePack: {
@@ -52,18 +66,44 @@ export async function judgeDebateOutput(
         system: JUDGE_SYSTEM_PROMPT,
         user: userPrompt,
         schema: judgeScoresSchema as Record<string, unknown>,
-        model: options?.model || "gpt-4o-mini",
-        temperature: 0.3 // Lower temperature for more consistent judging
+        model: configuredModel,
+        temperature: 0.3, // Lower temperature for more consistent judging
+        timeout_ms: judgeTimeoutMs
       });
 
-      scores = response.json as JudgeScores;
-
-      // Merge deterministic metrics into LLM scores (LLM may have computed these differently)
-      scores.evidence_coverage.metrics = evidenceMetrics;
-      scores.dissent_quality.metrics = dissentMetrics;
-      scores.revision_readiness.metrics = revisionMetrics;
+      // Start from deterministic baseline, then layer in LLM-provided scores/rationales.
+      // Some providers can occasionally return partial JSON even with schema hints.
+      const llmScores = response.json as Partial<JudgeScores>;
+      const baseScores = buildDeterministicScores(evidenceMetrics, dissentMetrics, revisionMetrics);
+      scores = {
+        ...baseScores,
+        ...llmScores,
+        evidence_coverage: {
+          ...baseScores.evidence_coverage,
+          ...(llmScores.evidence_coverage ?? {}),
+          metrics: evidenceMetrics,
+        },
+        dissent_quality: {
+          ...baseScores.dissent_quality,
+          ...(llmScores.dissent_quality ?? {}),
+          metrics: dissentMetrics,
+        },
+        steelman_quality: {
+          ...baseScores.steelman_quality,
+          ...(llmScores.steelman_quality ?? {}),
+        },
+        revision_readiness: {
+          ...baseScores.revision_readiness,
+          ...(llmScores.revision_readiness ?? {}),
+          metrics: revisionMetrics,
+        },
+        overall: {
+          ...baseScores.overall,
+          ...(llmScores.overall ?? {}),
+        },
+      };
     } catch (error) {
-      // Fallback to deterministic-only scoring if LLM fails
+      console.warn("Judge LLM failed; using deterministic scores only:", error);
       scores = buildDeterministicScores(evidenceMetrics, dissentMetrics, revisionMetrics);
     }
   } else {
@@ -89,13 +129,14 @@ export async function judgeDebateOutput(
 
   if (useLLM) {
     metadata.model_used = {
-      provider: options?.modelProvider || "openai",
-      model: options?.model || "gpt-4o-mini"
+      provider: configuredProvider,
+      model: configuredModel
     };
   }
 
   return {
     scores,
+    claim_evidence_diagnostics: claimEvidenceDiagnostics,
     judge_metadata: metadata
   };
 }

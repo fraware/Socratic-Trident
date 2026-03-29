@@ -3,7 +3,7 @@
  */
 
 import { jcs, ed25519Sign, ed25519GenerateKeyPair } from "@trident/canonical";
-import type { CommitmentRecord } from "@trident/verifier/src/types.js";
+import type { CommitmentRecord } from "@trident/verifier";
 import { getLedgerBaseUrl } from "./config.js";
 
 // Cache for publisher key pair (deterministic in dev/test)
@@ -25,7 +25,12 @@ function getPublisherKeyPair(): ReturnType<typeof ed25519GenerateKeyPair> {
 export function createCommitmentRecord(
   bundleHash: string,
   merkleRoot: string,
-  commitId: string
+  commitId: string,
+  metadata?: {
+    debate_id?: string;
+    request_id?: string;
+    ingestion_source?: string;
+  }
 ): CommitmentRecord {
   const keyPair = getPublisherKeyPair();
   const now = new Date().toISOString();
@@ -45,7 +50,10 @@ export function createCommitmentRecord(
       publisher_id: "socratic-trident-api"
     },
     submitted_at: now,
-    visibility: "public_full"
+    visibility: "public_full",
+    ...(metadata?.debate_id ? { debate_id: metadata.debate_id } : {}),
+    ...(metadata?.request_id ? { request_id: metadata.request_id } : {}),
+    ...(metadata?.ingestion_source ? { ingestion_source: metadata.ingestion_source } : {}),
   };
 
   // Sign the commitment record (canonicalize with signature set to null)
@@ -64,28 +72,52 @@ export function createCommitmentRecord(
   };
 }
 
+const LEDGER_APPEND_RETRIES = 3;
+const LEDGER_APPEND_BASE_DELAY_MS = 400;
+
 /**
  * Submit commitment record to ledger and get receipt.
+ * Retries transient network failures (ledger still starting, TCP reset, etc.).
  */
 export async function submitToLedger(
   commitmentRecord: CommitmentRecord,
   ledgerUrl?: string
 ): Promise<{ sth: unknown; inclusion_proof: unknown }> {
-  const url = ledgerUrl || getLedgerBaseUrl();
-  const response = await fetch(`${url}/v1/append`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      commitment_record: commitmentRecord
-    })
-  });
+  const base = ledgerUrl || getLedgerBaseUrl();
+  const appendUrl = `${base.replace(/\/$/, "")}/v1/append`;
 
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Ledger submission failed: ${response.status} ${error}`);
+  let lastError: Error | undefined;
+
+  for (let attempt = 0; attempt < LEDGER_APPEND_RETRIES; attempt++) {
+    try {
+      const response = await fetch(appendUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          commitment_record: commitmentRecord
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`Ledger HTTP ${response.status}: ${error || response.statusText}`);
+      }
+
+      return (await response.json()) as { sth: unknown; inclusion_proof: unknown };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      lastError = err instanceof Error ? err : new Error(msg);
+      if (attempt < LEDGER_APPEND_RETRIES - 1) {
+        const delay = LEDGER_APPEND_BASE_DELAY_MS * (attempt + 1);
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
   }
 
-  return (await response.json()) as { sth: unknown; inclusion_proof: unknown };
+  const hint =
+    `Cannot reach ledger at ${appendUrl}. ` +
+    `Start it in another terminal: pnpm --filter @trident/ledger dev (listens on ${base}).`;
+  throw new Error(lastError ? `${lastError.message}. ${hint}` : hint);
 }
