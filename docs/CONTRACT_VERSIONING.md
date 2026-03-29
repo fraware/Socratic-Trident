@@ -1,5 +1,25 @@
 # Contract Versioning Policy
 
+## Purpose
+
+Define the versioning policy for Socratic Trident API and schema contracts, including bump rules and compatibility expectations between the API, schemas, and UI.
+
+## Audience
+
+Engineers changing API responses or schemas, and UI developers/operators responsible for compatibility and rollout safety.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/SCHEMA_VERSIONING.md` (header format expectations and UI fail-closed behavior)
+- `packages/spec/ui-contract/` (canonical OpenAPI + JSON Schemas)
+- `packages/spec/test/contract.spec.ts` (golden contract tests)
+
+---
+
 This document defines the versioning policy for Socratic Trident API and schema contracts, ensuring compatibility as new fields are added (retrievers, tournament, multi-round, etc.).
 
 ## Version Format
@@ -275,7 +295,9 @@ Tests ensure:
 
 ## References
 
-- `packages/spec/VERSION_BUMP_RULES.md` - Detailed version bump rules
-- `packages/spec/ui-contract/VERSIONING.md` - Schema versioning details
+- `packages/spec/ui-contract/README.md` - UI integration contract artifacts (OpenAPI + JSON schemas)
+- `packages/spec/ui-contract/openapi.yaml` - Canonical OpenAPI 3.1 specification
+- `packages/spec/ui-contract/bundle.schema.json` - Bundle JSON Schema
+- `packages/spec/ui-contract/receipt.schema.json` - Receipt JSON Schema
 - `apps/ui/src/lib/config.ts` - UI compatibility assessment logic
 - `packages/spec/test/contract.spec.ts` - Contract test suite

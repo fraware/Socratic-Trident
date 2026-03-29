@@ -2,6 +2,25 @@
 
 A Vite + React frontend application for the Socratic Trident debate system. Provides a complete user interface for creating sessions, answering inquiry questions, running debates, and verifying receipts.
 
+## Purpose
+
+Document the UI package’s capabilities, configuration, and local dev workflows without duplicating the repository runbook.
+
+## Audience
+
+UI engineers and operators integrating the UI with the API + ledger services.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/README.md` (documentation map)
+- `docs/RUNBOOK.md` (canonical operational workflows)
+- `docs/DEPLOY_UI.md` (production UI deployment)
+- `docs/OBSERVABILITY.md` (UI privacy-safe analytics)
+
 ## Overview
 
 The UI application is a fully integrated frontend that connects to the Socratic Trident backend services:

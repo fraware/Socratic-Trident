@@ -1,5 +1,24 @@
 # Pilot Deployment Guide
 
+## Purpose
+
+Provide an operator-grade, reproducible pilot deployment procedure (single VM + Docker Compose + reverse proxy) with safe defaults and explicit verification gates.
+
+## Audience
+
+Operators deploying a pilot environment and engineers validating a deployed stack.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/RUNBOOK.md` (operational workflows, release checklist, smoke/stage validation)
+- `docs/STAGE_SMOKE.md` (deployed stack validation procedure)
+- `docs/SECURITY.md` (security hardening guidance)
+- `DATABASE_SETUP.md` (DB topology and ports; local vs pilot)
+
 This guide covers deploying Socratic Trident to a single VM using Docker Compose with an Nginx reverse proxy.
 
 ## Architecture Overview

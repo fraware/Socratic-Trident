@@ -1,4 +1,24 @@
-# Schema Management and Versioning
+# Schema Management
+
+## Purpose
+
+Define where contract schemas live, how they are updated, and what validation gates prevent drift between the UI and backend.
+
+## Audience
+
+Engineers modifying API responses, UI contract expectations, or schema/fixture validation behavior.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/SCHEMA_VERSIONING.md` (version bump policy and UI compatibility behavior)
+- `docs/CONTRACT_VERSIONING.md` (header formats and compatibility matrix)
+- `packages/spec/ui-contract/README.md` (schema artifacts and OpenAPI location)
+
+---
 
 This document describes how schemas are managed to prevent drift between UI and backend.
 

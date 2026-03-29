@@ -17,32 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Core infrastructure for transparency-first debate system
-- Cryptographic primitives (JCS canonicalization, SHA-256, Merkle trees, Ed25519)
-- Verifier library and CLI tool (`st-verify`)
-- Ledger service for transparency log (v0)
-- API orchestrator with Session → Inquiry → Debate → Receipt workflow
-- UI application with complete workflow and verification
-- Debate engine with position generation, evidence discipline, synthesis styles
-- Evidence pack builder with Tavily Search API integration
-- Model provider abstraction (OpenAI, Anthropic, Stub)
-- Judge scoring system
-- TSE evaluation harness
-- PostgreSQL-backed session persistence
-- Pilot safety features (structured logging, metrics, rate limiting, Bearer token auth)
-- E2E tests with Playwright (mock and real modes)
-- CI/CD pipeline with GitHub Actions
+- No entries.
 
 ### Known Limitations
 
-- No production deployment configuration (pilot uses Docker Compose)
-- Transparency log service (v0) - public ledger with mirroring/checkpoint distribution planned for future versions
-- Default mode uses StubProvider (real models require `USE_REAL_MODELS=true` and API keys)
-- Argument graph construction is simplified
-- Tournament selection for position ranking not implemented
-- Multi-round debates not supported (single round only)
-- Evidence ranking uses basic confidence scores from Tavily
-- Advanced monitoring/observability stack not implemented
+- No entries.
 
 ## [0.1.0] - 2026-01-27
 

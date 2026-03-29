@@ -1,5 +1,24 @@
 # UI Deployment Guide
 
+## Purpose
+
+Provide production deployment guidance for the Socratic Trident UI (`apps/ui`), including build, runtime configuration, and hosting patterns.
+
+## Audience
+
+- Operators deploying the UI to static hosting (CDN, Nginx, object storage, etc.)
+- Developers preparing a build artifact for staging/production
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/DEPLOY_VERCEL.md` (Vercel-specific hosting notes)
+- `docs/SECURITY.md` (security hardening for pilot deployments)
+- `apps/ui/README.md` (UI behavior, config precedence, E2E)
+
 This guide provides step-by-step instructions for deploying the Socratic Trident UI to production environments.
 
 ## Overview

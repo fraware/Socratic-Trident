@@ -2,13 +2,29 @@
 
 Database package for Socratic Trident using Prisma with PostgreSQL.
 
+## Purpose
+
+Describe how to configure and run the database layer locally and in deployments, without duplicating the repository-wide runbook and database matrix.
+
+## Audience
+
+Engineers working on persistence, migrations, and local/dev database wiring.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `DATABASE_SETUP.md` (Postgres URL/port matrix and local vs compose ports)
+- `docs/RUNBOOK.md` (canonical operational workflows and DB commands)
+- `packages/db/prisma/schema.prisma` (database schema source of truth)
+
 ## Setup
 
 1. Set `DATABASE_URL` environment variable:
 
-   ```bash
-   export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
-   ```
+   Use the correct port for your workflow. See `DATABASE_SETUP.md` for the canonical matrix.
 
 2. Generate Prisma client:
 

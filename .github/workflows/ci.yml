@@ -116,6 +116,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Markdown link check
+        run: pnpm check:md-links
+
       - name: Build
         run: pnpm build
 

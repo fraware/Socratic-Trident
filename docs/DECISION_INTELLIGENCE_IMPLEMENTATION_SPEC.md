@@ -1,5 +1,9 @@
 # Decision Intelligence Implementation Spec
 
+## Last reviewed
+
+2026-03-29
+
 ## Purpose
 
 Define a state-of-the-art implementation plan for five high-value UI capabilities:

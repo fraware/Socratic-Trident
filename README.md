@@ -136,243 +136,40 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 
 ## Quick Start
 
-**For complete operational instructions, see [docs/RUNBOOK.md](docs/RUNBOOK.md).**
+This repository has an opinionated operational flow. Use these as the canonical entrypoints:
 
-The runbook provides step-by-step instructions for:
+- **Runbook (SSOT)**: [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- **Local dev setup**: [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md)
+- **Testing matrix**: [docs/TESTING.md](docs/TESTING.md)
+- **Docs index (map)**: [docs/README.md](docs/README.md)
 
-- Local development setup
-- Running API + Ledger + UI
-- Running mock and real E2E tests
-- Producing exports
-- Verifying with CLI and in UI
-
-### Minimal Setup
+Minimal commands (details, troubleshooting, and OS-specific notes live in the runbook):
 
 ```bash
-# Clone and install
-git clone <repo-url>
-cd Socratic-Trident
 pnpm install
-
-# Build all packages (required before running services)
-# Windows: Use Windows build script to handle NODIST_PREFIX errors
-bash scripts/build-windows.sh
-
-# Linux/Mac: Can use standard build
-# pnpm build
-
-# Start database
+pnpm build
 docker-compose up postgres -d
-
-# Wait for database to be ready
-bash scripts/wait-for-db.sh
-
-# Run migrations
-# Windows: Use Docker-based script (bypasses networking issues)
-bash scripts/migrate-docker.sh
-
-# Linux/Mac: root compose maps Postgres to host port 5433 (see DATABASE_SETUP.md)
-# export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
-# pnpm db:migrate
-
-# (Optional) Seed database
-# Windows: bash scripts/db-seed-windows.sh
-# Linux/Mac: export DATABASE_URL="..." && pnpm db:seed
-
-# Start services (in separate terminals)
-pnpm --filter @trident/ledger dev  # Terminal 1: http://localhost:4001
-export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
-pnpm --filter @trident/api dev     # Terminal 2: http://localhost:4000
-pnpm --filter @trident/ui dev      # Terminal 3: http://localhost:8080
+pnpm db:migrate
+pnpm --filter @trident/ledger dev
+pnpm --filter @trident/api dev
+pnpm --filter @trident/ui dev
 ```
-
-**Important**: Always build all packages before starting services. Some packages (like `@trident/prompts`) export compiled JavaScript that other packages import at runtime.
-
-- **Windows**: Use `bash scripts/build-windows.sh` (handles NODIST_PREFIX errors)
-- **Linux/Mac**: Use `pnpm build`
-
-**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete instructions, troubleshooting, and all workflows.**
-
-### End-to-End Workflow
-
-**Complete workflow instructions are in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
-
-Quick example:
-
-```bash
-# 1. Create session
-curl -X POST http://localhost:4000/v1/sessions \
-  -H "Content-Type: application/json" \
-  -d '{"query": "Should government fund X as a public good?"}'
-
-# 2. Generate inquiry questions
-curl -X POST http://localhost:4000/v1/sessions/{session_id}/inquiry/questions
-
-# 3. Submit answers
-curl -X POST http://localhost:4000/v1/sessions/{session_id}/inquiry/answers \
-  -H "Content-Type: application/json" \
-  -d '{"answers": [...]}'
-
-# 4. Run debate
-curl -X POST http://localhost:4000/v1/sessions/{session_id}/debate/run \
-  -H "Content-Type: application/json" \
-  -d '{"debate_config": {...}}' \
-  -o response.json
-
-# 5. Verify receipt
-jq '.bundle' response.json > bundle.json
-jq '.receipt' response.json > receipt.json
-pnpm --filter @trident/verifier st-verify receipt \
-  --bundle bundle.json --receipt receipt.json
-```
-
-**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete API workflow, export instructions, and verification details.**
 
 ## Testing
 
-**Complete testing instructions are in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
+The authoritative testing matrix and commands live in [docs/TESTING.md](docs/TESTING.md) and the operational runbook ([docs/RUNBOOK.md](docs/RUNBOOK.md)).
 
-### Quick Reference
+For deployed-stack validation and resilience exercises, start from:
 
-```bash
-# All tests
-pnpm test
+- [docs/STAGE_SMOKE.md](docs/STAGE_SMOKE.md)
+- [docs/GAME_DAY.md](docs/GAME_DAY.md)
 
-# Mock E2E (CI-safe)
-pnpm test:e2e:mock
+## Security and Operational Policies
 
-# Real E2E (integration)
-pnpm e2e:real
+Security posture, key lifecycle, and production configuration live in:
 
-# Smoke test (full system)
-pnpm smoke-e2e
-
-# Stage smoke test (deployed stack validation)
-pnpm stage:smoke
-```
-
-### Test Types
-
-- **Conformance Tests**: Immutable test fixtures that verify cryptographic invariants (merge gates)
-- **Contract Tests**: Validate API responses against JSON schemas (prevents API/UI drift)
-  - Fixture-based golden tests (`contract.spec.ts`)
-  - Compatibility matrix tests (`compatibility-matrix.spec.ts`)
-  - Stage/deployment tests (`contract-stage.spec.ts` - skips when env vars not set)
-- **Integration Tests**: Full API flow, evidence strictness, synthesis styles
-- **E2E Tests**: UI workflows with Playwright (mock mode in CI, real mode for integration)
-- **Stage Smoke Tests**: End-to-end validation of deployed pilot stacks
-
-**Note**: Fixture updates should preserve schema compatibility and conformance invariants.
-
-- **Failure Scenario Tests**: Automated tests for rate limits, service outages, and error recovery
-
-**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete testing workflows and troubleshooting.**
-
-### Failure Scenarios and Game Day Testing
-
-**Game Day scenarios** test pilot deployment resilience and ensure fail-closed UI behavior:
-
-- **429 Rate Limit**: Test UI behavior when API returns rate limit errors
-- **422 Evidence Hard-Fail**: Test evidence strictness enforcement
-- **Ledger Offline**: Test UI behavior when ledger service is unavailable
-- **API Restart Mid-Session**: Test recovery from service interruptions
-
-**Quick Start**:
-
-```bash
-# Run automated failure scenario tests
-pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts
-
-# See complete Game Day documentation
-cat docs/GAME_DAY.md
-```
-
-**Key Features**:
-
-- **Fail-closed behavior**: UI never renders debate results when verification or contracts fail
-- **Request ID tracking**: All errors include request IDs for debugging
-- **Actionable recovery**: Retry buttons, countdown timers, and clear guidance
-
-**See [docs/GAME_DAY.md](docs/GAME_DAY.md) for complete scenario documentation.**
-
-## Coding Standards
-
-### Determinism
-
-**All cryptographic operations must be deterministic:**
-
-- JCS canonicalization: sorted keys, no whitespace, NFC normalization
-- Merkle trees: **explicit immutable leaf order** (defined by `COMMITTED_LEAF_PATHS_ORDERED` array in `packages/spec/invariants.ts`, matching conformance vectors exactly), duplicate-last rule
-- Hash computations: exact byte sequences, no randomness
-- Timestamps: use ISO 8601, but be aware they affect hashes
-
-**Leaf Order**: The order of committed leaves is **explicitly defined and immutable** in `packages/spec/invariants.ts` as `COMMITTED_LEAF_PATHS_ORDERED`. This order matches conformance vector 0001 exactly and must never be changed. The order is NOT dynamically sorted - it is a fixed array that must match the conformance vectors. Tests verify this order matches vector 0001 and that recomputed leaf hashes produce the correct merkle root and bundle hash.
-
-**Why**: Determinism enables independent verification and reproducible builds.
-
-### No Silent Edits
-
-**Revision chains track all changes:**
-
-- `revision.parent_bundle_hash` must reference the parent
-- `revision.json_patch_rfc6902` must accurately represent changes
-- Child bundle hash must be recomputed from modified content
-- Verifier checks patch consistency
-
-**Why**: Audit trail requires explicit change tracking.
-
-### Fixtures Are Immutable
-
-**Conformance vectors must never be modified:**
-
-- Located in `packages/verifier/test/vectors/`
-- Committed to version control
-- Tests assert exact hash matches
-- Any modification breaks conformance tests
-
-**Why**: Fixtures are the source of truth for correctness.
-
-### Type Safety
-
-- TypeScript strict mode enabled
-- All types exported from `packages/verifier/src/types.ts`
-- No `any` types in production code
-- Schema validation at runtime
-
-## Security Notes
-
-### Dev Keys vs Prod Keys
-
-**Development/Test Mode:**
-
-- Ledger: Auto-generated Ed25519 key pair (cached for determinism)
-- Publisher: Auto-generated Ed25519 key pair
-- Keys are **not secure** - for testing only
-- Dev keys (starting with `dev_`) are only allowed when `NODE_ENV=development` or `NODE_ENV=test`
-
-**Production Mode:**
-
-- `LEDGER_PUBKEY_ED25519` and `LEDGER_SECRETKEY_ED25519` must be set
-- Publisher keys should be managed securely (key management service)
-- Dev key generation throws error in production
-- `AUTH_ENABLED=true` required for pilot authentication
-- `ALLOWED_ORIGINS` required for CORS configuration
-
-**Environment Variables:**
-
-```bash
-# Production
-LEDGER_PUBKEY_ED25519="base64url-public-key"
-LEDGER_SECRETKEY_ED25519="base64url-secret-key"
-AUTH_ENABLED=true
-AUTH_TOKENS=token1,token2,token3
-ALLOWED_ORIGINS=https://app.example.com
-
-# Development (auto-generated)
-NODE_ENV=development  # or test
-```
-
-### Pilot Safety Features
+- [docs/SECURITY.md](docs/SECURITY.md)
+- [docs/KEY_MANAGEMENT.md](docs/KEY_MANAGEMENT.md)
 
 Pilot safety features are documented in `apps/api/README.md` and `docs/RUNBOOK.md`:
 
@@ -760,16 +557,6 @@ These ports are consistent across all documentation and Docker Compose.
 - Deterministic operations
 - Immutable fixtures
 - Fail-closed UI behavior (never render results when verification fails)
-
-### Testing Requirements
-
-- Unit tests for all public APIs
-- Conformance tests for all vectors
-- Negative tests for error cases
-- Integration tests for end-to-end flows
-- E2E tests for UI workflows
-- Failure scenario tests for resilience validation
-- Stage smoke tests for deployed stack validation
 
 ## License
 

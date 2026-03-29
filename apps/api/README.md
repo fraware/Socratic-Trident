@@ -2,6 +2,26 @@
 
 A minimal orchestrator service that creates sessions, handles inquiry questions/answers, runs debates, and returns verifiable artifacts (bundle + receipt).
 
+## Purpose
+
+Document the API’s externally visible contract and the core request/response workflow (Session → Inquiry → Debate → Bundle + Receipt), without duplicating runbook-level operational procedures.
+
+## Audience
+
+- Developers integrating against or modifying the API
+- Operators debugging or validating a pilot deployment
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/RUNBOOK.md` (canonical operational workflows and commands)
+- `packages/spec/openapi.yaml` (API OpenAPI source of truth)
+- `packages/spec/ui-contract/openapi.yaml` (UI-focused OpenAPI artifact)
+- `docs/API_OBSERVABILITY.md` (logs/metrics/readiness)
+
 ## Overview
 
 The API orchestrator coordinates the Socratic Trident workflow:

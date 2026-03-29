@@ -1,5 +1,23 @@
 # Schema Versioning and Compatibility
 
+## Purpose
+
+Define the version header formats and compatibility rules used across the API, schemas, and UI, including the UI’s fail-closed behavior on major-version mismatches.
+
+## Audience
+
+Engineers changing the API or schemas, and UI developers/operators who need to understand compatibility semantics.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/CONTRACT_VERSIONING.md` (repository-wide versioning policy and bump rules)
+- `docs/SCHEMA_MANAGEMENT.md` (schema change process and validation gates)
+- `packages/spec/ui-contract/` (canonical OpenAPI + JSON Schemas)
+
 This document describes how schema versions are managed and how the UI handles version compatibility.
 
 ## Version Headers

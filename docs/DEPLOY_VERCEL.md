@@ -1,5 +1,23 @@
 # Deploying on Vercel (and what must run elsewhere)
 
+## Purpose
+
+Clarify what Vercel can and cannot host in this repository, and how to configure the UI for a production deployment where the API, ledger, and database run elsewhere.
+
+## Audience
+
+Operators and developers deploying the UI to Vercel while running the backend on long-lived infrastructure.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/DEPLOY_UI.md` (general UI deployment and runtime config strategy)
+- `docs/DEPLOY_PILOT.md` (single-VM pilot topology)
+- `docs/SECURITY.md` (hardening guidance and safe defaults)
+
 ## What Vercel is good for here
 
 - **The UI** (`apps/ui`): static Vite build, CDN, SPA routing. This repo includes a root `vercel.json` that builds with Turborepo and serves `apps/ui/dist`.

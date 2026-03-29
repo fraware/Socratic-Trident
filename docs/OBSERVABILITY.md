@@ -1,6 +1,22 @@
-# Observability and Analytics
+# Observability and Analytics (UI)
 
-This document describes the privacy-safe observability system for the Socratic Trident UI. The system is designed to be **safe-by-default** and cannot accidentally leak PII or debate content.
+## Purpose
+
+Describe the UI’s privacy-safe observability system (event tracking + analytics) designed to be safe-by-default and to avoid leaking PII or debate content.
+
+## Audience
+
+UI engineers and operators integrating analytics sinks and reviewing privacy posture.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/API_OBSERVABILITY.md` (API structured logs, metrics, alerts)
+- `docs/SECURITY.md` (pilot security posture and hardening)
+- `apps/ui/README.md` (UI configuration, debugging, and E2E)
 
 ## Overview
 

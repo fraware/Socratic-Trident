@@ -2,6 +2,24 @@
 
 Canonical testing references for local development, CI, and release gating.
 
+## Purpose
+
+Provide a command-oriented testing matrix (local, CI-safe, and deployed-stack) with a recommended execution order and pointers to deeper operational workflows.
+
+## Audience
+
+Developers and release engineers validating changes locally and in CI.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/RUNBOOK.md` (operational runbook; “Release Checklist” and deeper troubleshooting)
+- `docs/STAGE_SMOKE.md` (deployed stack validation procedure)
+- `docs/GAME_DAY.md` (resilience exercises / failure scenarios)
+
 ## Recommended Order
 
 ```bash

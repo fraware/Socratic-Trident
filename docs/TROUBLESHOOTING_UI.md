@@ -1,5 +1,23 @@
 # UI Troubleshooting Guide
 
+## Purpose
+
+Provide concrete, reproducible troubleshooting steps for the UI, with a bias toward verifying backend reachability, database connectivity, and contract/verification failures without guessing.
+
+## Audience
+
+UI developers and operators debugging local development or pilot deployments.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/RUNBOOK.md` (canonical service workflows and troubleshooting index)
+- `docs/LOCAL_DEVELOPMENT.md` (local setup and environment toggles)
+- `docs/TESTING.md` (E2E commands and CI-safe test modes)
+
 ## Network Error: "Connection failed - Failed to fetch"
 
 ### Problem

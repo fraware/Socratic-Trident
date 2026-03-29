@@ -1,4 +1,24 @@
-# Ed25519 Key Management for Pilot Deployment
+# Ed25519 Key Management
+
+## Purpose
+
+Define how to generate, store, rotate, and operate Ed25519 keys used by the ledger service in pilot/production deployments.
+
+## Audience
+
+Operators and security reviewers responsible for running `apps/ledger` and managing its signing keys.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/SECURITY.md` (security posture and hardening guidance)
+- `docs/DEPLOY_PILOT.md` (pilot deployment topology)
+- `docs/RUNBOOK.md` (operational workflows and environment variables)
+
+---
 
 This guide describes how to generate, store, and manage Ed25519 cryptographic keys for the Socratic Trident pilot deployment.
 

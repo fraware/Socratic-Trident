@@ -1,5 +1,24 @@
 # Stage Smoke Test
 
+## Purpose
+
+Provide a reproducible, end-to-end validation procedure for a deployed stack (contracts, E2E, and independent receipt verification), suitable for release gates and operational go/no-go checks.
+
+## Audience
+
+Operators and release engineers validating a deployed environment.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/RUNBOOK.md` (operational runbook; release checklist and gates)
+- `docs/CONTRACT_VERSIONING.md` (version header semantics)
+- `packages/spec/ui-contract/bundle.schema.json` and `packages/spec/ui-contract/receipt.schema.json` (canonical schemas)
+- `docs/SECURITY.md` (pilot hardening; safe-by-default behavior)
+
 The stage smoke test validates a deployed pilot stack end-to-end to ensure it's working correctly. It runs contract tests, E2E tests, and receipt verification against a live deployment.
 
 ## Overview

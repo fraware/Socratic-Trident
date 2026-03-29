@@ -2,9 +2,28 @@
 
 A minimal file-backed transparency log for Socratic Trident.
 
+## Purpose
+
+Describe what the ledger service does, how it is operated, and where the canonical operational workflows and invariants are defined.
+
+## Audience
+
+Engineers and operators running `@trident/ledger` locally, in pilots, or in production-like environments.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/RUNBOOK.md` (canonical operational workflows; ports and health checks)
+- `docs/DEPLOY_PILOT.md` (single-VM pilot topology)
+- `docs/KEY_MANAGEMENT.md` (ledger key lifecycle and formats)
+- `packages/spec/invariants.ts` (commitment / Merkle invariants used by tests)
+
 ## Overview
 
-The ledger service provides an append-only transparency log that stores commitment records and generates Signed Tree Heads (STH) and inclusion proofs. It implements the transparency log invariants defined in `packages/spec/invariants.md`.
+The ledger service provides an append-only transparency log that stores commitment records and generates Signed Tree Heads (STH) and inclusion proofs. It implements the transparency log invariants defined in `packages/spec/invariants.ts`.
 
 ## Features
 

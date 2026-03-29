@@ -9,6 +9,7 @@
     "scripts": {
         "build": "turbo run build",
         "build:with-env": "node scripts/run-build-with-env.js",
+        "check:md-links": "node scripts/check-markdown-links.mjs",
         "dev": "turbo run dev --parallel",
         "lint": "turbo run lint",
         "format": "prettier --write .",

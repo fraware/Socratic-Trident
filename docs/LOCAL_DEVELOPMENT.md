@@ -1,5 +1,24 @@
 # Local Development Setup
 
+## Purpose
+
+Provide a single, accurate guide for day-to-day local development (install, build, database, running services, and common environment toggles) without duplicating the full operational runbook.
+
+## Audience
+
+Developers working on the monorepo locally (Linux/macOS/Windows).
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/RUNBOOK.md` (canonical operational workflows)
+- `DATABASE_SETUP.md` (Postgres URL/port matrix)
+- `docs/TESTING.md` (test matrix and gates)
+- `docs/SCHEMA_MANAGEMENT.md` (schema change process)
+
 Canonical references:
 
 - `docs/RUNBOOK.md` for full operational workflows

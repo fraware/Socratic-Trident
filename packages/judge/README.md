@@ -2,6 +2,24 @@
 
 The Judge subsystem evaluates debate outputs for epistemic quality, evidence discipline, and truth-seeking behavior.
 
+## Purpose
+
+Describe the judge scoring subsystem, how to run it deterministically, and how its outputs are represented in bundles without affecting committed invariants.
+
+## Audience
+
+Engineers working on evaluation/scoring, regression stability, or bundle display semantics.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/TESTING.md` (recommended test order; targeted checks)
+- `docs/RUNBOOK.md` (release gates and CI references)
+- `packages/spec/invariants.ts` (committed-leaf invariants and non-committed sections)
+
 ## Features
 
 - **Evidence Coverage Scoring**: Evaluates how well claims cite evidence, with heavy penalties for decoy citations
