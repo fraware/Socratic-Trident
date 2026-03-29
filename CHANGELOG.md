@@ -9,11 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **API Container Architecture**: Simplified to use hoisted dependencies (`node-linker=hoisted`) with build-time Prisma client generation
-  - Prisma client is now generated at build time in the builder stage, not at runtime
-  - Removed complex symlink management for pnpm store resolution
-  - Entrypoint script simplified to verification-only (no runtime generation)
-  - Improved reliability and faster container startup
+- **API container Prisma generation**: Prisma client is generated at image build time for `apps/api` (see `apps/api/Dockerfile`), avoiding runtime generation steps in production builds.
 
 ### Added
 
@@ -35,9 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Known Limitations
 
-- No production deployment configuration (pilot uses Docker Compose)
+- No fully managed production deployment configuration (pilot uses Docker Compose / single-VM patterns)
 - Transparency log service (v0) - public ledger with mirroring/checkpoint distribution planned for future versions
-- Default mode uses StubProvider (real models require `USE_REAL_MODELS=true` and API keys)
+- Real model providers require API keys; set `USE_REAL_MODELS=false` to force stub mode
 - Argument graph construction is simplified
 - Tournament selection for position ranking not implemented
 - Multi-round debates not supported (single round only)

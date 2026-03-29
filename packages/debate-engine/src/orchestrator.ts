@@ -25,6 +25,7 @@ import {
   classifyProviderErrorMessage,
   extractFinishReasonFromMessage,
   extractHttpStatusFromMessage,
+  messageKeyFromError,
   recordPositionFailure,
   summarizePositionFailures
 } from "./position-telemetry.js";
@@ -100,15 +101,24 @@ function recordEnginePositionFailure(
 ): void {
   const msg = input.error instanceof Error ? input.error.message : String(input.error);
   const cls = input.overrideClass ?? classifyProviderErrorMessage(msg);
-  recordPositionFailure(trace, {
-    stance: input.stance,
+  const base = {
     stage: input.stage,
     class: cls,
-    message_key: messageKeyFromError(msg),
-    finish_reason: extractFinishReasonFromMessage(msg),
-    http_status: extractHttpStatusFromMessage(msg),
-    redacted_preview_len: input.redacted_preview_len
-  });
+    message_key: messageKeyFromError(msg)
+  } as const;
+  const opt: {
+    stance?: Stance;
+    finish_reason?: string;
+    http_status?: number;
+    redacted_preview_len?: number;
+  } = {};
+  if (input.stance) opt.stance = input.stance;
+  const fr = extractFinishReasonFromMessage(msg);
+  if (fr) opt.finish_reason = fr;
+  const hs = extractHttpStatusFromMessage(msg);
+  if (typeof hs === "number") opt.http_status = hs;
+  if (typeof input.redacted_preview_len === "number") opt.redacted_preview_len = input.redacted_preview_len;
+  recordPositionFailure(trace, { ...base, ...opt });
 }
 
 function compactForPrompt(input: DebateInput): { clarifications: unknown; evidence: unknown } {
@@ -281,13 +291,17 @@ async function runPrimePositionTextFallback(opts: {
   if (!rawText.trim()) {
     trace.errors.push(`Prime Intellect text fallback returned empty content for ${stance}`);
     console.warn(`[DEBATE_ENGINE] Empty text from Prime fallback for ${stance}; cannot parse position`);
-    recordPositionFailure(trace, {
+    const emptyEvent: Parameters<typeof recordPositionFailure>[1] = {
       stance,
       stage: "position:primeTextFallback",
       class: "EMPTY_CONTENT",
-      message_key: "empty text after generateText",
-      finish_reason: getPrimeChoiceFinishReason(response.raw)
-    });
+      message_key: "empty text after generateText"
+    };
+    const frEmpty = getPrimeChoiceFinishReason(response.raw);
+    if (frEmpty !== undefined) {
+      emptyEvent.finish_reason = frEmpty;
+    }
+    recordPositionFailure(trace, emptyEvent);
     return null;
   }
 
@@ -298,7 +312,10 @@ async function runPrimePositionTextFallback(opts: {
   const textFinish = getPrimeChoiceFinishReason(response.raw);
   let parsed: unknown;
   try {
-    parsed = parsePrimeIntellectModelJson(rawText, { finish_reason: textFinish });
+    parsed =
+      textFinish === undefined
+        ? parsePrimeIntellectModelJson(rawText)
+        : parsePrimeIntellectModelJson(rawText, { finish_reason: textFinish });
   } catch (primeParseErr) {
     try {
       parsed = parseJsonFromTextResponse(rawText);
@@ -1614,9 +1631,11 @@ async function generatePosition(
       );
       if (provider.name === "prime_intellect") {
         try {
-          parsed = parsePrimeIntellectModelJson(textBody, {
-            finish_reason: getPrimeChoiceFinishReason(response.raw)
-          });
+          const fr = getPrimeChoiceFinishReason(response.raw);
+          parsed =
+            fr === undefined
+              ? parsePrimeIntellectModelJson(textBody)
+              : parsePrimeIntellectModelJson(textBody, { finish_reason: fr });
         } catch (primeErr) {
           recordEnginePositionFailure(trace, {
             stance,

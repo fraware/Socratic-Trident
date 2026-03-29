@@ -1,5 +1,6 @@
 # Observability and Analytics
 
+**Purpose**: Describe the UI-side, privacy-safe analytics/observability system (event allowlists, payload redaction, correlation IDs, and sinks).\n**Audience**: UI engineers and operators enabling analytics.\n**Last reviewed**: 2026-03-29.\n**Related**: `docs/API_OBSERVABILITY.md`, `apps/ui/src/lib/observability`, `apps/ui/src/lib/config.ts`.\n
 This document describes the privacy-safe observability system for the Socratic Trident UI. The system is designed to be **safe-by-default** and cannot accidentally leak PII or debate content.
 
 ## Overview

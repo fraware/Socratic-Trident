@@ -3,9 +3,10 @@ This package contains the living specification artifacts (schemas and examples).
 - `fixtures/`: canonical JSON fixtures used by tests and SDK examples.
 - `schemas/`: JSON Schemas for `rb.v1`, `receipt.v1`, etc. (to be added).
 - `ui-contract/`: UI integration contract artifacts (OpenAPI spec, JSON schemas, versioning guide).
-- `UI_INTEGRATION_CONTRACT.md`: Complete UI integration contract documentation.
+- `openapi.yaml`: API OpenAPI specification (source of truth for endpoints and models).
+- `ui-contract/openapi.yaml`: UI-focused OpenAPI specification (frontend/client generation entrypoint).
+- `ui-contract/bundle.schema.json` / `ui-contract/receipt.schema.json`: Runtime validation schemas (Ajv-compatible).
 - `test/contract.spec.ts`: Golden contract tests that prevent API/UI drift.
-- `VERSION_BUMP_RULES.md`: Rules for when and how to bump API/schema versions.
 
 ## Contract Tests
 
@@ -64,10 +65,14 @@ All receipt fixtures must include:
 
 - `commit_id` matching pattern `^cmt_\d+$`
 
-See `FIXTURE_UPDATE_GUIDE.md` for detailed fixture update instructions.
+Fixture update workflow:
+
+- **Source of truth fixtures**: `fixtures/vectors/*.json`
+- **Schema validation scripts**: `scripts/validate-fixtures.js` and `scripts/fix-fixtures.js`
+- **Policy**: `docs/SCHEMA_MANAGEMENT.md` and `docs/CONTRACT_VERSIONING.md`
 
 ### Version Bump Rules
 
-See `VERSION_BUMP_RULES.md` for detailed guidance on when and how to bump versions when making contract changes.
+See `docs/CONTRACT_VERSIONING.md` and `docs/SCHEMA_VERSIONING.md` for versioning policy and bump rules.
 
 **Golden Rule**: Any change that breaks the contract tests requires a version bump.

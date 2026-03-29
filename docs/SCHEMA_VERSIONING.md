@@ -1,5 +1,10 @@
 # Schema Versioning and Compatibility
 
+**Purpose**: Define how API/schema version headers are formed, how compatibility is assessed, and what constitutes a breaking change for UI clients.
+**Audience**: Schema/contract maintainers and UI maintainers.
+**Last reviewed**: 2026-03-29
+**Related**: `docs/CONTRACT_VERSIONING.md`, `docs/SCHEMA_MANAGEMENT.md`, `packages/spec/ui-contract/bundle.schema.json`
+
 This document describes how schema versions are managed and how the UI handles version compatibility.
 
 ## Version Headers

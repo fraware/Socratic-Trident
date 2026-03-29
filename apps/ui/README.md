@@ -11,6 +11,12 @@ The UI application is a fully integrated frontend that connects to the Socratic 
 
 The UI supports both **mock mode** (for offline development and E2E testing) and **real API mode** (for integration with live backend).
 
+Canonical documentation:
+
+- `docs/README.md` for the documentation map
+- `docs/RUNBOOK.md` for end-to-end operational workflows
+- `docs/DEPLOY_UI.md` and `docs/DEPLOY_VERCEL.md` for deployment procedures
+
 ## Features
 
 - **Complete Workflow**: Session creation → Inquiry questions → Debate execution → Receipt verification

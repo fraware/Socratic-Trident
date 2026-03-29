@@ -2,6 +2,11 @@
 
 This guide describes how to generate, store, and manage Ed25519 cryptographic keys for the Socratic Trident pilot deployment.
 
+**Purpose**: Define how operators generate, store, rotate, and audit the Ed25519 keys used by the ledger for signing.
+**Audience**: Operators and key holders responsible for pilot deployments.
+**Last reviewed**: 2026-03-29
+**Related**: `docs/SECURITY.md`, `docs/DEPLOY_PILOT.md`, `apps/ledger/README.md`
+
 ## Overview
 
 Socratic Trident uses Ed25519 keys for:

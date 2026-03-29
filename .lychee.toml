@@ -1,0 +1,17 @@
+[lychee]
+exclude_path = [
+  "openssl-3.6.0/**",
+  "docs/reports/**",
+  "**/node_modules/**",
+  "**/.git/**",
+  "**/dist/**",
+  "**/.next/**",
+  "**/.turbo/**",
+  "playwright-report/**",
+  "test-results/**",
+]
+
+max_retries = 2
+timeout = 20
+accept = [200, 204, 206, 301, 302, 307, 308, 429]
+

@@ -1,5 +1,10 @@
 # UI Deployment Guide
 
+**Purpose**: Provide a production deployment procedure for `apps/ui`, including runtime configuration and environment separation.
+**Audience**: Operators and developers deploying the UI.
+**Last reviewed**: 2026-03-29
+**Related**: `docs/DEPLOY_VERCEL.md`, `docs/SECURITY.md`, `apps/ui/README.md`
+
 This guide provides step-by-step instructions for deploying the Socratic Trident UI to production environments.
 
 ## Overview

@@ -13,6 +13,7 @@
         "lint": "turbo run lint",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
+        "md:links": "node scripts/check-md-links.mjs",
         "test": "turbo run test",
         "typecheck": "turbo run typecheck",
         "test:e2e": "turbo run test:e2e",

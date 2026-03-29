@@ -1,5 +1,10 @@
 # Schema Management and Versioning
 
+**Purpose**: Define the schema lifecycle and drift-prevention process across API, UI contracts, and spec artifacts.
+**Audience**: Schema/contract maintainers (API and UI).
+**Last reviewed**: 2026-03-29
+**Related**: `docs/SCHEMA_VERSIONING.md`, `docs/CONTRACT_VERSIONING.md`, `packages/spec/ui-contract/README.md`, `packages/spec/openapi.yaml`
+
 This document describes how schemas are managed to prevent drift between UI and backend.
 
 ## Single Source of Truth

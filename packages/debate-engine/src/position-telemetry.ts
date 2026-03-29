@@ -82,14 +82,14 @@ export function extractFinishReasonFromMessage(msg: string): string | undefined 
 export function summarizePositionFailures(trace: DebateTrace, max = 12): Array<{
   class: PositionFailureClass;
   stage: string;
-  stance?: string;
+  stance?: Stance;
   message_key: string;
 }> {
   const rows = trace.position_failures ?? [];
   return rows.slice(-max).map((e) => ({
     class: e.class,
     stage: e.stage,
-    stance: e.stance,
+    ...(e.stance !== undefined ? { stance: e.stance } : {}),
     message_key: e.message_key
   }));
 }

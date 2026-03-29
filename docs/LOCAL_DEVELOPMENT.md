@@ -1,10 +1,9 @@
 # Local Development Setup
 
-Canonical references:
-
-- `docs/RUNBOOK.md` for full operational workflows
-- `DATABASE_SETUP.md` for exact Postgres URL/port matrix
-- `docs/TESTING.md` for test matrix
+**Purpose**: Provide the day-to-day local development path (install, build, DB, running services) without duplicating the full operational runbook.
+**Audience**: Contributors running the stack locally.
+**Last reviewed**: 2026-03-29
+**Related**: `docs/RUNBOOK.md`, `DATABASE_SETUP.md`, `docs/TESTING.md`
 
 ## Prerequisites
 

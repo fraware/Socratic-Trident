@@ -1,5 +1,10 @@
 # Security Guide for Pilot Deployment
 
+**Purpose**: Describe the security model and pilot hardening guidance for operating Trident safely.
+**Audience**: Operators and security reviewers of pilot deployments.
+**Last reviewed**: 2026-03-29
+**Related**: `docs/RUNBOOK.md`, `docs/KEY_MANAGEMENT.md`, `docs/DEPLOY_PILOT.md`
+
 This document provides security hardening guidance for deploying the Socratic Trident UI in production environments.
 
 ## Overview

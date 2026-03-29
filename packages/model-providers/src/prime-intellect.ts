@@ -269,6 +269,12 @@ export function getPrimeChoiceFinishReason(raw: unknown): string | undefined {
   return typeof fr === "string" ? fr : undefined;
 }
 
+function parseCtx(finishReason: string | undefined): { finish_reason: string } | undefined {
+  return typeof finishReason === "string" && finishReason.length > 0
+    ? { finish_reason: finishReason }
+    : undefined;
+}
+
 function parseJsonFromModelContent(
   content: string,
   ctx?: { finish_reason?: string }
@@ -515,7 +521,7 @@ export class PrimeIntellectProvider implements ModelProvider {
         throwEmptyOrRefusal();
       }
 
-      const tryParseOnce = () => parseJsonFromModelContent(content!, { finish_reason: fr });
+      const tryParseOnce = () => parseJsonFromModelContent(content!, parseCtx(fr));
 
       let parsed: unknown;
       try {
@@ -530,7 +536,12 @@ export class PrimeIntellectProvider implements ModelProvider {
         const bumped = canBump
           ? Math.min(truncationMaxCap, effectiveJsonMaxTokens! + truncationExtra)
           : effectiveJsonMaxTokens;
-        if (!canBump || bumped <= effectiveJsonMaxTokens!) {
+        if (
+          !canBump ||
+          typeof bumped !== "number" ||
+          typeof effectiveJsonMaxTokens !== "number" ||
+          bumped <= effectiveJsonMaxTokens
+        ) {
           throw firstParseErr;
         }
         effectiveJsonMaxTokens = bumped;
@@ -542,7 +553,7 @@ export class PrimeIntellectProvider implements ModelProvider {
         if (!hasUsableJsonContent(content)) {
           throwEmptyOrRefusal();
         }
-        parsed = parseJsonFromModelContent(content, { finish_reason: fr });
+        parsed = parseJsonFromModelContent(content!, parseCtx(fr));
       }
 
       return {
@@ -614,7 +625,7 @@ export class PrimeIntellectProvider implements ModelProvider {
 
     let parsed: unknown;
     try {
-      parsed = parseJsonFromModelContent(content, { finish_reason: finishForParse() });
+      parsed = parseJsonFromModelContent(content!, parseCtx(finishForParse()));
     } catch (error) {
       // Some chat-completions responses ignore json_schema and return plain text;
       // give json_object one explicit recovery attempt before surfacing an error.
@@ -633,7 +644,7 @@ export class PrimeIntellectProvider implements ModelProvider {
             `Prime Intellect returned empty JSON content${fr ? ` (finish_reason=${fr})` : ""}`
           );
         }
-        parsed = parseJsonFromModelContent(content, { finish_reason: finishForParse() });
+        parsed = parseJsonFromModelContent(content!, parseCtx(finishForParse()));
       } else {
         throw error;
       }

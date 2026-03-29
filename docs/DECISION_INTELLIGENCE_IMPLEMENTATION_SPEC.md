@@ -1,5 +1,10 @@
 # Decision Intelligence Implementation Spec
 
+**Purpose**: Define an implementation plan for advanced UI decision-support capabilities, aligned with this repo’s contract-first and fail-closed philosophy.
+**Audience**: Product/engineering owners designing new UI modules and their contracts.
+**Last reviewed**: 2026-03-29
+**Related**: `docs/SCHEMA_MANAGEMENT.md`, `docs/CONTRACT_VERSIONING.md`, `packages/spec/ui-contract/README.md`
+
 ## Purpose
 
 Define a state-of-the-art implementation plan for five high-value UI capabilities:

@@ -1,5 +1,10 @@
 # Testing Guide
 
+**Purpose**: Define the canonical testing workflows (local dev, CI, and release gates) and how to run targeted checks.
+**Audience**: Developers and release engineers.
+**Last reviewed**: 2026-03-29.
+**Related**: `docs/RUNBOOK.md`, `docs/STAGE_SMOKE.md`, `packages/spec/README.md`.
+
 Canonical testing references for local development, CI, and release gating.
 
 ## Recommended Order

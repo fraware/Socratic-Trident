@@ -1,5 +1,10 @@
 # Stage Smoke Test
 
+**Purpose**: Validate a deployed stack end-to-end (API + ledger + UI wiring) with contract tests, UI E2E, and receipt verification.
+**Audience**: Operators, release engineers.
+**Last reviewed**: 2026-03-29.
+**Related**: `docs/RUNBOOK.md`, `docs/TESTING.md`, `docs/DEPLOY_PILOT.md`, `packages/spec/ui-contract/bundle.schema.json`.
+
 The stage smoke test validates a deployed pilot stack end-to-end to ensure it's working correctly. It runs contract tests, E2E tests, and receipt verification against a live deployment.
 
 ## Overview

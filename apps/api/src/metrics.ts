@@ -200,6 +200,7 @@ class MetricsStore {
 
     const primeHttp: Record<string, number> = Object.fromEntries(this.primeHttpByStatus);
     const semanticErrors = Object.fromEntries(this.semanticErrorCounts);
+    const debatePositionFails = Object.fromEntries(this.debatePositionFailByClass);
 
     return {
       debate_run_count: this.debateRunCount,

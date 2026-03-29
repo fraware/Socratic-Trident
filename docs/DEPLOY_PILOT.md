@@ -2,6 +2,8 @@
 
 This guide covers deploying Socratic Trident to a single VM using Docker Compose with an Nginx reverse proxy.
 
+**Purpose**: Provide a repeatable, pilot-grade deployment procedure for a single-host stack.\n**Audience**: Operators / on-call supporting a pilot deployment.\n**Last reviewed**: 2026-03-29.\n**Related**: `docs/RUNBOOK.md`, `docs/STAGE_SMOKE.md`, `docs/SECURITY.md`.
+
 ## Architecture Overview
 
 The pilot deployment uses:

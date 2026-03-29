@@ -12,6 +12,12 @@ The API orchestrator coordinates the Socratic Trident workflow:
 4. **Commitment**: Compute bundle commitment (Merkle root + hash) and submit to ledger
 5. **Receipt**: Return verifiable bundle + receipt that can be validated by `st-verify`
 
+## Canonical documentation
+
+- `docs/README.md` - Documentation index (authoritative map)
+- `docs/RUNBOOK.md` - Operational single source of truth (setup, env vars, running services, testing)
+- `packages/spec/openapi.yaml` - API contract (source of truth)
+
 ## API Endpoints
 
 ### POST /v1/sessions

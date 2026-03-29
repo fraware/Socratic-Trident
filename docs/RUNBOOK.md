@@ -298,7 +298,7 @@ STAGE_SMOKE_API_URL=https://api.example.com pnpm --filter @trident/spec test
    - Tests deployed API endpoints (skips automatically when env vars not set)
    - Validates live API responses against schemas
 
-**Fixture Requirements**: All bundle fixtures must include `meta` object, proper `evidence_context.pack` structure (`provided`, `retrieved`, `decoy`), and conform to schema patterns. See `packages/spec/FIXTURE_UPDATE_GUIDE.md` for details.
+**Fixture Requirements**: All bundle fixtures must include `meta` object, proper `evidence_context.pack` structure (`provided`, `retrieved`, `decoy`), and conform to schema patterns. Canonical examples live in `packages/spec/fixtures/vectors/`; the schema source of truth is `packages/spec/ui-contract/bundle.schema.json` and `packages/spec/ui-contract/receipt.schema.json`.
 
 **Verification**: Both commands are run in CI.
 

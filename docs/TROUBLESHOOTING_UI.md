@@ -1,5 +1,23 @@
 # UI Troubleshooting Guide
 
+## Purpose
+
+Provide symptom-driven steps to diagnose and fix common UI failures, with a bias toward **fail-closed correctness** and reproducible debugging.
+
+## Audience
+
+Developers and operators validating a local or pilot deployment.
+
+## Last reviewed
+
+2026-03-29
+
+## Related
+
+- `docs/RUNBOOK.md`
+- `docs/LOCAL_DEVELOPMENT.md`
+- `docs/DEPLOY_UI.md`
+
 ## Network Error: "Connection failed - Failed to fetch"
 
 ### Problem
