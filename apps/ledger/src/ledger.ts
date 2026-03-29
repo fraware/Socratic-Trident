@@ -12,7 +12,7 @@ import {
   ed25519GenerateKeyPair,
   type Ed25519KeyPair
 } from "@trident/canonical";
-import type { CommitmentRecord, SignedTreeHead, InclusionProof } from "@trident/verifier/src/types.js";
+import type { CommitmentRecord, SignedTreeHead, InclusionProof } from "@trident/verifier";
 
 export interface ConsistencyProof {
   proof_version: string;

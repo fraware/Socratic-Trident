@@ -17,21 +17,14 @@ export function verifyPublisherSignature(
   const pubkey = commitmentRecord.publisher.pubkey_ed25519;
   const signature = commitmentRecord.publisher.sig_ed25519;
 
-  // Signature is computed over the commitment record with sig_ed25519 set to null
+  // Signature is computed over the full commitment record with sig_ed25519 set to null.
+  // Preserve any optional extension fields to avoid signing/verification drift.
   const signingRecord = {
-    bundle_hash: commitmentRecord.bundle_hash,
-    commit_id: commitmentRecord.commit_id,
-    commit_version: commitmentRecord.commit_version,
-    dataset_tag: commitmentRecord.dataset_tag,
-    merkle_root: commitmentRecord.merkle_root,
-    prev_bundle_hash: commitmentRecord.prev_bundle_hash,
+    ...commitmentRecord,
     publisher: {
-      pubkey_ed25519: commitmentRecord.publisher.pubkey_ed25519,
-      publisher_id: commitmentRecord.publisher.publisher_id,
-      sig_ed25519: null // Signature field set to null during signing
+      ...commitmentRecord.publisher,
+      sig_ed25519: null,
     },
-    submitted_at: commitmentRecord.submitted_at,
-    visibility: commitmentRecord.visibility
   };
 
   const canonical = jcs(signingRecord);

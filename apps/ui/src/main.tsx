@@ -17,16 +17,16 @@ async function bootstrap() {
     // Continue - app will use build-time defaults
   });
 
-  // Initialize mock API if enabled (non-blocking)
-  // If MSW fails, the app should still render
-  // Don't await - render immediately and let MSW start in background
+  // Initialize mock API before first render to avoid fetch race
+  // where initial requests fire before SW interception is active.
   if (import.meta.env.VITE_TRIDENT_MOCK_API === "true") {
-    import("./mocks")
-      .then(({ initMockApi }) => initMockApi())
-      .catch((error) => {
-        console.warn("[Bootstrap] MSW initialization failed:", error);
-        // Continue - app will work without MSW
-      });
+    try {
+      const { initMockApi } = await import("./mocks");
+      await initMockApi();
+    } catch (error) {
+      console.warn("[Bootstrap] MSW initialization failed:", error);
+      // Continue - app will work without MSW
+    }
   }
 
   // Render the app immediately - don't wait for config or MSW

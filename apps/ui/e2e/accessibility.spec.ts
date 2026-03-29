@@ -13,7 +13,7 @@ test.describe("Accessibility", () => {
   test("evidence drawer traps focus and closes on Escape", async ({ page }) => {
     // Navigate through the full flow to get to debate results
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    const { ensureAppReady } = await import("./test-utils");
+    const { ensureAppReady, completeInquiryWizard } = await import("./test-utils");
     await ensureAppReady(page);
 
     const queryInput = page.locator("textarea#query");
@@ -25,25 +25,7 @@ test.describe("Accessibility", () => {
     await expect(page).toHaveURL(/\/s\/[^/]+\/inquiry/, { timeout: 10000 });
     await page.waitForTimeout(500);
 
-    const firstInput = page.locator('input[type="text"]').first();
-    if (await firstInput.isVisible()) {
-      await firstInput.fill("A11y test");
-    }
-
-    const selectTrigger = page.locator('[role="combobox"]').first();
-    if (await selectTrigger.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await selectTrigger.click();
-      await page.locator('[role="option"]').first().click();
-    }
-
-    const proceedButton = page.getByRole("button", { name: /proceed|submit|continue/i });
-    await expect(proceedButton).toBeEnabled({ timeout: 5000 });
-    await proceedButton.click();
-
-    const proceedToDebate = page.getByRole("button", { name: /proceed to debate/i });
-    if (await proceedToDebate.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await proceedToDebate.click();
-    }
+    await completeInquiryWizard(page);
 
     await expect(page).toHaveURL(/\/s\/[^/]+\/debate/, { timeout: 10000 });
 
@@ -84,24 +66,13 @@ test.describe("Accessibility", () => {
 
   test("keyboard navigation works throughout the flow", async ({ page }) => {
     await page.goto("/");
-    const { ensureAppReady } = await import("./test-utils");
+    const { ensureAppReady, getQueryInput, getSubmitButton } = await import("./test-utils");
     await ensureAppReady(page);
 
-    // Tab to the query input
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
-
-    // Type in the focused element (should be query input area)
+    await getQueryInput(page).focus();
     await page.keyboard.type("Keyboard nav test");
 
-    // Tab to submit button and press Enter
-    for (let i = 0; i < 5; i++) {
-      await page.keyboard.press("Tab");
-      const focusedElement = await page.evaluate(() => document.activeElement?.tagName);
-      if (focusedElement === "BUTTON") {
-        break;
-      }
-    }
+    await getSubmitButton(page).focus();
     await page.keyboard.press("Enter");
 
     // Should navigate to inquiry

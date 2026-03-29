@@ -79,6 +79,7 @@ See `../UI_INTEGRATION_CONTRACT.md` for complete endpoint documentation.
 ## Required Headers
 
 All responses include:
+
 - `X-API-Version` - API version (e.g., `1.0.0`)
 - `X-Schemas-Version` - Schema versions (e.g., `rb.v1,receipt.v1`)
 - `X-Request-ID` - Unique request identifier
@@ -123,6 +124,7 @@ See `../UI_INTEGRATION_CONTRACT.md` for complete bundle structure documentation.
 See `VERSIONING.md` for detailed versioning guidance.
 
 **Key Points:**
+
 - API version increments on breaking changes (major version)
 - Schema versions increment on breaking schema changes
 - Non-breaking changes don't require version increment

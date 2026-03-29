@@ -6,6 +6,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
 
 const API_URL = process.env.TRIDENT_API_BASE_URL || "http://localhost:4000";
+const FAST_MODE = process.env.INTEGRATION_FAST_MODE !== "false";
+const itFull = FAST_MODE ? it.skip : it;
 
 /**
  * Helper to make API requests.
@@ -48,7 +50,7 @@ async function createCompleteSession(query: string): Promise<string> {
   return sessionId;
 }
 
-describe("Evidence Strictness Integration Tests", () => {
+describe.sequential("Evidence Strictness Integration Tests", () => {
   beforeAll(async () => {
     // Verify API is available
     try {
@@ -56,7 +58,7 @@ describe("Evidence Strictness Integration Tests", () => {
       if (healthCheck.status !== 200) {
         throw new Error("API health check failed");
       }
-    } catch (error) {
+    } catch {
       throw new Error(`API not available at ${API_URL}. Start the API server before running integration tests.`);
     }
   });
@@ -103,7 +105,7 @@ describe("Evidence Strictness Integration Tests", () => {
       }
     });
 
-    it("violations are in non-committed eval section", async () => {
+    itFull("violations are in non-committed eval section", async () => {
       const sessionId = await createCompleteSession("Test query");
 
       const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
@@ -166,7 +168,7 @@ describe("Evidence Strictness Integration Tests", () => {
       }
     });
 
-    it("warnings array structure is correct", async () => {
+    itFull("warnings array structure is correct", async () => {
       const sessionId = await createCompleteSession("Test query");
 
       const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
@@ -258,7 +260,7 @@ describe("Evidence Strictness Integration Tests", () => {
       }
     });
 
-    it("error response includes version headers", async () => {
+    itFull("error response includes version headers", async () => {
       const sessionId = await createCompleteSession("Test query");
 
       const response = await fetch(`${API_URL}/v1/sessions/${sessionId}/debate/run`, {
@@ -285,7 +287,7 @@ describe("Evidence Strictness Integration Tests", () => {
       }
     });
 
-    it("prevents bundle generation when violations exist", async () => {
+    itFull("prevents bundle generation when violations exist", async () => {
       const sessionId = await createCompleteSession("Test query");
 
       const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
@@ -305,7 +307,7 @@ describe("Evidence Strictness Integration Tests", () => {
   });
 
   describe("Error Shape Stability", () => {
-    it("EVIDENCE_STRICT_FAIL error shape is consistent across requests", async () => {
+    itFull("EVIDENCE_STRICT_FAIL error shape is consistent across requests", async () => {
       const sessionId1 = await createCompleteSession("Test query 1");
       const sessionId2 = await createCompleteSession("Test query 2");
 

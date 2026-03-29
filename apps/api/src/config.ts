@@ -2,6 +2,8 @@
  * Environment configuration and validation.
  */
 
+import { DEFAULT_MODEL_PROVIDER, resolveDefaultModelName } from "@trident/model-providers";
+
 const NODE_ENV = process.env.NODE_ENV || "development";
 const isDev = NODE_ENV === "development";
 const isTest = NODE_ENV === "test";
@@ -15,7 +17,8 @@ function validateDevKeys() {
     const devKeys = [
       "OPENAI_API_KEY",
       "ANTHROPIC_API_KEY",
-      "TAVILY_API_KEY"
+      "TAVILY_API_KEY",
+      "PRIME_INTELLECT_API_KEY"
     ];
 
     for (const key of devKeys) {
@@ -26,6 +29,14 @@ function validateDevKeys() {
         );
       }
     }
+  }
+
+  if (process.env.MODEL_PROVIDER === "prime_intellect" && !process.env.PRIME_INTELLECT_API_KEY) {
+    throw new Error("PRIME_INTELLECT_API_KEY is required when MODEL_PROVIDER=prime_intellect");
+  }
+
+  if (process.env.MODEL_PROVIDER === "anthropic" && !process.env.ANTHROPIC_API_KEY) {
+    throw new Error("ANTHROPIC_API_KEY is required when MODEL_PROVIDER=anthropic");
   }
 }
 
@@ -39,17 +50,24 @@ export function getAllowedOrigins(): string[] {
     // In dev/test, allow localhost origins
     // Canonical ports: UI (8080), Next.js web (3000), Vite default (5173)
     // Also include common fallback ports (8081, 8082, etc.) when default port is taken
+    // Vite: default 5173; strictPort / E2E often use 5174–5180 when 5173 is taken
+    const viteLocalhost = [5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180].map(
+      (p) => `http://localhost:${p}`
+    );
+    const viteLoopback = [5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180].map(
+      (p) => `http://127.0.0.1:${p}`
+    );
+    // Vite dev server (apps/ui) defaults to 8080 and tries 8081, 8082, … when busy (see vite.config.ts).
+    const uiDevPorts = [8080, 8081, 8082, 8083, 8084, 8085, 8086, 8087, 8088, 8089, 8090];
+    const uiLocalhost = uiDevPorts.map((p) => `http://localhost:${p}`);
+    const uiLoopback = uiDevPorts.map((p) => `http://127.0.0.1:${p}`);
     const devOrigins = [
-      "http://localhost:8080", // Canonical UI port
-      "http://localhost:8081", // Common fallback port
-      "http://localhost:8082", // Common fallback port
+      ...uiLocalhost,
       "http://localhost:3000", // Next.js web port
-      "http://localhost:5173", // Vite default port
-      "http://127.0.0.1:8080",
-      "http://127.0.0.1:8081",
-      "http://127.0.0.1:8082",
+      ...viteLocalhost,
+      ...uiLoopback,
       "http://127.0.0.1:3000",
-      "http://127.0.0.1:5173"
+      ...viteLoopback
     ];
 
     if (allowedOriginsEnv) {
@@ -104,28 +122,36 @@ export function initConfig(): void {
 
   // Log configuration in dev mode
   if (isDev) {
-    // eslint-disable-next-line no-console
+     
     console.log("Configuration:");
-    // eslint-disable-next-line no-console
+     
     console.log(`  NODE_ENV: ${NODE_ENV}`);
-    // eslint-disable-next-line no-console
+     
     console.log(`  API Base URL: ${getApiBaseUrl()}`);
-    // eslint-disable-next-line no-console
+     
     console.log(`  Ledger Base URL: ${getLedgerBaseUrl()}`);
-    // eslint-disable-next-line no-console
+     
     console.log(`  Allowed Origins: ${getAllowedOrigins().join(", ")}`);
-    // eslint-disable-next-line no-console
+     
     console.log(`  USE_DEBATE_ENGINE: ${process.env.USE_DEBATE_ENGINE || "false"}`);
-    // eslint-disable-next-line no-console
+     
     console.log(`  USE_REAL_MODELS: ${process.env.USE_REAL_MODELS || "false"}`);
-    // eslint-disable-next-line no-console
-    console.log(`  MODEL_PROVIDER: ${process.env.MODEL_PROVIDER || "stub"}`);
-    // eslint-disable-next-line no-console
-    console.log(`  MODEL_NAME: ${process.env.MODEL_NAME || "stub-model"}`);
-    // eslint-disable-next-line no-console
+     
+    console.log(`  MODEL_PROVIDER: ${process.env.MODEL_PROVIDER || DEFAULT_MODEL_PROVIDER}`);
+     
+    console.log(
+      `  MODEL_NAME: ${process.env.MODEL_NAME || resolveDefaultModelName(process.env.MODEL_PROVIDER || DEFAULT_MODEL_PROVIDER)}`
+    );
+     
     console.log(`  OPENAI_API_KEY: ${process.env.OPENAI_API_KEY ? "***SET***" : "NOT SET"}`);
-    // eslint-disable-next-line no-console
+     
     console.log(`  ANTHROPIC_API_KEY: ${process.env.ANTHROPIC_API_KEY ? "***SET***" : "NOT SET"}`);
+     
+    console.log(`  PRIME_INTELLECT_API_KEY: ${process.env.PRIME_INTELLECT_API_KEY ? "***SET***" : "NOT SET"}`);
+     
+    console.log(
+      `  PRIME_INTELLECT_MODEL: ${process.env.PRIME_INTELLECT_MODEL || "(see MODEL_NAME / defaults)"}`
+    );
   }
 }
 

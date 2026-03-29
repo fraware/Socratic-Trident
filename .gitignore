@@ -4,6 +4,7 @@ dist
 .next
 .env
 .env.local
+.env.*.local
 .DS_Store
 .pnpm-store
 
@@ -15,6 +16,10 @@ secrets.env
 infra/compose/.env
 *.env.backup
 *.env.*.backup
+*.env.bak
+*.backup-*
+playwright-report/
+test-results/
 
 # Database
 *.db
@@ -25,5 +30,8 @@ infra/compose/.env
 packages/db/prisma/migrations/*
 !packages/db/prisma/migrations/.gitkeep
 packages/db/src/generated
+
+# Generated reporting artifacts (local only)
+docs/reports/*.md
 
 

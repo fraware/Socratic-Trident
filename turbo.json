@@ -28,7 +28,8 @@
       "dependsOn": [
         "^build"
       ],
-      "outputs": []
+      "outputs": [],
+      "passThroughEnv": ["NODIST_PREFIX", "NODIST_X64"]
     },
     "test:e2e": {
       "dependsOn": [

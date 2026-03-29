@@ -235,6 +235,15 @@ describe("Forward Compatibility: New Minor Versions", () => {
               timestamp: "2024-01-01T00:00:00Z",
               total_matches: 0,
               positions_count: 2,
+              tie_break_order: ["win_rate", "total_score", "average_confidence"],
+              min_recommended_matches: 1,
+              rank_stability: "stable",
+              diversity_score: 0.75,
+              stance_collapse_risk: "low",
+              robustness_pass: {
+                shuffled_pairings_run: false,
+                stable: true
+              }
             },
           },
         },

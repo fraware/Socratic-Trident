@@ -15,8 +15,8 @@ import { verifyReceiptBrowser } from "@trident/verifier/browser";
 import { 
   recomputeBundleCommitmentBrowser,
   formatHashStringBrowser
-} from "@trident/verifier/src/bundle.browser.js";
-import type { Bundle, Receipt, VerificationResult } from "@trident/verifier/src/types.js";
+} from "@trident/verifier/bundle-browser";
+import type { Bundle, Receipt, VerificationResult } from "@trident/verifier";
 import type { ResponseBundle, CommitReceipt } from "./types";
 
 // Re-export types for compatibility (matching verifier-shim interface)
@@ -81,10 +81,52 @@ function convertReceipt(uiReceipt: CommitReceipt): Receipt {
     throw new Error("Receipt missing inclusion_proof (required for verification)");
   }
 
-  // inclusion_proof can be array in UI types, but verifier expects object
-  if (Array.isArray(uiReceipt.inclusion_proof)) {
-    throw new Error("Receipt inclusion_proof must be InclusionProof object, not array");
-  }
+  /**
+   * Normalize UI inclusion proof to verifier shape: `audit_path` (aliases: `hashes`),
+   * and accept legacy wire format where proof is a bare list of sibling hashes.
+   */
+  const normalizedInclusionProof = (() => {
+    const raw = uiReceipt.inclusion_proof;
+    const sthTree =
+      typeof uiReceipt.sth?.tree_size === "number" ? uiReceipt.sth.tree_size : 0;
+    if (Array.isArray(raw)) {
+      return {
+        audit_path: raw.map(String),
+        leaf_hash: String(uiReceipt.leaf_hash ?? ""),
+        leaf_index: 0,
+        proof_version: "ledger.v1",
+        tree_size: sthTree,
+      } as Receipt["inclusion_proof"];
+    }
+    const o = raw as Record<string, unknown>;
+    const auditPath = (Array.isArray(o.audit_path)
+      ? o.audit_path
+      : Array.isArray(o.hashes)
+        ? o.hashes
+        : null) as string[] | null;
+    if (!auditPath) {
+      throw new Error("inclusion_proof must include audit_path, hashes, or be a hash array");
+    }
+    const leafIndex =
+      typeof o.leaf_index === "number" && Number.isInteger(o.leaf_index)
+        ? o.leaf_index
+        : 0;
+    const treeSize =
+      typeof o.tree_size === "number" && Number.isInteger(o.tree_size)
+        ? o.tree_size
+        : sthTree;
+    const leafHash =
+      typeof o.leaf_hash === "string" && o.leaf_hash.length > 0
+        ? o.leaf_hash
+        : String(uiReceipt.leaf_hash ?? "");
+    return {
+      audit_path: auditPath.map(String),
+      leaf_hash: leafHash,
+      leaf_index: leafIndex,
+      tree_size: treeSize,
+      proof_version: typeof o.proof_version === "string" ? o.proof_version : "ledger.v1",
+    } as Receipt["inclusion_proof"];
+  })();
 
   if (!uiReceipt.sth) {
     throw new Error("Receipt missing sth (required for verification)");
@@ -119,7 +161,7 @@ function convertReceipt(uiReceipt: CommitReceipt): Receipt {
     bundle_hash: uiReceipt.bundle_hash || uiReceipt.commitment_record.bundle_hash,
     commit_id: uiReceipt.commit_id,
     commitment_record: uiReceipt.commitment_record as Receipt["commitment_record"],
-    inclusion_proof: uiReceipt.inclusion_proof as Receipt["inclusion_proof"],
+    inclusion_proof: normalizedInclusionProof,
     merkle_root: uiReceipt.merkle_root || uiReceipt.commitment_record.merkle_root,
     sth: uiReceipt.sth as Receipt["sth"]
   };
@@ -426,6 +468,13 @@ export async function verifyReceipt(
  * @returns true if verifier is available, false otherwise
  */
 export function isVerifierAvailable(): boolean {
+  // E2E / manual QA: force the UI into fallback mode without changing build flags.
+  if (typeof window !== "undefined") {
+    const w = window as unknown as { __FORCE_FALLBACK_VERIFIER__?: boolean };
+    if (w.__FORCE_FALLBACK_VERIFIER__ === true) {
+      return false;
+    }
+  }
   try {
     // Check if browser verifier function is available
     // This is a runtime check that verifies the import succeeded

@@ -20,7 +20,8 @@ export {
 export {
   validateAndRepairPosition,
   validateAndRepairSynthesis,
-  type RepairResult
+  type RepairResult,
+  type RepairModelOptions
 } from "./repair.js";
 export {
   generateInquiryQuestions,
@@ -29,3 +30,4 @@ export {
   type InquiryGeneratorResult
 } from "./inquiry-generator.js";
 export * from "./types.js";
+export { summarizePositionFailures } from "./position-telemetry.js";

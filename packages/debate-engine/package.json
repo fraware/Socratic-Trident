@@ -7,7 +7,8 @@
   "scripts": {
     "build": "npx tsc -p tsconfig.json",
     "typecheck": "npx tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint . --ext .ts"
   },
   "dependencies": {
     "@trident/evidence-pack": "workspace:*",
@@ -16,10 +17,12 @@
     "@trident/prompts": "workspace:*",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
-    "fast-json-patch": "^3.1.1"
+    "fast-json-patch": "^3.1.1",
+    "jsonrepair": "^3.13.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "eslint": "^9.18.0",
     "typescript": "^5.7.3",
     "vitest": "^2.1.8"
   }

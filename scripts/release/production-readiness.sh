@@ -115,7 +115,7 @@ fi
 # Security audit
 info "Running security audit (pnpm audit)..."
 if ! pnpm audit --audit-level=moderate; then
-  warn "Security audit found moderate+ vulnerabilities (non-blocking, but review recommended)"
+  error "Security audit found moderate+ vulnerabilities"
 fi
 
 # Build
@@ -133,7 +133,7 @@ fi
 # Lint
 info "Running linter (pnpm lint)..."
 if ! pnpm lint; then
-  warn "Linter found issues (non-blocking, but review recommended)"
+  error "Linter found issues"
 fi
 
 # Test

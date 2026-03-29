@@ -11,10 +11,28 @@ import {
 } from "./ledger.js";
 import { verifyDisclosedLeaves } from "./disclosure.js";
 import { verifyRevisionChain, verifyDebateRoundChain } from "./revision.js";
-import type { Bundle, Receipt, DisclosedLeaves, VerificationResult } from "./types.js";
+import type {
+  Bundle,
+  Receipt,
+  CommitmentRecord,
+  InclusionProof,
+  SignedTreeHead,
+  LedgerReceipt,
+  DisclosedLeaves,
+  VerificationResult
+} from "./types.js";
 
 // Re-export types for convenience
-export type { Bundle, Receipt, DisclosedLeaves, VerificationResult };
+export type {
+  Bundle,
+  Receipt,
+  CommitmentRecord,
+  InclusionProof,
+  SignedTreeHead,
+  LedgerReceipt,
+  DisclosedLeaves,
+  VerificationResult
+};
 
 // Re-export bundle utilities
 export { recomputeBundleCommitment, formatHashString } from "./bundle.js";

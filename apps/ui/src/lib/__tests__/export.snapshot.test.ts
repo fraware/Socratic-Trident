@@ -5,7 +5,7 @@
  * Run with: pnpm --filter @trident/ui test export.snapshot
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   generateExportMeta,
   generateExportManifest,
@@ -232,13 +232,16 @@ describe("Export Content Determinism", () => {
   });
 
   it("meta export includes timestamp in isolated field", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2024-06-01T12:00:00.000Z"));
     const meta1 = generateExportMeta(testBundle, {
       verificationResult: testVerificationResult,
     });
-    // Wait a bit
+    vi.advanceTimersByTime(50);
     const meta2 = generateExportMeta(testBundle, {
       verificationResult: testVerificationResult,
     });
+    vi.useRealTimers();
 
     // Timestamps should differ
     expect(meta1.exportedAt).not.toBe(meta2.exportedAt);
@@ -283,9 +286,8 @@ describe("Export ZIP Determinism", () => {
       verificationResult: testVerificationResult,
     });
 
-    // Convert blobs to arrays for comparison
-    const array1 = new Uint8Array(await zip1.blob.arrayBuffer());
-    const array2 = new Uint8Array(await zip2.blob.arrayBuffer());
+    const array1 = zip1.bytes;
+    const array2 = zip2.bytes;
 
     // ZIPs should be identical except for timestamp fields in meta/manifest
     // Since timestamps are in JSON strings, we need to extract and compare
@@ -323,7 +325,7 @@ describe("Export ZIP Determinism", () => {
     const zip = await generateExportZip(testBundle, testReceipt);
     
     const JSZip = (await import("jszip")).default;
-    const zipData = await JSZip.loadAsync(await zip.blob.arrayBuffer());
+    const zipData = await JSZip.loadAsync(zip.bytes);
     
     const expectedFiles = [
       "bundle-test_session_123.json",

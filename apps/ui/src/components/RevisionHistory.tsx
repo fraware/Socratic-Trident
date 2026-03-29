@@ -14,11 +14,16 @@ import {
   FileText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ResponseBundle, JsonPatchOperation, BundleRevision } from "@/lib/types";
+import type { ResponseBundle, JsonPatchOperation } from "@/lib/types";
 
 interface RevisionHistoryProps {
   bundle: ResponseBundle;
   parentBundle?: ResponseBundle | null;
+  /**
+   * Fetch state for parent bundle body (when `revision.parent_bundle_hash` is set).
+   * `idle` = not requested (e.g. legacy); `ready` = fetch finished (parent set or error handled elsewhere).
+   */
+  parentBundleLoadState?: "idle" | "loading" | "ready" | "error";
 }
 
 // Get operation icon and color
@@ -156,7 +161,11 @@ function HashDisplay({ label, hash, isCurrent }: HashDisplayProps) {
   );
 }
 
-export function RevisionHistory({ bundle, parentBundle }: RevisionHistoryProps) {
+export function RevisionHistory({
+  bundle,
+  parentBundle,
+  parentBundleLoadState = "idle",
+}: RevisionHistoryProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
 
@@ -277,7 +286,29 @@ export function RevisionHistory({ bundle, parentBundle }: RevisionHistoryProps) 
               )}
 
               {/* No parent bundle notice */}
-              {!parentBundle && parentHash && (
+              {!parentBundle && parentHash && parentBundleLoadState === "loading" && (
+                <div className="flex items-start gap-2 p-3 bg-muted rounded border border-border">
+                  <Info className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                  <p className="text-xs text-muted-foreground">
+                    Loading parent bundle from the session archive…
+                  </p>
+                </div>
+              )}
+              {!parentBundle && parentHash && parentBundleLoadState === "error" && (
+                <div className="flex items-start gap-2 p-3 bg-muted rounded border border-border">
+                  <Info className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                  <div className="text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground mb-1">
+                      Could not load parent bundle
+                    </p>
+                    <p>
+                      Download both artifacts (bundle.json and receipt.json) for external
+                      verification to compare before/after states.
+                    </p>
+                  </div>
+                </div>
+              )}
+              {!parentBundle && parentHash && (parentBundleLoadState === "idle" || parentBundleLoadState === "ready") && (
                 <div className="flex items-start gap-2 p-3 bg-muted rounded border border-border">
                   <Info className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                   <div className="text-xs text-muted-foreground">
@@ -285,7 +316,7 @@ export function RevisionHistory({ bundle, parentBundle }: RevisionHistoryProps) 
                       Parent bundle not in cache
                     </p>
                     <p>
-                      Download both artifacts (bundle.json and receipt.json) for external 
+                      Download both artifacts (bundle.json and receipt.json) for external
                       verification to compare before/after states.
                     </p>
                   </div>

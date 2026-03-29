@@ -6,8 +6,12 @@
 import { getPrismaClient } from "./index.js";
 import type { Session, Artifact, Revision } from "@prisma/client";
 import { Prisma } from "@prisma/client";
-// Import Bundle type - using relative path to avoid TypeScript module resolution issues
-import type { Bundle } from "../../verifier/src/types.js";
+
+type Bundle = {
+  commitment?: {
+    bundle_hash?: string;
+  };
+};
 
 export interface SessionData {
   id: string;
@@ -36,6 +40,8 @@ export interface SessionData {
   debateOutput?: unknown;
   bundle?: Bundle | undefined;
   receipt?: unknown;
+  /** Archived bundles by commitment.bundle_hash (for parent lookup / revision diffs) */
+  bundlesByHash?: Record<string, unknown> | undefined;
   status?: string;
 }
 
@@ -96,6 +102,12 @@ export async function getSession(id: string): Promise<SessionData | null> {
   const inquiryQuestions = session.inquiry_questions ? (session.inquiry_questions as InquiryQuestions) : null;
   const inquiryAnswers = session.inquiry_answers ? (session.inquiry_answers as InquiryAnswers) : null;
 
+  const rawArchive = session.bundles_by_hash;
+  const bundlesByHash =
+    rawArchive && typeof rawArchive === "object" && !Array.isArray(rawArchive)
+      ? (rawArchive as Record<string, unknown>)
+      : undefined;
+
   const result: SessionData = {
     id: session.id,
     createdAt: session.created_at.toISOString(),
@@ -111,7 +123,8 @@ export async function getSession(id: string): Promise<SessionData | null> {
         }
       }
       : undefined,
-    status: session.status
+    status: session.status,
+    ...(bundlesByHash ? { bundlesByHash } : {})
   };
 
   if (latestArtifact?.latest_bundle) {
@@ -139,6 +152,7 @@ export async function updateSession(
     inquiry_questions?: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput;
     inquiry_answers?: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput;
     status?: string;
+    bundles_by_hash?: Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput;
   } = {};
 
   if (updates.query !== undefined) {
@@ -155,6 +169,13 @@ export async function updateSession(
 
   if (updates.status !== undefined) {
     updateData.status = updates.status;
+  }
+
+  if (updates.bundlesByHash !== undefined) {
+    updateData.bundles_by_hash =
+      updates.bundlesByHash === null
+        ? Prisma.JsonNull
+        : (updates.bundlesByHash as Prisma.InputJsonValue);
   }
 
   // Update session
@@ -217,6 +238,12 @@ export async function updateSession(
   const inquiryQuestions = session.inquiry_questions ? (session.inquiry_questions as InquiryQuestions) : null;
   const inquiryAnswers = session.inquiry_answers ? (session.inquiry_answers as InquiryAnswers) : null;
 
+  const rawArchiveUpdated = session.bundles_by_hash;
+  const bundlesByHashUpdated =
+    rawArchiveUpdated && typeof rawArchiveUpdated === "object" && !Array.isArray(rawArchiveUpdated)
+      ? (rawArchiveUpdated as Record<string, unknown>)
+      : undefined;
+
   const result: SessionData = {
     id: session.id,
     createdAt: session.created_at.toISOString(),
@@ -232,7 +259,8 @@ export async function updateSession(
         }
       }
       : undefined,
-    status: session.status
+    status: session.status,
+    ...(bundlesByHashUpdated ? { bundlesByHash: bundlesByHashUpdated } : {})
   };
 
   if (updatedArtifact?.latest_bundle) {

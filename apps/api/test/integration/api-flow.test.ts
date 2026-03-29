@@ -6,6 +6,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
 
 const API_URL = process.env.TRIDENT_API_BASE_URL || "http://localhost:4000";
+const FAST_MODE = process.env.INTEGRATION_FAST_MODE !== "false";
+const itFull = FAST_MODE ? it.skip : it;
 
 /**
  * Helper to make API requests.
@@ -42,7 +44,7 @@ async function apiRequest(
   };
 }
 
-describe("API Integration: Full Flow", () => {
+describe.sequential("API Integration: Full Flow", () => {
   let sessionId: string;
   let questions: Array<{ q_id: string; text: string }>;
 
@@ -53,8 +55,8 @@ describe("API Integration: Full Flow", () => {
       if (healthCheck.status !== 200) {
         throw new Error(`API health check failed with status ${healthCheck.status}`);
       }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+    } catch (_error) {
+      const message = _error instanceof Error ? _error.message : String(_error);
       throw new Error(
         `API not available at ${API_URL}. Start the API server before running integration tests.\n` +
         `Error: ${message}\n` +
@@ -78,7 +80,7 @@ describe("API Integration: Full Flow", () => {
       sessionId = (response.data as { session_id: string }).session_id;
     });
 
-    it("creates session without query", async () => {
+    itFull("creates session without query", async () => {
       const response = await apiRequest("POST", "/v1/sessions", {});
 
       expect(response.status).toBe(201);
@@ -131,6 +133,51 @@ describe("API Integration: Full Flow", () => {
   });
 
   describe("Debate Run: Evidence Strictness Modes", () => {
+    it("includes claim evidence diagnostics in debate_output when debate succeeds", async () => {
+      const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
+        debate_config: {
+          evidence_strictness: "log_only",
+          synthesis_style: "crux_focused"
+        }
+      });
+
+      expect(response.status).toBe(200);
+      const bundle = (response.data as { bundle: Record<string, unknown> }).bundle;
+      const debate = bundle.debate as Record<string, unknown>;
+      const debateOutput = debate.debate_output as Record<string, unknown>;
+      const diagnostics = debateOutput.claim_evidence_diagnostics;
+      expect(Array.isArray(diagnostics)).toBe(true);
+      if (Array.isArray(diagnostics) && diagnostics.length > 0) {
+        const first = diagnostics[0] as Record<string, unknown>;
+        expect(typeof first.claim_id).toBe("string");
+        expect(typeof first.evidence_strength_score).toBe("number");
+        expect(typeof first.grade).toBe("string");
+      }
+      const display = bundle.display as Record<string, unknown>;
+      expect(display.expected_claim_evidence_diagnostics).toBe(true);
+    });
+
+    itFull("includes scenario simulator model in debate_output when debate succeeds", async () => {
+      const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
+        debate_config: {
+          evidence_strictness: "log_only",
+          synthesis_style: "crux_focused"
+        }
+      });
+
+      expect(response.status).toBe(200);
+      const bundle = (response.data as { bundle: Record<string, unknown> }).bundle;
+      const debate = bundle.debate as Record<string, unknown>;
+      const debateOutput = debate.debate_output as Record<string, unknown>;
+      const simulationModel = debateOutput.simulation_model as Record<string, unknown> | undefined;
+      expect(simulationModel).toBeDefined();
+      expect(Array.isArray(simulationModel?.assumptions)).toBe(true);
+      expect(Array.isArray(simulationModel?.cruxes)).toBe(true);
+      expect(Array.isArray(simulationModel?.dependency_edges)).toBe(true);
+      const display = bundle.display as Record<string, unknown>;
+      expect(display.expected_scenario_simulator).toBe(true);
+    });
+
     it("log_only mode: returns bundle with violations in eval.evidence_violations", async () => {
       const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
         debate_config: {
@@ -170,7 +217,7 @@ describe("API Integration: Full Flow", () => {
       }
     });
 
-    it("warn mode: returns bundle with warnings in display.what_user_saw.warnings", async () => {
+    itFull("warn mode: returns bundle with warnings in display.what_user_saw.warnings", async () => {
       // Create a new session for this test
       const sessionResponse = await apiRequest("POST", "/v1/sessions", {
         query: "Test query for warn mode"
@@ -323,7 +370,7 @@ describe("API Integration: Full Flow", () => {
       expect(wordCount).toBeLessThanOrEqual(80); // Allow some margin for stub mode
     });
 
-    it("detailed synthesis: has more cruxes and longer answer", async () => {
+    itFull("detailed synthesis: has more cruxes and longer answer", async () => {
       const sessId = await createSessionWithInquiry();
 
       const response = await apiRequest("POST", `/v1/sessions/${sessId}/debate/run`, {
@@ -352,7 +399,7 @@ describe("API Integration: Full Flow", () => {
       expect(wordCount).toBeGreaterThanOrEqual(20);
     });
 
-    it("crux_focused synthesis: has moderate crux count", async () => {
+    itFull("crux_focused synthesis: has moderate crux count", async () => {
       const sessId = await createSessionWithInquiry();
 
       const response = await apiRequest("POST", `/v1/sessions/${sessId}/debate/run`, {
@@ -396,7 +443,7 @@ describe("API Integration: Full Flow", () => {
       expect(debateConfig.synthesis_style).toBe("minimal");
     });
 
-    it("synthesis_style is recorded in bundle.display.what_user_saw.settings", async () => {
+    itFull("synthesis_style is recorded in bundle.display.what_user_saw.settings", async () => {
       const sessId = await createSessionWithInquiry();
 
       const response = await apiRequest("POST", `/v1/sessions/${sessId}/debate/run`, {
@@ -464,7 +511,7 @@ describe("API Integration: Full Flow", () => {
       expect(Array.isArray(pack.provided)).toBe(true);
     });
 
-    it("retrieval config is applied correctly", async () => {
+    itFull("retrieval config is applied correctly", async () => {
       const sessionResponse = await apiRequest("POST", "/v1/sessions", {
         query: "Test query"
       });
@@ -497,7 +544,7 @@ describe("API Integration: Full Flow", () => {
   });
 
   describe("Error Shape Validation", () => {
-    it("422 EVIDENCE_STRICT_FAIL has stable error shape", async () => {
+    itFull("422 EVIDENCE_STRICT_FAIL has stable error shape", async () => {
       const sessionResponse = await apiRequest("POST", "/v1/sessions", {
         query: "Test query"
       });

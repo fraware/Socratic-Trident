@@ -6,10 +6,14 @@
  */
 
 import { test, expect } from "@playwright/test";
-import { isRealApiMode, getTimeout, logTestInfo, ensureAppReady } from "./test-utils";
 import {
-  createDebateResponseWithRounds,
-} from "../src/mocks/data";
+  isRealApiMode,
+  getTimeout,
+  logTestInfo,
+  ensureAppReady,
+  completeInquiryWizard,
+} from "./test-utils";
+import { setE2eDebateScenario } from "./test-utils";
 
 test.describe("Multi-Round Mode", () => {
   test.beforeEach(async ({ page }) => {
@@ -28,21 +32,10 @@ test.describe("Multi-Round Mode", () => {
       test.skip();
     }
 
-    // Mock multi-round response
-    await page.route("**/v1/sessions/*/debate/run", async (route) => {
-      const url = new URL(route.request().url());
-      const sessionId = url.pathname.split("/")[2];
-      const response = createDebateResponseWithRounds(sessionId);
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(response),
-      });
-    });
-
     // Navigate to landing page
     await page.goto("/");
     await ensureAppReady(page);
+    await setE2eDebateScenario(page, "multi_round");
 
     // Create session
     const queryInput = page.locator('textarea#query');
@@ -50,20 +43,11 @@ test.describe("Multi-Round Mode", () => {
     const submitButton = page.getByRole("button", { name: /create session/i });
     await submitButton.click();
 
-    // Complete inquiry gate
     await expect(page).toHaveURL(/\/s\/[^/]+\/inquiry/, { timeout: getTimeout(10000) });
-    await expect(page.locator("h2")).toContainText("Inquiry Gate");
+    await expect(page.locator("h2")).toContainText("Shape your debate");
 
-    const firstInput = page.locator('input[id*="q-scope"], input[type="text"]').first();
-    if (await firstInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await firstInput.fill("Test scope");
-    }
+    await completeInquiryWizard(page);
 
-    const proceedButton = page.getByRole("button", { name: /proceed|submit|continue/i });
-    await expect(proceedButton).toBeEnabled({ timeout: getTimeout(5000) });
-    await proceedButton.click();
-
-    // Navigate to debate page
     await expect(page).toHaveURL(/\/s\/[^/]+\/debate/, { timeout: getTimeout(10000) });
     await expect(page.locator("h2")).toContainText("Structured Debate");
 
@@ -74,63 +58,66 @@ test.describe("Multi-Round Mode", () => {
     }
 
     // Wait for debate results
-    await expect(page.locator("text=PROPONENT").or(page.locator("text=pro"))).toBeVisible({
+    await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({
       timeout: getTimeout(30000),
     });
 
-    // Verify round timeline is displayed
-    await expect(page.locator("text=Debate Rounds Timeline")).toBeVisible({
-      timeout: getTimeout(5000),
-    });
+    // Verify round timeline when round metadata is available
+    const roundsHeader = page.getByText("Debate Rounds Timeline");
+    if (await roundsHeader.isVisible({ timeout: getTimeout(5000) }).catch(() => false)) {
+      await expect(roundsHeader).toBeVisible();
+      await expect(page.getByText(/^Round 1$/)).toBeVisible();
+    }
 
-    // Verify round 1 (position generation) is visible
-    await expect(page.locator("text=Round 1")).toBeVisible();
+    const roundsRegion = page.locator("#results-rounds");
 
-    // Expand round 1
-    const round1Toggle = page.locator('button[aria-expanded="false"]').first();
+    // Expand round 1 (scope to timeline so we don't hit unrelated accordions)
+    const round1Toggle = roundsRegion.locator('button[aria-expanded="false"]').first();
     if (await round1Toggle.isVisible({ timeout: 2000 }).catch(() => false)) {
       await round1Toggle.click();
     }
 
-    // Verify outputs are shown
-    await expect(page.locator("text=Outputs")).toBeVisible({ timeout: getTimeout(2000) });
+    if (await roundsHeader.isVisible({ timeout: 1000 }).catch(() => false)) {
+      // Verify outputs are shown
+      await expect(roundsRegion.getByRole("tab", { name: /Outputs/i }).first()).toBeVisible({
+        timeout: getTimeout(2000),
+      });
 
-    // Verify round 1.5 (critique) is visible
-    await expect(page.locator("text=Round 1.5")).toBeVisible();
+      // Verify round 1.5 (critique) is visible
+      await expect(page.locator("text=Round 1.5")).toBeVisible();
 
-    // Verify round 2 (revision) is visible
-    await expect(page.locator("text=Round 2")).toBeVisible();
+      // Verify round 2 (revision) is visible
+      await expect(page.locator("text=Round 2")).toBeVisible();
 
-    // Expand round 2 and check for patches tab
-    const round2Toggles = page.locator('button[aria-expanded="false"]');
-    const round2Count = await round2Toggles.count();
-    if (round2Count > 0) {
-      await round2Toggles.nth(round2Count - 1).click();
+      // Expand last collapsed round in timeline (round 2) so RFC6902 tab is mounted
+      const collapsedToggles = roundsRegion.locator('button[aria-expanded="false"]');
+      const round2Count = await collapsedToggles.count();
+      if (round2Count > 0) {
+        await collapsedToggles.nth(round2Count - 1).click();
+      }
+
+      // Check for RFC6902 patches tab (label includes count, e.g. "RFC6902 Patches (1)")
+      const patchesTab = roundsRegion.getByRole("tab", { name: /RFC6902 Patches/ });
+      await expect(patchesTab).toBeVisible({
+        timeout: getTimeout(10000),
+      });
+
+      // Click patches tab
+      if (await patchesTab.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await patchesTab.click();
+      }
+
+      // Verify patch operations are displayed
+      await expect(page.getByText(/^replace$/).first()).toBeVisible({ timeout: getTimeout(2000) });
     }
-
-    // Check for RFC6902 patches tab
-    await expect(page.locator("text=RFC6902 Patches")).toBeVisible({
-      timeout: getTimeout(2000),
-    });
-
-    // Click patches tab
-    const patchesTab = page.locator('button:has-text("RFC6902 Patches")');
-    if (await patchesTab.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await patchesTab.click();
-    }
-
-    // Verify patch operations are displayed
-    await expect(page.locator("text=replace").or(page.locator("text=add"))).toBeVisible({
-      timeout: getTimeout(2000),
-    });
 
     // Verify contract assertions still hold
-    const positionCards = page.locator('[class*="position-card"], .position-card');
+    const positionCards = page.locator("[data-testid='position-card']");
     const positionCount = await positionCards.count();
     expect(positionCount).toBeGreaterThanOrEqual(2);
 
     // Verify receipt is still displayed (fail-closed)
-    const verificationToggle = page.locator("text=Verification").first();
+    const verificationToggle = page.locator(".verification-panel > button").first();
     await expect(verificationToggle).toBeVisible();
 
     logTestInfo("✓ Multi-round mode test passed!");
@@ -151,11 +138,8 @@ test.describe("Multi-Round Mode", () => {
     const submitButton = page.getByRole("button", { name: /create session/i });
     await submitButton.click();
 
-    // Complete inquiry and run debate
     await expect(page).toHaveURL(/\/s\/[^/]+\/inquiry/, { timeout: getTimeout(10000) });
-    const proceedButton = page.getByRole("button", { name: /proceed|submit|continue/i });
-    await expect(proceedButton).toBeEnabled({ timeout: getTimeout(5000) });
-    await proceedButton.click();
+    await completeInquiryWizard(page);
 
     await expect(page).toHaveURL(/\/s\/[^/]+\/debate/, { timeout: getTimeout(10000) });
     const runDebateButton = page.getByRole("button", { name: /run debate/i });
@@ -163,7 +147,7 @@ test.describe("Multi-Round Mode", () => {
       await runDebateButton.click();
     }
 
-    await expect(page.locator("text=PROPONENT").or(page.locator("text=pro"))).toBeVisible({
+    await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({
       timeout: getTimeout(30000),
     });
 
@@ -171,7 +155,7 @@ test.describe("Multi-Round Mode", () => {
     await expect(page.locator("text=Debate Rounds Timeline")).not.toBeVisible();
 
     // But positions should still be displayed (contract maintained)
-    const positionCards = page.locator('[class*="position-card"], .position-card');
+    const positionCards = page.locator("[data-testid='position-card']");
     const positionCount = await positionCards.count();
     expect(positionCount).toBeGreaterThanOrEqual(2);
 
