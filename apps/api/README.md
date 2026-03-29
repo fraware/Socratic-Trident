@@ -12,6 +12,12 @@ The API orchestrator coordinates the Socratic Trident workflow:
 4. **Commitment**: Compute bundle commitment (Merkle root + hash) and submit to ledger
 5. **Receipt**: Return verifiable bundle + receipt that can be validated by `st-verify`
 
+## Canonical documentation
+
+- `docs/README.md` - Documentation index (authoritative map)
+- `docs/RUNBOOK.md` - Operational single source of truth (setup, env vars, running services, testing)
+- `packages/spec/openapi.yaml` - API contract (source of truth)
+
 ## API Endpoints
 
 ### POST /v1/sessions
@@ -19,6 +25,7 @@ The API orchestrator coordinates the Socratic Trident workflow:
 Create a new session.
 
 **Request body:**
+
 ```json
 {
   "query": "Should government fund X as a public good?"
@@ -26,6 +33,7 @@ Create a new session.
 ```
 
 **Response:**
+
 ```json
 {
   "session_id": "sess_00000001",
@@ -35,9 +43,10 @@ Create a new session.
 
 ### POST /v1/sessions/:id/inquiry/questions
 
-Generate 3-7 clarifying questions. Questions are LLM-generated and contextual to the user's query when `USE_REAL_MODELS=true`, otherwise uses stub questions.
+Generate 3-7 clarifying questions. By default the API uses real-model generation (`USE_REAL_MODELS=true` unless explicitly set to `false`). If disabled, it uses stub questions.
 
 **Optional request body:**
+
 ```json
 {
   "constraints": {
@@ -49,6 +58,7 @@ Generate 3-7 clarifying questions. Questions are LLM-generated and contextual to
 ```
 
 **Response:**
+
 ```json
 {
   "questions": [
@@ -67,6 +77,7 @@ Generate 3-7 clarifying questions. Questions are LLM-generated and contextual to
 Submit answers to inquiry questions.
 
 **Request body:**
+
 ```json
 {
   "answers": [
@@ -80,6 +91,7 @@ Submit answers to inquiry questions.
 ```
 
 **Response:**
+
 ```json
 {
   "gate": {
@@ -95,6 +107,7 @@ Submit answers to inquiry questions.
 Run debate and return verifiable bundle + receipt.
 
 **Optional request body:**
+
 ```json
 {
   "debate_config": {
@@ -113,6 +126,7 @@ Run debate and return verifiable bundle + receipt.
 ```
 
 **Response:**
+
 ```json
 {
   "bundle": {
@@ -164,6 +178,7 @@ Run debate and return verifiable bundle + receipt.
 ```
 
 **Response Headers:**
+
 ```
 X-API-Version: 1.0.0
 X-Schemas-Version: rb.v1,receipt.v1
@@ -175,6 +190,7 @@ X-Request-ID: a1b2c3d4e5f6g7h8
 Get session details.
 
 **Response:**
+
 ```json
 {
   "session_id": "sess_00000001",
@@ -191,6 +207,7 @@ Get session details.
 Health check endpoint (always accessible, no authentication required).
 
 **Response:**
+
 ```json
 {
   "status": "ok",
@@ -203,6 +220,7 @@ Health check endpoint (always accessible, no authentication required).
 Metrics endpoint (always accessible, no authentication required). Returns Prometheus-format metrics or JSON.
 
 **Response (Prometheus format):**
+
 ```
 # HELP debate_run_count Total number of debate runs
 # TYPE debate_run_count counter
@@ -222,13 +240,15 @@ avg_latency_ms 1250.5
 ### Environment Variables
 
 **Required:**
-- `DATABASE_URL`: PostgreSQL connection string (required for persistent sessions)
+
+- `DATABASE_URL`: PostgreSQL connection string (required for persistent sessions). Host port depends on how you run Postgres (e.g. `127.0.0.1:5433` for root `docker-compose.yml`, `127.0.0.1:55432` for `pnpm verify:local`); see [DATABASE_SETUP.md](../../DATABASE_SETUP.md).
 - `TRIDENT_LEDGER_BASE_URL`: Ledger service URL (default: `http://localhost:4001`)
 
 **Optional:**
+
 - `PORT`: Server port (default: 4000)
 - `USE_DEBATE_ENGINE`: Enable debate-engine mode (default: false, uses fixture mode)
-- `USE_REAL_MODELS`: Enable real LLM providers (default: false, uses stub)
+- `USE_REAL_MODELS`: Enable real LLM providers (default: true; set `false` to force stub)
 - `OPENAI_API_KEY`: OpenAI API key (required if using OpenAI provider)
 - `ANTHROPIC_API_KEY`: Anthropic API key (required if using Anthropic provider)
 - `TAVILY_API_KEY`: Tavily Search API key (optional, for evidence retrieval)
@@ -240,17 +260,20 @@ avg_latency_ms 1250.5
 - `RATE_LIMIT_MAX_REQUESTS`: Max requests per window (default: 100)
 
 **Development:**
+
 - `NODE_ENV=development`: Enables dev keys, disables auth by default
 
 ### Feature Flags
 
 **USE_DEBATE_ENGINE:**
+
 - `false` (default): Uses fixture mode, loads debate output from conformance vector
 - `true`: Runs full debate-engine pipeline with real or stub models
 
 **USE_REAL_MODELS:**
-- `false` (default): Uses StubProvider for testing without API costs
-- `true`: Uses real LLM providers (requires API keys)
+
+- `true` (default): Uses real LLM providers (requires API keys)
+- `false`: Uses StubProvider for testing without API costs
 
 ## Development
 
@@ -286,6 +309,7 @@ Comprehensive integration tests validate runtime behavior:
 See `apps/api/test/integration/README.md` for details.
 
 **Running Integration Tests:**
+
 ```bash
 # Run all integration tests
 pnpm --filter @trident/api test integration
@@ -294,7 +318,15 @@ pnpm --filter @trident/api test integration
 pnpm --filter @trident/api test evidence-strictness
 ```
 
+**Fast Live Mode (recommended for Prime live integration):**
+
+- Start API with `TRIDENT_LIVE_FAST_MODE=1` to keep calls live while reducing latency.
+- Optionally set `INTEGRATION_PRIME_MODEL` to a faster Prime model for broad suites.
+- Keep a smaller GPT-5 canary subset by running selected tests with your normal model settings.
+- Integration tests default to `INTEGRATION_FAST_MODE=true`; set `INTEGRATION_FAST_MODE=false` for exhaustive permutations.
+
 **Prerequisites:**
+
 - API server must be running (tests check availability and skip gracefully if not)
 - Uses stub provider by default (no API keys required)
 
@@ -303,21 +335,24 @@ pnpm --filter @trident/api test evidence-strictness
 To test the full workflow:
 
 1. **Start the ledger service:**
+
    ```bash
    pnpm --filter @trident/ledger dev
    ```
 
 2. **Start the API service:**
+
    ```bash
    # Set up database
    docker-compose up postgres -d
    pnpm db:migrate
-   
+
    # Start API
    pnpm --filter @trident/api dev
    ```
 
 3. **Create a session:**
+
    ```bash
    curl -X POST http://localhost:4000/v1/sessions \
      -H "Content-Type: application/json" \
@@ -325,11 +360,13 @@ To test the full workflow:
    ```
 
 4. **Get inquiry questions:**
+
    ```bash
    curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/questions
    ```
 
 5. **Submit answers:**
+
    ```bash
    curl -X POST http://localhost:4000/v1/sessions/sess_00000001/inquiry/answers \
      -H "Content-Type: application/json" \
@@ -337,11 +374,13 @@ To test the full workflow:
    ```
 
 6. **Run debate:**
+
    ```bash
    curl -X POST http://localhost:4000/v1/sessions/sess_00000001/debate/run
    ```
 
 7. **Verify receipt:**
+
    ```bash
    # Save bundle and receipt to files
    curl -X POST http://localhost:4000/v1/sessions/sess_00000001/debate/run > response.json
@@ -368,6 +407,7 @@ To test the full workflow:
 ## Pilot Safety Features
 
 See `apps/api/PILOT_SAFETY.md` for complete documentation on:
+
 - Structured logging with request IDs
 - Metrics endpoint (`/metrics`)
 - Rate limiting (per-IP, configurable)
@@ -383,6 +423,7 @@ See `apps/api/PILOT_SAFETY.md` for complete documentation on:
 ## Error Handling
 
 **Evidence Strictness Failures (422):**
+
 ```json
 {
   "code": "EVIDENCE_STRICT_FAIL",
@@ -399,6 +440,7 @@ See `apps/api/PILOT_SAFETY.md` for complete documentation on:
 ```
 
 **Rate Limit (429):**
+
 ```json
 {
   "code": "RATE_LIMIT_EXCEEDED",
@@ -408,6 +450,7 @@ See `apps/api/PILOT_SAFETY.md` for complete documentation on:
 ```
 
 **Authentication Required (401):**
+
 ```json
 {
   "code": "UNAUTHORIZED",

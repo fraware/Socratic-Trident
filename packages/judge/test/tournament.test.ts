@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { tournamentSelect, type TournamentMethod } from "../src/tournament.js";
+import { tournamentSelect } from "../src/tournament.js";
 import type { PositionForJudge } from "../src/types.js";
 import type { PairwiseContext } from "../src/pairwise.js";
 

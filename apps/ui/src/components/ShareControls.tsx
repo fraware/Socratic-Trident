@@ -1,14 +1,7 @@
 import { useState } from "react";
-import {
-  Share2,
-  Link2,
-  Hash,
-  Copy,
-  Check,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react";
+import { Share2, Link2, Hash, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/Toast";
 import type { ResponseBundle, CommitReceipt } from "@/lib/types";
 
 interface ShareControlsProps {
@@ -17,7 +10,7 @@ interface ShareControlsProps {
 }
 
 export function ShareControls({ bundle, receipt }: ShareControlsProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const toast = useToast();
   const [copiedItem, setCopiedItem] = useState<string | null>(null);
 
   const bundleHash =
@@ -30,8 +23,9 @@ export function ShareControls({ bundle, receipt }: ShareControlsProps) {
       await navigator.clipboard.writeText(value);
       setCopiedItem(label);
       setTimeout(() => setCopiedItem(null), 2000);
-    } catch (e) {
-      console.error("Failed to copy:", e);
+      toast.success("Copied", "Value copied to clipboard");
+    } catch {
+      toast.error("Copy failed", "Unable to copy to clipboard");
     }
   };
 
@@ -53,149 +47,86 @@ export function ShareControls({ bundle, receipt }: ShareControlsProps) {
     handleCopy(parts.join("\n"), "hashes");
   };
 
+  const previewValue = (value: string) =>
+    value.length > 28 ? `${value.slice(0, 12)}...${value.slice(-12)}` : value;
+
+  const rows = [
+    bundleHash ? { key: "bundleHash", label: "Bundle hash", value: bundleHash } : null,
+    sthRoot ? { key: "sthRoot", label: "Merkle root", value: sthRoot } : null,
+    receipt.commit_id ? { key: "commitId", label: "Commit ID", value: receipt.commit_id } : null,
+  ].filter((item): item is { key: string; label: string; value: string } => item !== null);
+
   return (
-    <div className="bg-muted/30 border border-border rounded-lg overflow-hidden">
-      {/* Header */}
-      <button
-        onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full flex items-center justify-between p-4 hover:bg-muted/50 transition-colors text-left"
-      >
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-primary/10 rounded-full">
-            <Share2 className="h-4 w-4 text-primary" />
-          </div>
-          <div>
-            <h4 className="font-medium text-foreground">Share & Reference</h4>
-            <p className="text-xs text-muted-foreground">
-              Copy identifiers for external reference
-            </p>
-          </div>
+    <div className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-4">
+      <div className="flex items-center gap-3">
+        <div className="p-2 bg-primary/10 rounded-full">
+          <Share2 className="h-4 w-4 text-primary" />
         </div>
-        {isExpanded ? (
-          <ChevronUp className="h-4 w-4 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="h-4 w-4 text-muted-foreground" />
-        )}
-      </button>
-
-      {/* Expanded content */}
-      {isExpanded && (
-        <div className="border-t border-border p-4 space-y-4 animate-fade-in">
-          {/* Notice */}
-          <p className="text-xs text-muted-foreground bg-muted/50 p-3 rounded">
-            These values are for reference and verification. They do not imply
-            public hosting of this debate. Share with collaborators who need to
-            verify or reference this result.
+        <div>
+          <h4 className="font-medium text-foreground">Share & reference</h4>
+          <p className="text-xs text-muted-foreground">
+            Copy link and verification identifiers for this run.
           </p>
-
-          {/* Copy actions */}
-          <div className="space-y-2">
-            {/* Copy page URL */}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={copyPageUrl}
-              className="w-full justify-start"
-            >
-              {copiedItem === "url" ? (
-                <Check className="h-4 w-4 mr-2 text-pro" />
-              ) : (
-                <Link2 className="h-4 w-4 mr-2" />
-              )}
-              {copiedItem === "url" ? "Copied!" : "Copy page URL"}
-            </Button>
-
-            {/* Copy bundle hash + STH */}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={copyBundleAndSth}
-              className="w-full justify-start"
-              disabled={!bundleHash && !sthRoot}
-            >
-              {copiedItem === "hashes" ? (
-                <Check className="h-4 w-4 mr-2 text-pro" />
-              ) : (
-                <Hash className="h-4 w-4 mr-2" />
-              )}
-              {copiedItem === "hashes"
-                ? "Copied!"
-                : "Copy bundle hash + STH root"}
-            </Button>
-          </div>
-
-          {/* Hash previews */}
-          <div className="space-y-2 pt-2 border-t border-border">
-            {bundleHash && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">
-                  Bundle Hash:
-                </span>
-                <div className="flex items-center gap-1">
-                  <code className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded">
-                    {bundleHash.slice(0, 12)}...
-                  </code>
-                  <button
-                    onClick={() => handleCopy(bundleHash, "bundleHash")}
-                    className="p-1 hover:bg-muted rounded transition-colors"
-                    title="Copy full hash"
-                  >
-                    {copiedItem === "bundleHash" ? (
-                      <Check className="h-3 w-3 text-pro" />
-                    ) : (
-                      <Copy className="h-3 w-3 text-muted-foreground" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-            {sthRoot && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">STH Root:</span>
-                <div className="flex items-center gap-1">
-                  <code className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded">
-                    {sthRoot.slice(0, 12)}...
-                  </code>
-                  <button
-                    onClick={() => handleCopy(sthRoot, "sthRoot")}
-                    className="p-1 hover:bg-muted rounded transition-colors"
-                    title="Copy full hash"
-                  >
-                    {copiedItem === "sthRoot" ? (
-                      <Check className="h-3 w-3 text-pro" />
-                    ) : (
-                      <Copy className="h-3 w-3 text-muted-foreground" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-            {receipt.commit_id && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">
-                  Commit ID:
-                </span>
-                <div className="flex items-center gap-1">
-                  <code className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded">
-                    {receipt.commit_id.slice(0, 12)}...
-                  </code>
-                  <button
-                    onClick={() => handleCopy(receipt.commit_id, "commitId")}
-                    className="p-1 hover:bg-muted rounded transition-colors"
-                    title="Copy full ID"
-                  >
-                    {copiedItem === "commitId" ? (
-                      <Check className="h-3 w-3 text-pro" />
-                    ) : (
-                      <Copy className="h-3 w-3 text-muted-foreground" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
         </div>
-      )}
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={copyPageUrl}
+          className="justify-start"
+        >
+          {copiedItem === "url" ? (
+            <Check className="h-4 w-4 mr-2 text-pro" />
+          ) : (
+            <Link2 className="h-4 w-4 mr-2" />
+          )}
+          {copiedItem === "url" ? "Copied link" : "Copy page link"}
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={copyBundleAndSth}
+          className="justify-start"
+          disabled={!bundleHash && !sthRoot}
+        >
+          {copiedItem === "hashes" ? (
+            <Check className="h-4 w-4 mr-2 text-pro" />
+          ) : (
+            <Hash className="h-4 w-4 mr-2" />
+          )}
+          {copiedItem === "hashes" ? "Copied verification set" : "Copy verification set"}
+        </Button>
+      </div>
+
+      <div className="grid gap-2 md:grid-cols-3">
+        {rows.map((row) => (
+          <div key={row.key} className="rounded-lg border border-border bg-muted/20 p-2.5">
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">{row.label}</p>
+            <div className="flex items-center justify-between gap-2">
+              <code className="text-xs font-mono truncate">{previewValue(row.value)}</code>
+              <button
+                type="button"
+                onClick={() => handleCopy(row.value, row.key)}
+                className="p-1 hover:bg-muted rounded transition-colors"
+                title={`Copy ${row.label}`}
+              >
+                {copiedItem === row.key ? (
+                  <Check className="h-3 w-3 text-pro" />
+                ) : (
+                  <Copy className="h-3 w-3 text-muted-foreground" />
+                )}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <p className="text-[11px] text-muted-foreground">
+        Share only with collaborators who need to reference or verify this specific debate.
+      </p>
     </div>
   );
 }

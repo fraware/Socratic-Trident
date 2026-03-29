@@ -10,9 +10,9 @@ import {
   leafHashBrowser,
   bundleMerkleRootBrowser,
   bundleHashBrowser
-} from "@trident/canonical/src/merkle.browser.js";
-import { formatHash } from "@trident/canonical/src/sha256.browser.js";
-import { uint8ArrayToHex } from "@trident/canonical/src/buffer-utils.js";
+} from "@trident/canonical/merkle-browser";
+import { formatHash } from "@trident/canonical/sha256-browser";
+import { uint8ArrayToHex } from "@trident/canonical/buffer-utils";
 import type { Bundle } from "./types.js";
 
 /**
@@ -75,7 +75,6 @@ export async function recomputeBundleCommitmentBrowser(bundle: Bundle): Promise<
   if (!bundle.bundle_version || typeof bundle.bundle_version !== "string") {
     throw new Error("Bundle missing bundle_version (required)");
   }
-  const leafHashes: Uint8Array[] = [];
   const leafHashesByPath: Record<string, Uint8Array> = {};
 
   // Extract and hash each committed leaf path in the exact order defined by COMMITTED_LEAF_PATHS_ORDERED

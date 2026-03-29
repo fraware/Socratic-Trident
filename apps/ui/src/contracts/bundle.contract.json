@@ -141,6 +141,188 @@
               "type": "object",
               "description": "Tournament ranking results"
             },
+            "decision_support": {
+              "type": "object",
+              "description": "Decision support recommendations and trade-off diagnostics",
+              "required": ["version", "computed_at", "options"],
+              "properties": {
+                "version": {
+                  "type": "string"
+                },
+                "computed_at": {
+                  "type": "string"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "title",
+                      "recommended",
+                      "expected_upside",
+                      "expected_downside",
+                      "time_to_impact",
+                      "reversibility",
+                      "cost_level",
+                      "confidence_band",
+                      "confidence_interval",
+                      "preconditions",
+                      "kill_criteria",
+                      "links"
+                    ],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "title": { "type": "string" },
+                      "recommended": { "type": "boolean" },
+                      "expected_upside": {
+                        "type": "object",
+                        "required": ["text", "score_0_100"],
+                        "properties": {
+                          "text": { "type": "string" },
+                          "score_0_100": { "type": "number" }
+                        }
+                      },
+                      "expected_downside": {
+                        "type": "object",
+                        "required": ["text", "score_0_100"],
+                        "properties": {
+                          "text": { "type": "string" },
+                          "score_0_100": { "type": "number" }
+                        }
+                      },
+                      "time_to_impact": {
+                        "type": "string",
+                        "enum": ["short", "medium", "long"]
+                      },
+                      "reversibility": {
+                        "type": "string",
+                        "enum": ["high", "medium", "low"]
+                      },
+                      "cost_level": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high"]
+                      },
+                      "confidence_band": {
+                        "type": "string",
+                        "enum": ["low", "mid", "high"]
+                      },
+                      "confidence_interval": {
+                        "type": "object",
+                        "required": ["low", "high"],
+                        "properties": {
+                          "low": { "type": "number", "minimum": 0, "maximum": 1 },
+                          "high": { "type": "number", "minimum": 0, "maximum": 1 }
+                        }
+                      },
+                      "preconditions": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      },
+                      "kill_criteria": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      },
+                      "safe_next_step": { "type": "string" },
+                      "earliest_disconfirming_signal": { "type": "string" },
+                      "links": {
+                        "type": "object",
+                        "required": ["claim_ids", "crux_ids", "evidence_ids"],
+                        "properties": {
+                          "claim_ids": { "type": "array", "items": { "type": "string" } },
+                          "crux_ids": { "type": "array", "items": { "type": "string" } },
+                          "evidence_ids": { "type": "array", "items": { "type": "string" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "claim_evidence_diagnostics": {
+              "type": "array",
+              "description": "Claim-level evidence diagnostics",
+              "items": {
+                "type": "object",
+                "required": [
+                  "claim_id",
+                  "evidence_strength_score",
+                  "grade",
+                  "dimensions",
+                  "supporting_evidence_ids",
+                  "conflicting_evidence_ids",
+                  "missing_evidence_notes"
+                ],
+                "properties": {
+                  "claim_id": { "type": "string" },
+                  "evidence_strength_score": { "type": "number", "minimum": 0, "maximum": 100 },
+                  "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] },
+                  "dimensions": {
+                    "type": "object",
+                    "required": [
+                      "source_quality",
+                      "recency_score",
+                      "corroboration_count",
+                      "conflict_flags_count",
+                      "citation_integrity",
+                      "coverage"
+                    ],
+                    "properties": {
+                      "source_quality": { "type": "number", "minimum": 0, "maximum": 100 },
+                      "recency_score": { "type": "number", "minimum": 0, "maximum": 100 },
+                      "corroboration_count": { "type": "number", "minimum": 0 },
+                      "conflict_flags_count": { "type": "number", "minimum": 0 },
+                      "citation_integrity": { "type": "number", "minimum": 0, "maximum": 100 },
+                      "coverage": { "type": "number", "minimum": 0, "maximum": 100 }
+                    }
+                  },
+                  "supporting_evidence_ids": { "type": "array", "items": { "type": "string" } },
+                  "conflicting_evidence_ids": { "type": "array", "items": { "type": "string" } },
+                  "missing_evidence_notes": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            },
+            "simulation_model": {
+              "type": "object",
+              "required": [
+                "assumptions",
+                "cruxes",
+                "dependency_edges",
+                "base_outcomes",
+                "delta_projection"
+              ],
+              "properties": {
+                "assumptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "label", "default_state", "confidence"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "label": { "type": "string" },
+                      "default_state": { "type": "string", "enum": ["on", "off"] },
+                      "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+                    }
+                  }
+                },
+                "cruxes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "label", "states", "default_state"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "label": { "type": "string" },
+                      "states": { "type": "array", "items": { "type": "string" } },
+                      "default_state": { "type": "string" }
+                    }
+                  }
+                },
+                "dependency_edges": { "type": "array", "items": { "type": "object" } },
+                "base_outcomes": { "type": "object" },
+                "delta_projection": { "type": "array", "items": { "type": "object" } }
+              }
+            },
             "rounds": {
               "type": "array",
               "description": "Multi-round debate flow"
@@ -241,6 +423,18 @@
               }
             }
           }
+        },
+        "expected_decision_support": {
+          "type": "boolean",
+          "description": "When true, UI should fail closed if decision support payload is missing"
+        },
+        "expected_claim_evidence_diagnostics": {
+          "type": "boolean",
+          "description": "When true, UI should fail closed if claim evidence diagnostics payload is missing"
+        },
+        "expected_scenario_simulator": {
+          "type": "boolean",
+          "description": "When true, UI should fail closed if scenario simulator payload is missing"
         }
       }
     }

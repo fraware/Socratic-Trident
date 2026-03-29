@@ -4,16 +4,17 @@
 
 ## Documentation
 
+- **[docs/README.md](docs/README.md)** - Documentation index (authoritative map)
 - **[docs/RUNBOOK.md](docs/RUNBOOK.md)** - **Start here**: Complete operational runbook for all workflows
-- [docs/DEV.md](docs/DEV.md) - Development guide (deprecated, see runbook)
-- [DATABASE_SETUP.md](DATABASE_SETUP.md) - Database setup instructions
+- [docs/TESTING.md](docs/TESTING.md) - Full testing matrix, gates, and deployment validation
+- [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md) - Development setup guide
+- [DATABASE_SETUP.md](DATABASE_SETUP.md) - Database setup instructions (ports differ by compose script; read the matrix at the top)
 - [docs/DEPLOY_UI.md](docs/DEPLOY_UI.md) - UI deployment guide
+- [docs/DEPLOY_VERCEL.md](docs/DEPLOY_VERCEL.md) - Hosting the Vite UI on Vercel (API/ledger elsewhere)
 - [docs/DEPLOY_PILOT.md](docs/DEPLOY_PILOT.md) - Pilot deployment guide
-- [docs/DEPLOY_UI_PILOT.md](docs/DEPLOY_UI_PILOT.md) - UI pilot deployment with runtime configuration
 - [docs/STAGE_SMOKE.md](docs/STAGE_SMOKE.md) - Stage smoke test for deployed stacks
 - [docs/GAME_DAY.md](docs/GAME_DAY.md) - Failure scenario testing and Game Day procedures
-- [docs/DOCKER_ARCHITECTURE.md](docs/DOCKER_ARCHITECTURE.md) - Docker container architecture and build process
-- [docs/SECURITY.md](docs/SECURITY.md) - Security documentation
+- [docs/SECURITY.md](docs/SECURITY.md) - Security documentation (report issues per that file)
 
 ## Project Overview
 
@@ -41,7 +42,7 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 │   ├── api/          # Orchestrator service (Fastify)
 │   ├── ledger/       # Transparency log service (Fastify)
 │   ├── ui/           # Frontend (Vite + React) - **Canonical UI application**
-│   └── web/          # Next.js shell (deprecated for v0, see apps/web/DEPRECATED.md)
+│   └── web/          # Legacy Next.js shell — **excluded from `pnpm-workspace.yaml`** and not installed by default
 ├── packages/
 │   ├── canonical/    # JCS, SHA-256, Merkle operations
 │   ├── common/       # Shared utilities (JCS, SHA-256, Ed25519)
@@ -60,18 +61,21 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 ### Key Components
 
 **`packages/canonical`**: Cryptographic primitives
+
 - RFC8785 JCS canonicalization (sorted keys, NFC normalization, NUL rejection)
 - SHA-256 hashing utilities
 - Merkle tree operations (bundle and ledger trees)
 - Ed25519 signature generation/verification
 
 **`packages/verifier`**: Independent verification
+
 - `verifyReceipt()` - Validates bundle + receipt
 - `verifyDisclosedLeaves()` - Selective disclosure verification
 - `verifyRevisionChain()` - Revision chain verification
 - CLI tool: `st-verify receipt|disclosed|revision`
 
 **`apps/ledger`**: Transparency log service (v0)
+
 - Append-only log storage (`data/log.jsonl`)
 - STH (Signed Tree Head) generation with Ed25519
 - Inclusion proof generation
@@ -79,6 +83,7 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 - **Note**: This is a transparency log service, not yet a "public ledger" (mirroring + checkpoint distribution planned)
 
 **`apps/api`**: Orchestrator service
+
 - Session management (PostgreSQL-backed)
 - Inquiry questions/answers (LLM-generated contextual questions)
 - Debate execution (fixture mode or debate-engine mode)
@@ -90,6 +95,7 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 - Pilot authentication (Bearer token, optional)
 
 **`apps/ui`**: Frontend application
+
 - Vite + React + TypeScript
 - Full workflow: session creation → inquiry → debate → verification
 - Mock Service Worker (MSW) for offline development and E2E testing
@@ -99,6 +105,7 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 - Contract validation against JSON schemas
 
 **`packages/debate-engine`**: Debate orchestration
+
 - Position generation for multiple stances (PROPONENT, DEVILS_ADVOCATE, etc.)
 - Schema validation and repair loop (max 2 retries)
   - **Note**: With real providers, prefer Structured Outputs (e.g., OpenAI's Structured Outputs) for guaranteed JSON-schema adherence. Repair loops should be the exception, not the norm.
@@ -108,171 +115,38 @@ Socratic Trident is a web application that enforces epistemic hygiene through th
 - Argument graph construction
 
 **`packages/evidence-pack`**: Evidence management
+
 - Evidence pack builder with provided, retrieved, and decoy evidence
 - SearchRetriever with Tavily Search API integration
 - In-memory caching (5-minute TTL) and rate limiting
 - Deterministic ordering and full provenance tracking
 
 **`packages/model-providers`**: LLM provider abstraction
+
 - Provider interface supporting multiple LLM backends
-- Implementations: OpenAI (Structured Outputs), Anthropic (tool use), Stub (testing)
+- Implementations: OpenAI (Structured Outputs), Anthropic (tool use), Prime Intellect (when configured), Stub (testing)
 - Structured outputs support to minimize repair loops
 - Model run lock metadata for auditability
 
 **`packages/judge`**: Scoring system
+
 - Scoring system for debate outputs (evidence coverage, dissent quality, steelman quality, revision readiness)
 - Deterministic scoring heuristics
 - Judge result types and calibration utilities
 
 ## Quick Start
 
-**For complete operational instructions, see [docs/RUNBOOK.md](docs/RUNBOOK.md).**
+See `docs/RUNBOOK.md` for the complete, tested operational workflows:
 
-The runbook provides step-by-step instructions for:
-- Local development setup
-- Running API + Ledger + UI
-- Running mock and real E2E tests
-- Producing exports
-- Verifying with CLI and in UI
+- Local development (API + ledger + UI)
+- Testing (unit, integration, contract, E2E)
+- Export + verification
+- Troubleshooting and release gates
 
-### Minimal Setup
-
-```bash
-# Clone and install
-git clone <repo-url>
-cd Socratic-Trident
-pnpm install
-
-# Build all packages (required before running services)
-# Windows: Use Windows build script to handle NODIST_PREFIX errors
-bash scripts/build-windows.sh
-
-# Linux/Mac: Can use standard build
-# pnpm build
-
-# Start database
-docker-compose up postgres -d
-
-# Wait for database to be ready
-bash scripts/wait-for-db.sh
-
-# Run migrations
-# Windows: Use Docker-based script (bypasses networking issues)
-bash scripts/migrate-docker.sh
-
-# Linux/Mac: Can use direct pnpm command
-# export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
-# pnpm db:migrate
-
-# (Optional) Seed database
-# Windows: bash scripts/db-seed-windows.sh
-# Linux/Mac: export DATABASE_URL="..." && pnpm db:seed
-
-# Start services (in separate terminals)
-pnpm --filter @trident/ledger dev  # Terminal 1: http://localhost:4001
-export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
-pnpm --filter @trident/api dev     # Terminal 2: http://localhost:4000
-pnpm --filter @trident/ui dev      # Terminal 3: http://localhost:8080
-```
-
-**Important**: Always build all packages before starting services. Some packages (like `@trident/prompts`) export compiled JavaScript that other packages import at runtime.
-- **Windows**: Use `bash scripts/build-windows.sh` (handles NODIST_PREFIX errors)
-- **Linux/Mac**: Use `pnpm build`
-
-**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete instructions, troubleshooting, and all workflows.**
-
-### End-to-End Workflow
-
-**Complete workflow instructions are in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
-
-Quick example:
-```bash
-# 1. Create session
-curl -X POST http://localhost:4000/v1/sessions \
-  -H "Content-Type: application/json" \
-  -d '{"query": "Should government fund X as a public good?"}'
-
-# 2. Generate inquiry questions
-curl -X POST http://localhost:4000/v1/sessions/{session_id}/inquiry/questions
-
-# 3. Submit answers
-curl -X POST http://localhost:4000/v1/sessions/{session_id}/inquiry/answers \
-  -H "Content-Type: application/json" \
-  -d '{"answers": [...]}'
-
-# 4. Run debate
-curl -X POST http://localhost:4000/v1/sessions/{session_id}/debate/run \
-  -H "Content-Type: application/json" \
-  -d '{"debate_config": {...}}' \
-  -o response.json
-
-# 5. Verify receipt
-jq '.bundle' response.json > bundle.json
-jq '.receipt' response.json > receipt.json
-pnpm --filter @trident/verifier st-verify receipt \
-  --bundle bundle.json --receipt receipt.json
-```
-
-**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete API workflow, export instructions, and verification details.**
-
-## Testing
-
-**Complete testing instructions are in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
-
-### Quick Reference
-
-```bash
-# All tests
-pnpm test
-
-# Mock E2E (CI-safe)
-pnpm test:e2e:mock
-
-# Real E2E (integration)
-pnpm e2e:real
-
-# Smoke test (full system)
-pnpm smoke-e2e
-
-# Stage smoke test (deployed stack validation)
-pnpm stage:smoke
-```
-
-### Test Types
-
-- **Conformance Tests**: Immutable test fixtures that verify cryptographic invariants (merge gates)
-- **Contract Tests**: Validate API responses against JSON schemas (prevents API/UI drift)
-  - Fixture-based golden tests (`contract.spec.ts`)
-  - Compatibility matrix tests (`compatibility-matrix.spec.ts`)
-  - Stage/deployment tests (`contract-stage.spec.ts` - skips when env vars not set)
-- **Integration Tests**: Full API flow, evidence strictness, synthesis styles
-- **E2E Tests**: UI workflows with Playwright (mock mode in CI, real mode for integration)
-- **Stage Smoke Tests**: End-to-end validation of deployed pilot stacks
-
-**Note**: When updating fixtures, see `packages/spec/FIXTURE_UPDATE_GUIDE.md` for requirements and `packages/spec/scripts/fix-fixtures.js` for automated fixes.
-- **Failure Scenario Tests**: Automated tests for rate limits, service outages, and error recovery
-
-**See [docs/RUNBOOK.md](docs/RUNBOOK.md) for complete testing workflows and troubleshooting.**
-
-### Failure Scenarios and Game Day Testing
-
-**Game Day scenarios** test pilot deployment resilience and ensure fail-closed UI behavior:
-
-- **429 Rate Limit**: Test UI behavior when API returns rate limit errors
-- **422 Evidence Hard-Fail**: Test evidence strictness enforcement
-- **Ledger Offline**: Test UI behavior when ledger service is unavailable
-- **API Restart Mid-Session**: Test recovery from service interruptions
-
-**Quick Start**:
-```bash
-# Run automated failure scenario tests
-pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts
-
-# See complete Game Day documentation
-cat docs/GAME_DAY.md
-```
+If you’re new to the repo, start with the documentation index at `docs/README.md`, then follow the runbook.
 
 **Key Features**:
+
 - **Fail-closed behavior**: UI never renders debate results when verification or contracts fail
 - **Request ID tracking**: All errors include request IDs for debugging
 - **Actionable recovery**: Retry buttons, countdown timers, and clear guidance
@@ -328,12 +202,14 @@ cat docs/GAME_DAY.md
 ### Dev Keys vs Prod Keys
 
 **Development/Test Mode:**
+
 - Ledger: Auto-generated Ed25519 key pair (cached for determinism)
 - Publisher: Auto-generated Ed25519 key pair
 - Keys are **not secure** - for testing only
 - Dev keys (starting with `dev_`) are only allowed when `NODE_ENV=development` or `NODE_ENV=test`
 
 **Production Mode:**
+
 - `LEDGER_PUBKEY_ED25519` and `LEDGER_SECRETKEY_ED25519` must be set
 - Publisher keys should be managed securely (key management service)
 - Dev key generation throws error in production
@@ -341,6 +217,7 @@ cat docs/GAME_DAY.md
 - `ALLOWED_ORIGINS` required for CORS configuration
 
 **Environment Variables:**
+
 ```bash
 # Production
 LEDGER_PUBKEY_ED25519="base64url-public-key"
@@ -355,7 +232,8 @@ NODE_ENV=development  # or test
 
 ### Pilot Safety Features
 
-See `apps/api/PILOT_SAFETY.md` for details on:
+Pilot safety features are documented in `apps/api/README.md` and `docs/RUNBOOK.md`:
+
 - Structured logging with request IDs
 - Metrics endpoint (`/metrics`)
 - Rate limiting (per-IP, configurable)
@@ -371,6 +249,7 @@ See `apps/api/PILOT_SAFETY.md` for details on:
 4. **STH (Signed Tree Head)**: Ledger's current state, signed by ledger
 
 **Verification checks:**
+
 - Bundle recomputation matches receipt
 - Publisher signature valid
 - STH signature valid
@@ -378,6 +257,7 @@ See `apps/api/PILOT_SAFETY.md` for details on:
 - Consistency proofs (if requested)
 
 **Independent verification:**
+
 ```bash
 # Anyone can verify without trusting the server
 st-verify receipt --bundle bundle.json --receipt receipt.json
@@ -386,27 +266,31 @@ st-verify receipt --bundle bundle.json --receipt receipt.json
 ### Pilot Authentication
 
 **Bearer Token Format:**
+
 ```
 Authorization: Bearer <token>
 ```
 
 **Configuration:**
+
 - Set `AUTH_ENABLED=true` to enable authentication
 - Set `AUTH_TOKENS=token1,token2,token3` (comma-separated list)
 - Auth is **optional** in development (disabled by default)
 - Auth is **required** in production for pilot deployments
 
 **Exempt Endpoints:**
+
 - `/health` - Health check (always accessible)
 - `/metrics` - Metrics endpoint (always accessible)
 
-See `apps/api/PILOT_SAFETY.md` for complete authentication documentation.
+See `apps/api/README.md` for complete authentication documentation.
 
 ## Current State
 
 ### ✅ Fully Implemented
 
 **Core Infrastructure:**
+
 - **Monorepo structure**: pnpm workspaces + Turborepo with proper task dependencies
 - **Invariants**: Markdown spec (`packages/spec/invariants.md`) + TypeScript constants (`packages/spec/invariants.ts`) with frozen leaf ordering
 - **Canonical library** (`packages/canonical`): Complete JCS canonicalization (RFC8785 subset), SHA-256 hashing, Merkle tree operations (bundle + ledger), Ed25519 signature generation/verification
@@ -418,6 +302,7 @@ See `apps/api/PILOT_SAFETY.md` for complete authentication documentation.
 - **CI/CD**: GitHub Actions workflow running lint, typecheck, test, and build
 
 **Debate Engine:**
+
 - **Model provider abstraction** (`packages/model-providers`): Implemented providers for OpenAI (Structured Outputs), Anthropic (tool use), and Stub (testing)
 - **Debate orchestration** (`packages/debate-engine`): Full pipeline with position generation, schema validation, repair loop (max 2 retries), synthesis generation, argument graph construction, scorecard generation
 - **Evidence discipline enforcement** (`packages/debate-engine`): Enforceable evidence discipline with three modes (`log_only`, `warn`, `hard_fail`). Validates that factual/causal claims cite evidence or include uncertainty notes, checks for unknown evidence IDs, detects decoy citations. Violations are structured and attached to bundle or cause HTTP 422 errors in strict mode
@@ -427,48 +312,58 @@ See `apps/api/PILOT_SAFETY.md` for complete authentication documentation.
 - **Evidence pack builder** (`packages/evidence-pack`): Builds evidence packs with provided, retrieved, and decoy evidence. Includes SearchRetriever with Tavily integration, caching, and rate limiting
 
 **Evaluation:**
+
 - **TSE evaluation harness** (`packages/eval/tse`): Complete Python-based evaluation runner with dataset format (JSONL), ablation matrix support, metrics computation, paired deltas, report.json and leaderboard.json generation
 
 **Judge Package:**
+
 - **Judge scoring** (`packages/judge`): Scoring system for debate outputs (evidence coverage, dissent quality, steelman quality, revision readiness)
 
 ### 🚧 Partially Implemented / Stubbed
 
 **Model Integration:**
-- **Real model providers**: OpenAI and Anthropic providers implemented with Structured Outputs support, but require `USE_REAL_MODELS=true` and API keys to use
-- **Default mode**: Uses `StubProvider` which returns mock JSON responses (useful for testing without API costs)
+
+- **Real model providers**: OpenAI and Anthropic providers implemented with Structured Outputs support. Real models are now default (`USE_REAL_MODELS=true` unless explicitly set to `false`) and require API keys.
+- **Stub mode**: Set `USE_REAL_MODELS=false` to force `StubProvider` (useful for testing without API costs)
 
 **Debate Engine Features:**
+
 - **Argument graph**: Basic graph construction implemented, but simplified (full support/attack edge tracking not complete)
 
 **API Features:**
+
 - **Persistence**: PostgreSQL-backed session storage with Prisma ORM
 - **API Contract**: OpenAPI 3.1.0 specification with contract tests
 - **Integration Tests**: Comprehensive API integration tests for evidence strictness, synthesis styles, retrieval
 - **Pilot Safety**: Structured logging, metrics endpoint, rate limiting, Bearer token authentication
 
 **Scoring/Judging:**
-- **Judge implementation**: Judge package exists with LLM judge integration for overall scoring (when `USE_REAL_MODELS=true`), deterministic heuristics fallback, and scorecard generation. Pairwise judge comparisons for tournament selection not implemented (see "Not Implemented" section)
+
+- **Judge implementation**: Judge package includes deterministic heuristics, LLM-assisted scoring when `USE_REAL_MODELS=true`, scorecard generation, and tournament selection utilities (`packages/judge`) wired from the debate engine when configured
 
 **Frontend:**
-- **Web app** (`apps/web`): Next.js shell exists but no UI logic implemented. TODO: Build full UI for sessions, inquiry, debate results display
+
+- **`apps/web`**: Legacy Next.js shell; **not part of the pnpm workspace**. The product UI is **`apps/ui`** (Vite + React).
 
 ### ❌ Not Implemented
 
 **Production Features:**
-- **Production deployment**: No Docker, Kubernetes, or deployment configurations (Docker Compose available for local dev)
-- **Advanced monitoring**: Basic metrics endpoint exists, but no full observability stack (Prometheus, Grafana, etc.)
+
+- **Kubernetes / Helm**: No first-party charts; use your own orchestration around the provided Dockerfiles and compose stacks
+- **Advanced monitoring**: Basic metrics endpoint exists, but no bundled Prometheus/Grafana stack
 
 **Advanced Debate Features:**
-- **Tournament selection**: Pairwise judge comparisons not implemented (uses simplified scorecard)
-- **Cross-critique rounds**: Round 1.5 (personas critique each other) not implemented
-- **Multi-round debates**: Only single round supported (no iterative refinement)
+
+- **Tournament UX**: `packages/judge` implements tournament selection helpers used by the debate engine in some configurations; end-to-end product polish and API surface may still be incomplete
+- **Multi-round defaults**: The orchestrator supports multi-round flows when enabled (`debate_config.rounds`, feature flags such as `DEBATE_MULTIROUND`); default/fast API paths may still collapse to a single round for latency
 
 **Evidence & Retrieval:**
+
 - **Evidence ranking**: No relevance scoring or ranking of retrieved evidence (basic confidence scores available from Tavily)
 - **Additional search providers**: Only Tavily implemented. TODO: Add SerpAPI, academic search APIs (arXiv, PubMed), etc.
 
 **Evaluation:**
+
 - **Expected Update Contract (EUC) validation**: TSE harness supports EUC in dataset format, but does not validate that counter-evidence actually changes positions as expected
 - **Per-style metrics**: TSE reports include `summary_by_synthesis_style` breakdown for ablation analysis
 
@@ -477,17 +372,22 @@ See `apps/api/PILOT_SAFETY.md` for complete authentication documentation.
 ### ✅ Fresh Clone → pnpm i → pnpm dev Works
 
 **Verified:**
+
 ```bash
 git clone <repo>
 cd Socratic-Trident
 pnpm install
 pnpm build
+docker-compose up postgres -d
+export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
+pnpm db:migrate
 pnpm --filter @trident/ledger dev  # Terminal 1
-pnpm --filter @trident/api dev     # Terminal 2
+pnpm --filter @trident/api dev     # Terminal 2 (same DATABASE_URL in that shell)
 pnpm --filter @trident/ui dev      # Terminal 3
 ```
 
 **Produces verifiable output:**
+
 - API returns bundle + receipt
 - `st-verify receipt` validates successfully
 - All conformance tests pass
@@ -496,6 +396,7 @@ pnpm --filter @trident/ui dev      # Terminal 3
 ### ✅ Conformance Tests Block Merges
 
 **CI workflow** (`.github/workflows/ci.yml`):
+
 - Runs `pnpm test` which includes conformance tests
 - Any test failure causes CI to fail
 - Merges blocked until tests pass
@@ -503,6 +404,7 @@ pnpm --filter @trident/ui dev      # Terminal 3
 ### ✅ End-to-End Smoke Test
 
 **Run the smoke test to verify the entire system works:**
+
 ```bash
 pnpm smoke-e2e
 ```
@@ -512,6 +414,7 @@ pnpm smoke-e2e
 ### ✅ Stage Smoke Test (Deployed Stack Validation)
 
 **Validate a deployed pilot stack end-to-end:**
+
 ```bash
 export STAGE_SMOKE_BASE_URL="https://yourdomain.com"
 export STAGE_SMOKE_AUTH_TOKEN="your-token"  # If required
@@ -519,6 +422,7 @@ pnpm stage:smoke
 ```
 
 **What it validates**:
+
 1. Contract tests against deployed API URL
 2. E2E tests against deployed stack
 3. Receipt verification using `st-verify`
@@ -530,6 +434,7 @@ pnpm stage:smoke
 **All development workflows are documented in [docs/RUNBOOK.md](docs/RUNBOOK.md).**
 
 Quick reference:
+
 - **Testing**: `pnpm test`, `pnpm test:e2e:mock`, `pnpm e2e:real`
 - **Type Checking**: `pnpm typecheck`
 - **Linting**: `pnpm lint`
@@ -552,14 +457,14 @@ USE_DEBATE_ENGINE=true pnpm --filter @trident/api dev
 ```
 
 **Fixture mode**: Loads debate output from conformance vector
-**Debate-engine mode**: Runs full pipeline (with real models if `USE_REAL_MODELS=true`, otherwise stub)
+**Debate-engine mode**: Runs full pipeline (real models by default; set `USE_REAL_MODELS=false` to force stub)
 
 ### USE_REAL_MODELS
 
 Controls whether model providers use real APIs or stub mode:
 
 ```bash
-# Stub mode (default, no API costs)
+# Real-model mode (default; requires API keys)
 USE_DEBATE_ENGINE=true pnpm --filter @trident/api dev
 
 # Real models (requires API keys)
@@ -574,7 +479,8 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
 **Current Phase**: Core infrastructure complete, model providers integrated (with Structured Outputs), evidence discipline enforced, synthesis styles wired, LLM inquiry questions operational, evidence retrieval with Tavily integrated, evaluation harness operational with per-style metrics, API contract formalized, persistent sessions with PostgreSQL, configurable base URLs and CORS, comprehensive integration tests, pilot safety features (logging, metrics, rate limiting, auth), **UI fully integrated with E2E tests**, **production-grade Docker images**, **canonical pilot Docker Compose stack**, **stage smoke test**, **Game Day failure scenarios**
 
 **What Works End-to-End**:
-1. ✅ Session creation → Inquiry (LLM-generated contextual questions when `USE_REAL_MODELS=true`, stub fallback) → Debate (with real or stub models) → Bundle + Receipt generation
+
+1. ✅ Session creation → Inquiry (LLM-generated contextual questions by default; set `USE_REAL_MODELS=false` for stub fallback) → Debate (with real or stub models) → Bundle + Receipt generation
 2. ✅ Bundle commitment computation (Merkle root + hash) and ledger submission
 3. ✅ Independent verification via `st-verify` CLI
 4. ✅ Evaluation harness runs baseline vs. trident configs with synthesis_style sweep and generates reports with per-style metrics
@@ -591,15 +497,14 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
 15. ✅ **UI fully integrated with complete workflow, MSW integration, E2E tests, accessibility features**
 
 **Immediate Next Steps**:
+
 1. **Additional search providers**: Add SerpAPI, academic search APIs (arXiv, PubMed) as alternatives to Tavily
-2. **Tournament selection**: Implement pairwise judge comparisons for position ranking
-3. **Multi-round debates**: Add support for iterative refinement with cross-critique rounds
+2. **Tournament and multi-round product paths**: Harden defaults, API contracts, and UI for tournament and multi-round bundles where optional fields are present
 
 **Future Enhancements**:
-- Production deployment (Docker, Kubernetes)
+
+- First-party Kubernetes packaging
 - Advanced monitoring and observability (Prometheus, Grafana)
-- Tournament selection for position ranking
-- Multi-round debates with cross-critique
 - EUC validation in evaluation harness
 
 ## Pilot Deployment
@@ -615,16 +520,17 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
    - `TRIDENT_LEDGER_BASE_URL` - Public Ledger URL
 
 2. **Start services:**
+
    ```bash
    # Start database
    docker-compose up postgres -d
-   
+
    # Run migrations
    pnpm db:migrate:deploy
-   
+
    # Start API (port 4000)
    pnpm --filter @trident/api start
-   
+
    # Start Ledger (port 4001)
    pnpm --filter @trident/ledger start
    ```
@@ -634,6 +540,7 @@ USE_REAL_MODELS=true USE_DEBATE_ENGINE=true \
 In your UI deployment:
 
 1. **Set environment variables:**
+
    ```bash
    VITE_TRIDENT_API_BASE_URL=https://api.yourdomain.com
    VITE_TRIDENT_LEDGER_BASE_URL=https://ledger.yourdomain.com
@@ -641,6 +548,7 @@ In your UI deployment:
    ```
 
 2. **Build and deploy:**
+
    ```bash
    cd apps/ui
    pnpm build
@@ -648,13 +556,14 @@ In your UI deployment:
    ```
 
 3. **Use Bearer token authentication:**
+
    ```typescript
    fetch(`${import.meta.env.VITE_TRIDENT_API_BASE_URL}/v1/sessions`, {
      headers: {
-       'Authorization': `Bearer ${token}`,
-       'Content-Type': 'application/json'
-     }
-   })
+       Authorization: `Bearer ${token}`,
+       'Content-Type': 'application/json',
+     },
+   });
    ```
 
 4. **Access exposed headers:**
@@ -667,18 +576,22 @@ In your UI deployment:
 ### CORS Configuration and Single-Origin Routing
 
 **Single-Origin Routing** (Recommended for Pilot):
+
 - All services (UI, API, Ledger) accessible from the same origin via path routing
 - Eliminates CORS complexity - browser sees all requests as same-origin
 - Set `ALLOWED_ORIGINS` to exactly the UI origin (no wildcards)
 - Example: `ALLOWED_ORIGINS=https://yourdomain.com`
 
 **Development:**
-- Automatically allows `http://localhost:5173` (Vite default)
-- Also allows `http://localhost:3000` (Next.js default)
-- Also allows `http://localhost:8080` (UI default)
+
+- Automatically allows `http://localhost:5173` (common Vite default)
+- Also allows `http://localhost:5179` (Playwright E2E default `PLAYWRIGHT_UI_PORT`)
+- Also allows `http://localhost:3000` (legacy Next.js / other tools)
+- Also allows `http://localhost:8080` and `http://localhost:8081` (UI dev and alternate ports)
 - No configuration needed
 
 **Production:**
+
 - **REQUIRED**: Set `ALLOWED_ORIGINS` environment variable
 - With single-origin routing: Set to exactly the UI origin (e.g., `https://yourdomain.com`)
 - Wildcards (`*`) are rejected in production
@@ -687,9 +600,10 @@ In your UI deployment:
 ### Ports
 
 **Canonical Local Development Ports:**
+
 - API: `4000` (configurable via `PORT`)
 - Ledger: `4001` (configurable via `LEDGER_PORT` or `PORT`)
-- UI: `8080` (configurable via `PORT` environment variable, or `8081` for E2E tests)
+- UI: `8080` in normal `pnpm --filter @trident/ui dev` (configurable via `PORT`); Playwright starts the UI on **`5179`** by default (`PLAYWRIGHT_UI_PORT`) to avoid clashing with a dev server on 8080
 
 These ports are consistent across all documentation and Docker Compose.
 
@@ -721,4 +635,4 @@ These ports are consistent across all documentation and Docker Compose.
 
 ## Security
 
-For security issues, please see `SECURITY.md`.
+For security issues, please see [docs/SECURITY.md](docs/SECURITY.md).

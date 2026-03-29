@@ -1,0 +1,39 @@
+﻿{
+    "summary":  {
+                    "pass_rate":  100,
+                    "total":  5,
+                    "passed":  5
+                },
+    "runs":  [
+                 {
+                     "run":  1,
+                     "ok":  true,
+                     "stances":  2,
+                     "reason":  null
+                 },
+                 {
+                     "run":  2,
+                     "ok":  true,
+                     "stances":  2,
+                     "reason":  null
+                 },
+                 {
+                     "run":  3,
+                     "ok":  true,
+                     "stances":  2,
+                     "reason":  null
+                 },
+                 {
+                     "run":  4,
+                     "ok":  true,
+                     "stances":  2,
+                     "reason":  null
+                 },
+                 {
+                     "run":  5,
+                     "ok":  true,
+                     "stances":  2,
+                     "reason":  null
+                 }
+             ]
+}

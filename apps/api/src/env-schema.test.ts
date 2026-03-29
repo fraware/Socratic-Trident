@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { validateEnv, getEnvMode } from "@trident/common";
+import { validateEnv } from "@trident/common";
 import { API_ENV_SCHEMA } from "./env-schema.js";
 
 describe("API_ENV_SCHEMA", () => {

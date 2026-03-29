@@ -233,7 +233,20 @@
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["stance_id", "rank", "wins", "losses", "ties", "win_rate", "total_score", "average_confidence"],
+                    "required": [
+                      "stance_id",
+                      "rank",
+                      "wins",
+                      "losses",
+                      "ties",
+                      "win_rate",
+                      "total_score",
+                      "average_confidence",
+                      "confidence_interval",
+                      "stability",
+                      "sub_scores",
+                      "evidence_warnings"
+                    ],
                     "properties": {
                       "stance_id": {
                         "type": "string"
@@ -266,6 +279,47 @@
                         "type": "number",
                         "minimum": 0,
                         "maximum": 1
+                      },
+                      "confidence_interval": {
+                        "type": "object",
+                        "required": ["low", "high"],
+                        "properties": {
+                          "low": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "high": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        }
+                      },
+                      "stability": {
+                        "type": "string",
+                        "enum": ["high", "medium", "low"]
+                      },
+                      "sub_scores": {
+                        "type": "object",
+                        "required": [
+                          "coherence",
+                          "evidence_grounding",
+                          "counterargument_handling",
+                          "epistemic_humility",
+                          "quality"
+                        ],
+                        "properties": {
+                          "coherence": { "type": "number", "minimum": 0, "maximum": 1 },
+                          "evidence_grounding": { "type": "number", "minimum": 0, "maximum": 1 },
+                          "counterargument_handling": { "type": "number", "minimum": 0, "maximum": 1 },
+                          "epistemic_humility": { "type": "number", "minimum": 0, "maximum": 1 },
+                          "quality": { "type": "number", "minimum": 0, "maximum": 1 }
+                        }
+                      },
+                      "evidence_warnings": {
+                        "type": "array",
+                        "items": { "type": "string" }
                       }
                     }
                   }
@@ -274,7 +328,15 @@
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["position_a_id", "position_b_id", "winner", "rationale", "confidence", "judge_metadata"],
+                    "required": [
+                      "position_a_id",
+                      "position_b_id",
+                      "winner",
+                      "round",
+                      "rationale",
+                      "confidence",
+                      "judge_metadata"
+                    ],
                     "properties": {
                       "position_a_id": {
                         "type": "string"
@@ -286,6 +348,10 @@
                         "type": "string",
                         "enum": ["a", "b", "tie"]
                       },
+                      "round": {
+                        "type": "number",
+                        "minimum": 1
+                      },
                       "rationale": {
                         "type": "string"
                       },
@@ -296,7 +362,7 @@
                       },
                       "judge_metadata": {
                         "type": "object",
-                        "required": ["method", "timestamp"],
+                        "required": ["method", "timestamp", "calibration", "basis"],
                         "properties": {
                           "method": {
                             "type": "string",
@@ -304,6 +370,17 @@
                           },
                           "timestamp": {
                             "type": "string"
+                          },
+                          "calibration": {
+                            "type": "string",
+                            "enum": ["calibrated", "uncalibrated", "fallback"]
+                          },
+                          "basis": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
                           },
                           "model_used": {
                             "type": "object",
@@ -323,7 +400,17 @@
                 },
                 "metadata": {
                   "type": "object",
-                  "required": ["timestamp", "total_matches", "positions_count"],
+                  "required": [
+                    "timestamp",
+                    "total_matches",
+                    "positions_count",
+                    "tie_break_order",
+                    "min_recommended_matches",
+                    "rank_stability",
+                    "diversity_score",
+                    "stance_collapse_risk",
+                    "robustness_pass"
+                  ],
                   "properties": {
                     "timestamp": {
                       "type": "string"
@@ -335,9 +422,188 @@
                     "positions_count": {
                       "type": "number",
                       "minimum": 2
+                    },
+                    "tie_break_order": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": { "type": "string" }
+                    },
+                    "min_recommended_matches": {
+                      "type": "number",
+                      "minimum": 1
+                    },
+                    "rank_stability": {
+                      "type": "string",
+                      "enum": ["stable", "sensitive"]
+                    },
+                    "diversity_score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "stance_collapse_risk": {
+                      "type": "string",
+                      "enum": ["low", "medium", "high"]
+                    },
+                    "robustness_pass": {
+                      "type": "object",
+                      "required": ["shuffled_pairings_run", "stable"],
+                      "properties": {
+                        "shuffled_pairings_run": { "type": "boolean" },
+                        "stable": { "type": "boolean" }
+                      }
                     }
                   }
                 }
+              }
+            },
+            "decision_support": {
+              "type": "object",
+              "description": "Decision support recommendations and trade-off diagnostics",
+              "required": ["version", "computed_at", "options"],
+              "properties": {
+                "version": { "type": "string" },
+                "computed_at": { "type": "string" },
+                "options": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "title",
+                      "recommended",
+                      "expected_upside",
+                      "expected_downside",
+                      "time_to_impact",
+                      "reversibility",
+                      "cost_level",
+                      "confidence_band",
+                      "confidence_interval",
+                      "preconditions",
+                      "kill_criteria",
+                      "links"
+                    ],
+                    "properties": {
+                      "id": { "type": "string", "minLength": 1 },
+                      "title": { "type": "string", "minLength": 1 },
+                      "recommended": { "type": "boolean" },
+                      "expected_upside": {
+                        "type": "object",
+                        "required": ["text", "score_0_100"],
+                        "properties": {
+                          "text": { "type": "string", "minLength": 1 },
+                          "score_0_100": { "type": "number", "minimum": 0, "maximum": 100 }
+                        }
+                      },
+                      "expected_downside": {
+                        "type": "object",
+                        "required": ["text", "score_0_100"],
+                        "properties": {
+                          "text": { "type": "string", "minLength": 1 },
+                          "score_0_100": { "type": "number", "minimum": 0, "maximum": 100 }
+                        }
+                      },
+                      "time_to_impact": {
+                        "type": "string",
+                        "enum": ["short", "medium", "long"]
+                      },
+                      "reversibility": {
+                        "type": "string",
+                        "enum": ["high", "medium", "low"]
+                      },
+                      "cost_level": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high"]
+                      },
+                      "confidence_band": {
+                        "type": "string",
+                        "enum": ["low", "mid", "high"]
+                      },
+                      "confidence_interval": {
+                        "type": "object",
+                        "required": ["low", "high"],
+                        "properties": {
+                          "low": { "type": "number", "minimum": 0, "maximum": 1 },
+                          "high": { "type": "number", "minimum": 0, "maximum": 1 }
+                        }
+                      },
+                      "preconditions": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      },
+                      "kill_criteria": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      },
+                      "safe_next_step": { "type": "string" },
+                      "earliest_disconfirming_signal": { "type": "string" },
+                      "links": {
+                        "type": "object",
+                        "required": ["claim_ids", "crux_ids", "evidence_ids"],
+                        "properties": {
+                          "claim_ids": { "type": "array", "items": { "type": "string" } },
+                          "crux_ids": { "type": "array", "items": { "type": "string" } },
+                          "evidence_ids": { "type": "array", "items": { "type": "string" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "claim_evidence_diagnostics": {
+              "type": "array",
+              "description": "Claim-level evidence diagnostics",
+              "items": {
+                "type": "object",
+                "required": [
+                  "claim_id",
+                  "evidence_strength_score",
+                  "grade",
+                  "dimensions",
+                  "supporting_evidence_ids",
+                  "conflicting_evidence_ids",
+                  "missing_evidence_notes"
+                ],
+                "properties": {
+                  "claim_id": { "type": "string" },
+                  "evidence_strength_score": { "type": "number", "minimum": 0, "maximum": 100 },
+                  "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] },
+                  "dimensions": {
+                    "type": "object",
+                    "required": [
+                      "source_quality",
+                      "recency_score",
+                      "corroboration_count",
+                      "conflict_flags_count",
+                      "citation_integrity",
+                      "coverage"
+                    ],
+                    "properties": {
+                      "source_quality": { "type": "number", "minimum": 0, "maximum": 100 },
+                      "recency_score": { "type": "number", "minimum": 0, "maximum": 100 },
+                      "corroboration_count": { "type": "number", "minimum": 0 },
+                      "conflict_flags_count": { "type": "number", "minimum": 0 },
+                      "citation_integrity": { "type": "number", "minimum": 0, "maximum": 100 },
+                      "coverage": { "type": "number", "minimum": 0, "maximum": 100 }
+                    }
+                  },
+                  "supporting_evidence_ids": { "type": "array", "items": { "type": "string" } },
+                  "conflicting_evidence_ids": { "type": "array", "items": { "type": "string" } },
+                  "missing_evidence_notes": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            },
+            "simulation_model": {
+              "type": "object",
+              "required": ["assumptions", "cruxes", "dependency_edges", "base_outcomes", "delta_projection"],
+              "properties": {
+                "assumptions": { "type": "array", "items": { "type": "object" } },
+                "cruxes": { "type": "array", "items": { "type": "object" } },
+                "dependency_edges": { "type": "array", "items": { "type": "object" } },
+                "base_outcomes": { "type": "object" },
+                "delta_projection": { "type": "array", "items": { "type": "object" } }
               }
             },
             "argument_graph": {
@@ -483,6 +749,18 @@
               }
             }
           }
+        },
+        "expected_decision_support": {
+          "type": "boolean",
+          "description": "When true, UI should fail closed if decision support payload is missing"
+        },
+        "expected_claim_evidence_diagnostics": {
+          "type": "boolean",
+          "description": "When true, UI should fail closed if claim evidence diagnostics payload is missing"
+        },
+        "expected_scenario_simulator": {
+          "type": "boolean",
+          "description": "When true, UI should fail closed if scenario simulator payload is missing"
         }
       }
     },

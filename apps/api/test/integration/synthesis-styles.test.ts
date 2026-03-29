@@ -66,28 +66,41 @@ function extractSynthesisMetrics(bundle: Record<string, unknown>) {
   };
 }
 
-describe("Synthesis Style Integration Tests", () => {
+describe.sequential("Synthesis Style Integration Tests", () => {
+  let baseSessionId = "";
+  const runCache = new Map<string, Promise<{ status: number; data: unknown }>>();
+
+  async function runDebateWithStyle(style?: "minimal" | "detailed" | "crux_focused") {
+    const key = style ?? "default";
+    const cached = runCache.get(key);
+    if (cached) {
+      return cached;
+    }
+    const promise = apiRequest("POST", `/v1/sessions/${baseSessionId}/debate/run`, {
+      debate_config: {
+        evidence_strictness: "log_only",
+        ...(style ? { synthesis_style: style } : {})
+      }
+    });
+    runCache.set(key, promise);
+    return promise;
+  }
+
   beforeAll(async () => {
     try {
       const healthCheck = await apiRequest("GET", "/health");
       if (healthCheck.status !== 200) {
         throw new Error("API health check failed");
       }
-    } catch (error) {
+    } catch {
       throw new Error(`API not available at ${API_URL}. Start the API server before running integration tests.`);
     }
+    baseSessionId = await createCompleteSession("Should government fund X as a public good?");
   });
 
   describe("minimal synthesis", () => {
     it("has fewer cruxes than detailed", async () => {
-      const sessionId = await createCompleteSession("Should government fund X as a public good?");
-
-      const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
-        debate_config: {
-          evidence_strictness: "log_only",
-          synthesis_style: "minimal"
-        }
-      });
+      const response = await runDebateWithStyle("minimal");
 
       expect(response.status).toBe(200);
       const bundle = response.data.bundle as Record<string, unknown>;
@@ -101,23 +114,8 @@ describe("Synthesis Style Integration Tests", () => {
     });
 
     it("has shorter answer than detailed", async () => {
-      const sessionId = await createCompleteSession("Test query");
-
-      const minimalResponse = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
-        debate_config: {
-          evidence_strictness: "log_only",
-          synthesis_style: "minimal"
-        }
-      });
-
-      // Create new session for detailed
-      const sessionId2 = await createCompleteSession("Test query");
-      const detailedResponse = await apiRequest("POST", `/v1/sessions/${sessionId2}/debate/run`, {
-        debate_config: {
-          evidence_strictness: "log_only",
-          synthesis_style: "detailed"
-        }
-      });
+      const minimalResponse = await runDebateWithStyle("minimal");
+      const detailedResponse = await runDebateWithStyle("detailed");
 
       expect(minimalResponse.status).toBe(200);
       expect(detailedResponse.status).toBe(200);
@@ -133,14 +131,7 @@ describe("Synthesis Style Integration Tests", () => {
 
   describe("detailed synthesis", () => {
     it("has more cruxes than minimal", async () => {
-      const sessionId = await createCompleteSession("Test query");
-
-      const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
-        debate_config: {
-          evidence_strictness: "log_only",
-          synthesis_style: "detailed"
-        }
-      });
+      const response = await runDebateWithStyle("detailed");
 
       expect(response.status).toBe(200);
       const bundle = response.data.bundle as Record<string, unknown>;
@@ -154,22 +145,8 @@ describe("Synthesis Style Integration Tests", () => {
     });
 
     it("has longer answer than minimal", async () => {
-      const sessionId = await createCompleteSession("Test query");
-
-      const minimalResponse = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
-        debate_config: {
-          evidence_strictness: "log_only",
-          synthesis_style: "minimal"
-        }
-      });
-
-      const sessionId2 = await createCompleteSession("Test query");
-      const detailedResponse = await apiRequest("POST", `/v1/sessions/${sessionId2}/debate/run`, {
-        debate_config: {
-          evidence_strictness: "log_only",
-          synthesis_style: "detailed"
-        }
-      });
+      const minimalResponse = await runDebateWithStyle("minimal");
+      const detailedResponse = await runDebateWithStyle("detailed");
 
       expect(minimalResponse.status).toBe(200);
       expect(detailedResponse.status).toBe(200);
@@ -185,14 +162,7 @@ describe("Synthesis Style Integration Tests", () => {
 
   describe("crux_focused synthesis", () => {
     it("has moderate crux count (3+)", async () => {
-      const sessionId = await createCompleteSession("Test query");
-
-      const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
-        debate_config: {
-          evidence_strictness: "log_only",
-          synthesis_style: "crux_focused"
-        }
-      });
+      const response = await runDebateWithStyle("crux_focused");
 
       expect(response.status).toBe(200);
       const bundle = response.data.bundle as Record<string, unknown>;
@@ -206,14 +176,7 @@ describe("Synthesis Style Integration Tests", () => {
     });
 
     it("is default when not specified", async () => {
-      const sessionId = await createCompleteSession("Test query");
-
-      const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
-        debate_config: {
-          evidence_strictness: "log_only"
-          // synthesis_style not specified - should default to crux_focused
-        }
-      });
+      const response = await runDebateWithStyle();
 
       expect(response.status).toBe(200);
       const bundle = response.data.bundle as Record<string, unknown>;
@@ -232,14 +195,7 @@ describe("Synthesis Style Integration Tests", () => {
       const styles: Array<"minimal" | "detailed" | "crux_focused"> = ["minimal", "detailed", "crux_focused"];
 
       for (const style of styles) {
-        const sessionId = await createCompleteSession(`Test query for ${style}`);
-
-        const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
-          debate_config: {
-            evidence_strictness: "log_only",
-            synthesis_style: style
-          }
-        });
+        const response = await runDebateWithStyle(style);
 
         expect(response.status).toBe(200);
         const bundle = response.data.bundle as Record<string, unknown>;
@@ -262,13 +218,7 @@ describe("Synthesis Style Integration Tests", () => {
     });
 
     it("synthesis_style is recorded in bundle", async () => {
-      const sessionId = await createCompleteSession("Test query");
-
-      const response = await apiRequest("POST", `/v1/sessions/${sessionId}/debate/run`, {
-        debate_config: {
-          synthesis_style: "minimal"
-        }
-      });
+      const response = await runDebateWithStyle("minimal");
 
       expect(response.status).toBe(200);
       const bundle = response.data.bundle as Record<string, unknown>;

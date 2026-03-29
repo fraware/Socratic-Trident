@@ -5,8 +5,8 @@
  * to the Node.js versions for the same inputs.
  */
 
-import { logLeafHashBrowser, verifyLogProofBrowser } from "@trident/canonical/src/merkle.browser.js";
-import { hexToUint8Array } from "@trident/canonical/src/buffer-utils.js";
+import { logLeafHashBrowser, verifyLogProofBrowser } from "@trident/canonical/merkle-browser";
+import { hexToUint8Array } from "@trident/canonical/buffer-utils";
 import type { CommitmentRecord, InclusionProof, SignedTreeHead } from "./types.js";
 
 /**
@@ -104,8 +104,8 @@ export async function verifyLedgerInclusionProofBrowser(
  * @returns true (consistency is verified by inclusion proof)
  */
 export async function verifySTHRootConsistencyBrowser(
-  inclusionProof: InclusionProof,
-  sth: SignedTreeHead
+  _inclusionProof: InclusionProof,
+  _sth: SignedTreeHead
 ): Promise<boolean> {
   // The STH root_hash should match what we can verify from the inclusion proof
   // This is already checked in verifyLedgerInclusionProofBrowser, but we can add

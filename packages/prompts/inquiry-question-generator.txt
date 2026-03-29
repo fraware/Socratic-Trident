@@ -5,6 +5,7 @@ Rules:
 - Questions should be specific and actionable
 - Avoid yes/no questions unless necessary
 - Focus on dimensions that would meaningfully change the answer
+- Include at least one contrarian stress-test question ("hot take") that could flip the recommendation if answered differently
 
 User query: {{USER_QUERY}}
 

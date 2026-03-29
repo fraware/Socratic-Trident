@@ -466,7 +466,13 @@ export function RateLimitError({
             >
               RATE_LIMITED
             </Badge>
-            <Badge variant="secondary" className="font-mono">HTTP 429</Badge>
+            <Badge
+              variant="secondary"
+              className="font-mono"
+              data-testid="http-status-badge"
+            >
+              HTTP 429
+            </Badge>
           </div>
           <h2 className="text-lg font-semibold text-foreground">
             Too Many Requests

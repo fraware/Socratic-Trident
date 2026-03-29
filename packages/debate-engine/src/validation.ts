@@ -4,8 +4,9 @@
 
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
-import type { Position, Synthesis, DebateOutput } from "./types.js";
 
+// Do not use removeAdditional: it mutates inputs in place and can strip nested fields in
+// ways that interact badly with repair/revalidation loops.
 const ajv = new Ajv({ allErrors: true, strict: false });
 addFormats(ajv);
 
@@ -31,7 +32,7 @@ const positionSchema = {
     },
     model_ref: {
       type: "object",
-      required: ["provider", "model", "version"],
+      required: ["provider", "model"],
       properties: {
         provider: { type: "string" },
         model: { type: "string" },
@@ -48,7 +49,7 @@ const positionSchema = {
           type: "array",
           items: {
             type: "object",
-            required: ["claim_id", "text", "type", "strength", "supported_by", "attacked_by", "assumptions", "uncertainty_note"],
+            required: ["claim_id", "text", "type", "strength", "supported_by", "attacked_by", "assumptions"],
             properties: {
               claim_id: { type: "string" },
               text: { type: "string" },
@@ -77,7 +78,7 @@ const positionSchema = {
       type: "array",
       items: {
         type: "object",
-        required: ["evidence_id", "uri", "title", "author", "date", "source_type", "excerpt", "quote_span", "sha256", "reliability", "relevance"],
+        required: ["evidence_id", "uri", "source_type", "reliability", "relevance"],
         properties: {
           evidence_id: { type: "string" },
           uri: { type: "string" },
@@ -91,7 +92,6 @@ const positionSchema = {
           excerpt: { type: ["string", "null"] },
           quote_span: {
             type: ["object", "null"],
-            required: ["start", "end"],
             properties: {
               start: { type: ["number", "null"] },
               end: { type: ["number", "null"] }

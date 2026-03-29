@@ -15,9 +15,10 @@
     "build": "npx tsc -p tsconfig.json",
     "typecheck": "npx tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "lint": "node -e \"console.log('common lint stub')\""
+    "lint": "eslint . --ext .ts"
   },
   "dependencies": {
+    "@trident/canonical": "workspace:*",
     "canonicalize": "^2.1.0",
     "tweetnacl": "^1.0.3"
   },

@@ -45,7 +45,11 @@ export class SearchRetriever implements Retriever {
       recency_days?: number;
     }
   ): Promise<EvidenceRef[]> {
-    const k = constraints?.max_retrieved || 10;
+    const maxRetrieved = constraints?.max_retrieved;
+    if (maxRetrieved === 0) {
+      return [];
+    }
+    const k = maxRetrieved ?? 10;
     const recency_days = constraints?.recency_days;
 
     // Check cache first

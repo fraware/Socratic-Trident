@@ -51,10 +51,13 @@ export interface Receipt {
 export interface CommitmentRecord {
   bundle_hash: string;
   commit_id: string;
+  debate_id?: string;
   commit_version: string;
   dataset_tag: string | null;
   merkle_root: string;
   prev_bundle_hash: string | null;
+  request_id?: string;
+  ingestion_source?: string;
   publisher: {
     pubkey_ed25519: string;
     publisher_id: string;

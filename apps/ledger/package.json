@@ -10,14 +10,15 @@
     "start": "node dist/server.js",
     "typecheck": "npx tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "lint": "node -e \"console.log('ledger lint stub')\""
+    "lint": "eslint . --ext .ts"
   },
   "dependencies": {
+    "@fastify/cors": "^10.0.1",
     "@trident/canonical": "workspace:*",
     "@trident/common": "workspace:*",
     "@trident/verifier": "workspace:*",
-    "@fastify/cors": "^10.0.1",
-    "fastify": "^5.0.0"
+    "fastify": "^5.0.0",
+    "jszip": "^3.10.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

@@ -12,7 +12,9 @@ export function SkipLink() {
     if (main) {
       main.setAttribute("tabindex", "-1");
       main.focus();
-      main.removeAttribute("tabindex");
+      requestAnimationFrame(() => {
+        main.removeAttribute("tabindex");
+      });
     }
   }, []);
 

@@ -4,6 +4,7 @@
  */
 
 import type { EnvVarSchema } from "@trident/common";
+import { DEFAULT_MODEL_PROVIDER, DEFAULT_PRIME_INTELLECT_MODEL } from "@trident/model-providers";
 
 /**
  * Environment variable schema for API service.
@@ -108,22 +109,173 @@ export const API_ENV_SCHEMA: EnvVarSchema[] = [
     name: "USE_REAL_MODELS",
     type: "boolean",
     requiredIn: [],
-    default: "false",
-    description: "Use real model providers (requires API keys)"
+    default: "true",
+    description: "Use real model providers by default (set false to force stub mode)"
+  },
+  {
+    name: "TRIDENT_LIVE_FAST_MODE",
+    type: "boolean",
+    requiredIn: [],
+    description:
+      "When true, applies live-integration speed defaults at API bootstrap (deterministic judge, fewer retries, lower timeouts/budgets)"
+  },
+  {
+    name: "INTEGRATION_PRIME_MODEL",
+    type: "string",
+    requiredIn: [],
+    description:
+      "Optional model override applied when TRIDENT_LIVE_FAST_MODE=true (e.g. faster Prime model for broad suites while keeping GPT-5 canaries)"
   },
   {
     name: "MODEL_PROVIDER",
     type: "string",
     requiredIn: [],
-    default: "stub",
-    description: "Model provider (stub, openai, anthropic)"
+    default: DEFAULT_MODEL_PROVIDER,
+    description: "Model provider (stub, openai, anthropic, prime_intellect)"
   },
   {
     name: "MODEL_NAME",
     type: "string",
     requiredIn: [],
-    default: "stub-model",
-    description: "Model name"
+    default: DEFAULT_PRIME_INTELLECT_MODEL,
+    description:
+      "Model id (e.g. claude-sonnet-4-6 for Anthropic, gpt-5 for OpenAI, openai/gpt-5 on Prime; defaults per MODEL_PROVIDER when unset)"
+  },
+  {
+    name: "INQUIRY_MODEL",
+    type: "string",
+    requiredIn: [],
+    description: "Optional model override specifically for inquiry question generation"
+  },
+  {
+    name: "INQUIRY_TIMEOUT_MS",
+    type: "number",
+    requiredIn: [],
+    default: "60000",
+    description: "Inquiry generation timeout in ms"
+  },
+  {
+    name: "INQUIRY_BUDGET_MS",
+    type: "number",
+    requiredIn: [],
+    default: "480000",
+    description:
+      "API-side inquiry LLM budget in ms before fallback/retry (default 8m; align UI inquiryTimeoutMs / VITE_INQUIRY_TIMEOUT_MS)"
+  },
+  {
+    name: "INQUIRY_PRIME_RETRY_BUDGET_MS",
+    type: "number",
+    requiredIn: [],
+    default: "480000",
+    description:
+      "When MODEL_PROVIDER=prime_intellect and the first inquiry attempt falls back, retry once with at least this timeout (ms), capped by INQUIRY_PRIME_RETRY_CAP_MS"
+  },
+  {
+    name: "INQUIRY_PRIME_RETRY_CAP_MS",
+    type: "number",
+    requiredIn: [],
+    default: "900000",
+    description:
+      "Upper bound (ms) for the Prime inquiry retry timeout after first failure (default 15m)"
+  },
+  {
+    name: "INQUIRY_ALLOW_PROVIDER_FALLBACK",
+    type: "boolean",
+    requiredIn: [],
+    description:
+      "When true, after Prime Intellect + extended retry still fall back, try Anthropic/OpenAI if API keys are set. Default false to avoid noisy 401s when only Prime is configured"
+  },
+  {
+    name: "DEBATE_TIME_BUDGET_MS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Wall-clock budget for runDebate (ms). When unset, bundle.ts uses max(540000, numStances*165000+120000) for prime_intellect, else 60000 (non-fast mode). Increase if you prefer longer waits over failing early."
+  },
+  {
+    name: "JUDGE_TIMEOUT_MS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Timeout for judge generateJSON (ms). Defaults to min(45000, PRIME_INTELLECT_TIMEOUT_MS) for prime_intellect, else 90000."
+  },
+  {
+    name: "JUDGE_USE_LLM",
+    type: "boolean",
+    requiredIn: [],
+    description:
+      "When false, skip judge LLM calls and use deterministic scoring only (useful for fast live integration runs)"
+  },
+  {
+    name: "PRIME_INTELLECT_POSITION_TIMEOUT_MS",
+    type: "number",
+    requiredIn: [],
+    default: "180000",
+    description:
+      "Debate-engine per-position timeout (ms) for Prime Intellect structured generation (default 180000 when unset in engine). Logs: [DEBATE_ENGINE] Model call failed … timeout"
+  },
+  {
+    name: "PRIME_INTELLECT_POSITION_USE_JSON_SCHEMA",
+    type: "boolean",
+    requiredIn: [],
+    description:
+      "When true, debate position calls use Prime json_schema response_format (large schema). Default false uses json_object only — better compatibility with many gateways (openai/gpt-5 on Prime)."
+  },
+  {
+    name: "PRIME_INTELLECT_POSITION_TEMPERATURE",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Temperature for debate position generateJSON on Prime (default falls back to PRIME_INTELLECT_TEMPERATURE then 0.2). Lower values reduce JSON format drift."
+  },
+  {
+    name: "PRIME_INTELLECT_POSITION_FALLBACK_MODEL",
+    type: "string",
+    requiredIn: [],
+    description:
+      "Optional alternate Prime model id for one retry when primary position generateJSON fails (skipped on refusal). Empty/unset disables."
+  },
+  {
+    name: "PRIME_INTELLECT_REPAIR_MODEL",
+    type: "string",
+    requiredIn: [],
+    description:
+      "Optional Prime model id for schema-repair generateText calls only (defaults to stance model)."
+  },
+  {
+    name: "PRIME_INTELLECT_TRUNCATION_RETRY",
+    type: "boolean",
+    requiredIn: [],
+    description:
+      "When true (default), json_object-only position responses with finish_reason=length retry once with higher max_tokens (see POSITION_TRUNCATION_RETRY_* caps)."
+  },
+  {
+    name: "PRIME_INTELLECT_POSITION_TRUNCATION_RETRY_EXTRA_TOKENS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Extra max_tokens added on json_object truncation retry for positions (default 6144)."
+  },
+  {
+    name: "PRIME_INTELLECT_POSITION_TRUNCATION_RETRY_MAX_TOKENS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Ceiling for max_tokens after truncation retry (default 65536)."
+  },
+  {
+    name: "FAST_MODE",
+    type: "boolean",
+    requiredIn: [],
+    default: "false",
+    description: "Enable low-latency fast mode debate orchestration"
+  },
+  {
+    name: "ALLOW_MODEL_FALLBACK",
+    type: "boolean",
+    requiredIn: [],
+    description:
+      "Debate engine: set true to inject placeholder positions and degraded synthesis after model failure. Default (unset/false): no placeholders — runs fail until models succeed or you raise DEBATE_TIME_BUDGET_MS / timeouts. Logs when enabled: MODEL_FALLBACK …"
   },
 
   // Optional API keys (reject dev markers in production)
@@ -147,5 +299,104 @@ export const API_ENV_SCHEMA: EnvVarSchema[] = [
     requiredIn: [],
     rejectDevMarkers: true,
     description: "Tavily Search API key (optional, reject dev_ prefix in production)"
+  },
+  {
+    name: "PRIME_INTELLECT_API_KEY",
+    type: "string",
+    requiredIn: [],
+    rejectDevMarkers: true,
+    description:
+      "Prime Intellect API key (required when MODEL_PROVIDER=prime_intellect and USE_REAL_MODELS is not false)"
+  },
+  {
+    name: "PRIME_INTELLECT_BASE_URL",
+    type: "url",
+    requiredIn: [],
+    default: "https://api.pinference.ai/api/v1",
+    description: "Prime Intellect base URL"
+  },
+  {
+    name: "PRIME_INTELLECT_TEAM_ID",
+    type: "string",
+    requiredIn: [],
+    description: "Optional Prime team ID for team-billed requests (X-Prime-Team-ID)"
+  },
+  {
+    name: "PRIME_INTELLECT_MODEL",
+    type: "string",
+    requiredIn: [],
+    default: "openai/gpt-5",
+    description: "Prime Intellect model identifier"
+  },
+  {
+    name: "PRIME_INTELLECT_TIMEOUT_MS",
+    type: "number",
+    requiredIn: [],
+    default: "120000",
+    description: "Prime Intellect per-call timeout in ms"
+  },
+  {
+    name: "PRIME_INTELLECT_MAX_RETRIES",
+    type: "number",
+    requiredIn: [],
+    default: "1",
+    description: "Prime Intellect max retry attempts"
+  },
+  {
+    name: "PRIME_INTELLECT_MAX_TOKENS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Optional Prime Intellect max output tokens (generateText default when explicitly set). Leave unset for provider-side defaults."
+  },
+  {
+    name: "PRIME_INTELLECT_JSON_MAX_TOKENS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Optional Prime Intellect max output tokens for generateJSON (structured positions, judge). Leave unset for provider-side defaults."
+  },
+  {
+    name: "PRIME_INTELLECT_REPAIR_MAX_TOKENS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Max tokens for schema-repair generateText calls on Prime (positions/synthesis). Defaults to PRIME_INTELLECT_POSITION_TEXT_MAX_TOKENS or 4096; avoid low values that truncate JSON."
+  },
+  {
+    name: "PRIME_INTELLECT_INCLUDE_USAGE",
+    type: "boolean",
+    requiredIn: [],
+    default: "true",
+    description:
+      "When true, include Prime usage metadata request payload (usage.include=true) for token/cost visibility"
+  },
+  {
+    name: "PRIME_INTELLECT_TEMPERATURE",
+    type: "number",
+    requiredIn: [],
+    default: "0.2",
+    description: "Prime Intellect temperature"
+  },
+  {
+    name: "OBS_ALERT_5XX_WINDOW_COUNT",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Min count of HTTP 5xx responses in a 5-minute sliding window before emitting ops.alert.candidate sustained_5xx (default 8)"
+  },
+  {
+    name: "OBS_ALERT_DB_P1001_WINDOW_COUNT",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Min Prisma P1001 events in 5m before ops.alert.candidate db_unreachable_p1001 (default 3)"
+  },
+  {
+    name: "OBS_ALERT_PRIME_TIMEOUT_WINDOW_COUNT",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Min Prime client timeouts in 5m before ops.alert.candidate prime_timeout_spike (default 6)"
   }
 ];

@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useMemo } from "react";
 import { Printer, Download, FileText, X, Check, Copy, Package, FileArchive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -16,8 +16,14 @@ import type {
   Claim,
   Synthesis,
   EvidenceItem,
+  DecisionSupport,
 } from "@/lib/types";
+import { mergeFollowUpQuestions } from "@/lib/synthesisMerge";
+import { getCruxDisplayText, getCruxStableKey } from "@/lib/synthesisCrux";
+import { buildDebateResultsViewModel } from "@/lib/debateResultsViewModel";
 import type { FullVerificationResult } from "@/lib/verifier-shim";
+import type { DebugEntry } from "@/hooks/useDebugInfo";
+import tridentLogo from "@/assets/Trident-Logo.png";
 
 // ============================================
 // Types
@@ -27,6 +33,8 @@ interface PrintExportViewProps {
   bundle: ResponseBundle;
   receipt: CommitReceipt;
   verificationResult?: FullVerificationResult | null;
+  /** Capped debug history from useDebugInfo (export when toggle enabled). */
+  debugHistory?: DebugEntry[];
 }
 
 // ============================================
@@ -67,26 +75,43 @@ function PrintContent({
   positions,
   synthesis,
   evidencePack,
+  decisionSupport,
 }: {
   bundle: ResponseBundle;
   receipt: CommitReceipt;
   positions: Position[];
   synthesis: Synthesis | null;
   evidencePack: Record<string, EvidenceItem>;
+  decisionSupport?: DecisionSupport;
 }) {
   const citations = extractAllCitations(positions);
   const bundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash || receipt.leaf_hash;
   const merkleRoot = bundle.commitment?.merkle_root || receipt.merkle_root || receipt.sth?.root_hash;
+  const followUps = synthesis ? mergeFollowUpQuestions(synthesis) : [];
 
   return (
     <div className="print-content bg-white text-black p-8 max-w-4xl mx-auto font-sans">
       {/* Header */}
       <header className="border-b-2 border-gray-900 pb-4 mb-6">
-        <h1 className="text-2xl font-bold mb-1">Socratic Trident - Debate Summary</h1>
+        <div className="flex items-center gap-3 mb-1">
+          <img src={tridentLogo} alt="Socratic Trident logo" className="h-7 w-7 object-contain opacity-90" />
+          <h1 className="text-2xl font-bold">Socratic Trident - Debate Summary</h1>
+        </div>
         <p className="text-sm text-gray-600">
           Session: {bundle.session_id} | Generated: {formatDate(bundle.created_at)}
         </p>
       </header>
+
+      {/* Elegant metadata strip */}
+      <section className="mb-6 border border-gray-200 rounded-md px-3 py-2 bg-gray-50/70">
+        <div className="flex items-center justify-between gap-4 text-[11px] text-gray-600">
+          <div className="flex items-center gap-2">
+            <img src={tridentLogo} alt="" aria-hidden className="h-4 w-4 object-contain opacity-75" />
+            <span className="tracking-wide uppercase">Export metadata</span>
+          </div>
+          <span className="font-mono">{receipt.commit_id}</span>
+        </div>
+      </section>
 
       {/* Synthesis Section */}
       {synthesis && (
@@ -126,20 +151,44 @@ function PrintContent({
               </h3>
               <ul className="list-disc list-inside space-y-1">
                 {synthesis.cruxes.map((crux, i) => {
-                  const cruxText = typeof crux === "string" ? crux : crux?.text || "";
-                  return <li key={i}>{cruxText}</li>;
+                  const cruxText = getCruxDisplayText(crux);
+                  return <li key={`${getCruxStableKey(crux, i)}-${i}`}>{cruxText}</li>;
                 })}
               </ul>
             </div>
           )}
 
-          {synthesis.next_questions && synthesis.next_questions.length > 0 && (
+          {synthesis.decision_surface &&
+            (synthesis.decision_surface.if_assumption_A_then ||
+              synthesis.decision_surface.if_assumption_not_A_then) && (
+              <div className="mb-4">
+                <h3 className="font-semibold text-sm uppercase tracking-wide text-gray-600 mb-2">
+                  Decision Surface
+                </h3>
+                <div className="space-y-2 text-sm text-gray-800">
+                  {synthesis.decision_surface.if_assumption_A_then && (
+                    <p>
+                      <span className="font-medium text-gray-600">If A: </span>
+                      {synthesis.decision_surface.if_assumption_A_then}
+                    </p>
+                  )}
+                  {synthesis.decision_surface.if_assumption_not_A_then && (
+                    <p>
+                      <span className="font-medium text-gray-600">If not A: </span>
+                      {synthesis.decision_surface.if_assumption_not_A_then}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+          {followUps.length > 0 && (
             <div className="mb-4">
               <h3 className="font-semibold text-sm uppercase tracking-wide text-gray-600 mb-2">
                 Questions for Further Inquiry
               </h3>
               <ol className="list-decimal list-inside space-y-1">
-                {synthesis.next_questions.map((q, i) => (
+                {followUps.map((q, i) => (
                   <li key={i}>{q}</li>
                 ))}
               </ol>
@@ -215,6 +264,80 @@ function PrintContent({
           })}
         </div>
       </section>
+
+      {/* Decision Support Section */}
+      {decisionSupport?.options?.length ? (
+        <section className="mb-8">
+          <h2 className="text-xl font-bold border-b border-gray-300 pb-2 mb-4">
+            Decision Support
+          </h2>
+          <p className="text-sm text-gray-600 mb-4">
+            Deterministic option ranking with explicit upside/downside trade-offs and confidence bounds.
+          </p>
+          <div className="space-y-5">
+            {decisionSupport.options.map((option, index) => (
+              <div
+                key={`${option.id}-${index}`}
+                className="border border-gray-200 rounded-md p-4 bg-gray-50/70"
+              >
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <span className="text-[15px] font-semibold leading-tight">{option.title}</span>
+                  {option.recommended ? (
+                    <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-black text-white">
+                      RECOMMENDED
+                    </span>
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-2 gap-2 mb-3 text-[11px]">
+                  <div className="rounded border border-gray-200 bg-white px-2 py-1.5">
+                    <p className="uppercase tracking-wide text-gray-500">Upside</p>
+                    <p className="font-semibold text-gray-900">
+                      {option.expected_upside.score_0_100}/100
+                    </p>
+                  </div>
+                  <div className="rounded border border-gray-200 bg-white px-2 py-1.5">
+                    <p className="uppercase tracking-wide text-gray-500">Downside</p>
+                    <p className="font-semibold text-gray-900">
+                      {option.expected_downside.score_0_100}/100
+                    </p>
+                  </div>
+                  <div className="rounded border border-gray-200 bg-white px-2 py-1.5">
+                    <p className="uppercase tracking-wide text-gray-500">Confidence Band</p>
+                    <p className="font-semibold text-gray-900">{option.confidence_band}</p>
+                  </div>
+                  <div className="rounded border border-gray-200 bg-white px-2 py-1.5">
+                    <p className="uppercase tracking-wide text-gray-500">Confidence Interval</p>
+                    <p className="font-semibold text-gray-900">
+                      {Math.round(option.confidence_interval.low * 100)}-
+                      {Math.round(option.confidence_interval.high * 100)}%
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2 text-[12px] leading-relaxed">
+                  <p>
+                    <span className="font-semibold text-gray-800">Upside thesis: </span>
+                    <span className="text-gray-700">{option.expected_upside.text}</span>
+                  </p>
+                  <p>
+                    <span className="font-semibold text-gray-800">Downside thesis: </span>
+                    <span className="text-gray-600">{option.expected_downside.text}</span>
+                  </p>
+                  {option.safe_next_step ? (
+                    <p>
+                      <span className="font-semibold text-gray-800">Reversible next step: </span>
+                      <span className="text-gray-700">{option.safe_next_step}</span>
+                    </p>
+                  ) : null}
+                </div>
+                <div className="mt-3 pt-2 border-t border-gray-200 text-[11px] text-gray-600">
+                  Trace links: claims={option.links.claim_ids.length}, cruxes=
+                  {option.links.crux_ids.length}, evidence={option.links.evidence_ids.length}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* Citations List */}
       {citations.length > 0 && (
@@ -302,7 +425,7 @@ function PrintContent({
                 <span>
                   {Array.isArray(receipt.inclusion_proof)
                     ? `${receipt.inclusion_proof.length} hashes`
-                    : `${receipt.inclusion_proof.hashes?.length || 0} hashes (leaf index: ${receipt.inclusion_proof.leaf_index ?? "N/A"})`}
+                    : `${(receipt.inclusion_proof as { audit_path?: string[]; hashes?: string[] }).audit_path?.length ?? (receipt.inclusion_proof as { hashes?: string[] }).hashes?.length ?? 0} hashes (leaf index: ${(receipt.inclusion_proof as { leaf_index?: number }).leaf_index ?? "N/A"})`}
                 </span>
               </>
             )}
@@ -333,7 +456,12 @@ function PrintContent({
 // Main Print/Export Component
 // ============================================
 
-export function PrintExportView({ bundle, receipt, verificationResult }: PrintExportViewProps) {
+export function PrintExportView({
+  bundle,
+  receipt,
+  verificationResult,
+  debugHistory,
+}: PrintExportViewProps) {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -341,41 +469,10 @@ export function PrintExportView({ bundle, receipt, verificationResult }: PrintEx
   const printContentRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
 
-  // Extract data
-  const debateOutput = bundle.debate?.debate_output;
-  const positions = debateOutput?.positions || bundle.positions || [];
-  const synthesis = debateOutput?.synthesis || (bundle.synthesis as Synthesis) || null;
-  
-  // Flatten evidence pack from arrays (provided/retrieved/decoy) to map by evidence_id
-  const packRaw = bundle.evidence_context?.pack || {};
-  let evidencePack: Record<string, EvidenceItem> = {};
-  
-  // Handle both formats: flat map or arrays
-  if (Array.isArray(packRaw.provided) || Array.isArray(packRaw.retrieved) || Array.isArray(packRaw.decoy) || Array.isArray(packRaw.decoys) || Array.isArray(packRaw.withheld)) {
-    // Flatten arrays into a map
-    const allEvidence: Array<{ evidence_id?: string; id?: string; [key: string]: unknown }> = [
-      ...(Array.isArray(packRaw.provided) ? packRaw.provided : []),
-      ...(Array.isArray(packRaw.retrieved) ? packRaw.retrieved : []),
-      ...(Array.isArray(packRaw.decoy) ? packRaw.decoy : []),
-      ...(Array.isArray(packRaw.decoys) ? packRaw.decoys : []),
-      ...(Array.isArray(packRaw.withheld) ? packRaw.withheld : []),
-    ];
-    
-    evidencePack = allEvidence.reduce((acc, item) => {
-      const evidenceId = item.evidence_id || item.id;
-      if (evidenceId) {
-        acc[evidenceId] = {
-          id: evidenceId,
-          evidence_id: evidenceId,
-          ...item,
-        } as EvidenceItem;
-      }
-      return acc;
-    }, {} as Record<string, EvidenceItem>);
-  } else {
-    // Already a flat map
-    evidencePack = packRaw as Record<string, EvidenceItem>;
-  }
+  const { positions, synthesis, evidencePack, decisionSupport } = useMemo(
+    () => buildDebateResultsViewModel(bundle),
+    [bundle]
+  );
 
   // Print handler
   const handlePrint = useCallback(() => {
@@ -458,8 +555,10 @@ export function PrintExportView({ bundle, receipt, verificationResult }: PrintEx
     try {
       const result = await downloadExportZip(bundle, receipt, {
         includeDebugHistory,
-        // Note: actual debug history would be passed from parent if enabled
-        debugHistory: includeDebugHistory ? [] : undefined,
+        debugHistory:
+          includeDebugHistory && debugHistory && debugHistory.length > 0
+            ? debugHistory
+            : undefined,
         verificationResult: verificationResult || undefined,
       });
       toast.success(
@@ -472,7 +571,7 @@ export function PrintExportView({ bundle, receipt, verificationResult }: PrintEx
     } finally {
       setIsExporting(false);
     }
-  }, [bundle, receipt, includeDebugHistory, verificationResult, toast]);
+  }, [bundle, receipt, includeDebugHistory, debugHistory, verificationResult, toast]);
 
   // PDF export via print dialog
   const handleExportPdf = useCallback(() => {
@@ -485,8 +584,27 @@ export function PrintExportView({ bundle, receipt, verificationResult }: PrintEx
 
   return (
     <>
+      {/* Always mounted so HTML export can read innerHTML without opening print preview */}
+      <div ref={printContentRef} className="sr-only" aria-hidden="true">
+        <PrintContent
+          bundle={bundle}
+          receipt={receipt}
+          positions={positions}
+          synthesis={synthesis}
+          evidencePack={evidencePack}
+          decisionSupport={decisionSupport}
+        />
+      </div>
+
       {/* Export Buttons */}
-      <div className="space-y-3">
+      <div className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-4">
+        <div className="space-y-1">
+          <h4 className="font-medium text-foreground">Export & print</h4>
+          <p className="text-xs text-muted-foreground">
+            Download full artifacts, save a printable report, or copy a plain text summary.
+          </p>
+        </div>
+
         {/* Primary Actions */}
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -510,7 +628,7 @@ export function PrintExportView({ bundle, receipt, verificationResult }: PrintEx
         </div>
 
         {/* Secondary Actions */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60">
           <Button variant="ghost" size="sm" onClick={handleExportHtml}>
             <Download className="h-4 w-4 mr-2" />
             HTML Only
@@ -531,7 +649,7 @@ export function PrintExportView({ bundle, receipt, verificationResult }: PrintEx
         </div>
 
         {/* Privacy Toggle */}
-        <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+        <div className="flex items-center gap-2 pt-2 border-t border-border/60">
           <Switch
             id="include-debug"
             checked={includeDebugHistory}
@@ -561,13 +679,14 @@ export function PrintExportView({ bundle, receipt, verificationResult }: PrintEx
             </button>
 
             {/* Print Content */}
-            <div ref={printContentRef} className="bg-white shadow-2xl print:shadow-none">
+            <div className="bg-white shadow-2xl print:shadow-none">
               <PrintContent
                 bundle={bundle}
                 receipt={receipt}
                 positions={positions}
                 synthesis={synthesis}
                 evidencePack={evidencePack}
+                decisionSupport={decisionSupport}
               />
             </div>
           </div>

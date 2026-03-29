@@ -11,13 +11,17 @@
         "build:with-env": "node scripts/run-build-with-env.js",
         "dev": "turbo run dev --parallel",
         "lint": "turbo run lint",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "md:links": "node scripts/check-md-links.mjs",
         "test": "turbo run test",
         "typecheck": "turbo run typecheck",
         "test:e2e": "turbo run test:e2e",
         "test:e2e:mock": "pnpm --filter @trident/ui test:e2e:mock",
         "test:e2e:real": "pnpm --filter @trident/ui test:e2e:real",
         "e2e:real": "node scripts/run-e2e-real.js",
-        "validate:schemas": "node scripts/validate-schemas.js",
+        "validate:schemas": "node scripts/validate-schemas.mjs",
+        "verify:local": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local/verify-local.ps1",
         "eval": "cd packages/eval/tse && python -m tse.runner",
         "smoke-e2e": "bash scripts/smoke-e2e.sh",
         "stage:smoke": "bash scripts/stage-smoke.sh",
@@ -25,13 +29,15 @@
         "db:migrate": "pnpm --filter=@trident/db db:migrate",
         "db:migrate:deploy": "pnpm --filter=@trident/db db:migrate:deploy",
         "db:seed": "pnpm --filter=@trident/db db:seed",
-        "db:studio": "pnpm --filter=@trident/db db:studio"
+        "db:studio": "pnpm --filter=@trident/db db:studio",
+        "dev:up": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/local/dev-up.ps1"
     },
     "devDependencies": {
         "@types/node": "^22.10.2",
         "eslint": "^9.18.0",
         "prettier": "^3.4.2",
         "turbo": "^2.3.3",
+        "typescript-eslint": "^8.38.0",
         "typescript": "^5.7.3",
         "vitest": "^2.1.8"
     }

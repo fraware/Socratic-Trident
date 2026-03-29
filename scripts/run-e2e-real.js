@@ -199,6 +199,7 @@ async function main() {
     exec("pnpm --filter @trident/ui test:e2e:real", {
       env: {
         ...process.env,
+        E2E_MODE: "real",
         E2E_REAL_API: "true",
         VITE_TRIDENT_API_BASE_URL: "http://localhost:4000",
         VITE_TRIDENT_LEDGER_BASE_URL: "http://localhost:4001",

@@ -11,6 +11,12 @@ The UI application is a fully integrated frontend that connects to the Socratic 
 
 The UI supports both **mock mode** (for offline development and E2E testing) and **real API mode** (for integration with live backend).
 
+Canonical documentation:
+
+- `docs/README.md` for the documentation map
+- `docs/RUNBOOK.md` for end-to-end operational workflows
+- `docs/DEPLOY_UI.md` and `docs/DEPLOY_VERCEL.md` for deployment procedures
+
 ## Features
 
 - **Complete Workflow**: Session creation → Inquiry questions → Debate execution → Receipt verification
@@ -48,6 +54,7 @@ pnpm --filter @trident/ui dev
 ```
 
 The UI automatically connects to:
+
 - API: `http://localhost:4000` (configurable via `VITE_TRIDENT_API_BASE_URL`)
 - Ledger: `http://localhost:4001` (configurable via `VITE_TRIDENT_LEDGER_BASE_URL`)
 
@@ -61,6 +68,7 @@ VITE_TRIDENT_MOCK_API=true pnpm --filter @trident/ui dev
 ```
 
 When mock mode is enabled:
+
 - All API requests are intercepted by MSW
 - Responses are schema-valid and deterministic
 - The UI displays "Mock API Active" in the Debug Panel
@@ -73,18 +81,22 @@ When mock mode is enabled:
 All environment variables are prefixed with `VITE_` and must be set at build time.
 
 **Setup:**
+
 1. Copy `env.example` to `.env.local` (or `.env`)
 2. Configure the backend service URLs if different from defaults
 
 **Canonical Defaults:**
+
 - API: `http://localhost:4000` (via `VITE_TRIDENT_API_BASE_URL`)
 - Ledger: `http://localhost:4001` (via `VITE_TRIDENT_LEDGER_BASE_URL`)
 - UI Dev Server: `8080` (via `PORT`)
 
 **Required:**
+
 - `VITE_TRIDENT_API_BASE_URL`: Backend API base URL (default: `http://localhost:4000`)
 
 **Optional:**
+
 - `VITE_TRIDENT_LEDGER_BASE_URL`: Ledger service URL (default: `http://localhost:4001`)
 - `VITE_TRIDENT_AUTH_TOKEN`: Bearer token for authenticated requests
 - `VITE_TRIDENT_MOCK_API`: Enable mock API mode (`true`/`false`)
@@ -92,6 +104,7 @@ All environment variables are prefixed with `VITE_` and must be set at build tim
 - `VITE_ENABLE_FULL_VERIFIER`: Enable full cryptographic verification (`true`/`false`)
 
 See `env.example` for complete configuration options.
+
 - `VITE_TRIDENT_AUTH_TOKEN`: Bearer token for authenticated requests
 - `VITE_TRIDENT_MOCK_API`: Enable mock API mode (default: `false`)
 - `VITE_ENABLE_DEBUG_PANEL`: Show debug panel (default: `true` in dev, `false` in prod)
@@ -165,7 +178,8 @@ pnpm --filter @trident/ui test:e2e:real --ui
 docker-compose -f docker-compose.e2e.yml down
 ```
 
-**Note:** 
+**Note:**
+
 - Mock project runs in CI and gates PRs
 - Real project is opt-in and requires backend infrastructure
 - Real API mode is automatically disabled in CI to keep builds deterministic
@@ -173,6 +187,7 @@ docker-compose -f docker-compose.e2e.yml down
 ### Test Coverage
 
 **E2E Test Files:**
+
 - `critical-flow.spec.ts`: Full user flow from landing → session → inquiry → debate → evidence → verification
 - `strict-fail.spec.ts`: 422 EVIDENCE_STRICT_FAIL handling and remediation panel
 - `accessibility.spec.ts`: WCAG compliance, focus trapping, keyboard navigation
@@ -197,6 +212,7 @@ pnpm --filter @trident/ui build
 ```
 
 The production build:
+
 - Outputs to `./dist` directory
 - Minifies all JavaScript and CSS
 - Tree-shakes unused code
@@ -218,6 +234,7 @@ pnpm --filter @trident/ui ci
 ```
 
 This runs:
+
 1. `lint` - ESLint
 2. `typecheck` - TypeScript type checking
 3. `test` - Unit tests
@@ -249,6 +266,7 @@ apps/ui/
 ### API Client (`src/lib/api.ts`)
 
 Handles all API communication:
+
 - Session creation and management
 - Inquiry questions and answers
 - Debate execution
@@ -258,6 +276,7 @@ Handles all API communication:
 ### Verifier (`src/lib/verifier.ts`)
 
 Receipt verification integration:
+
 - Uses `@trident/verifier` in production
 - Falls back to verifier shim in development (browser compatibility)
 - Full cryptographic verification: signatures, Merkle proofs, consistency proofs
@@ -265,6 +284,7 @@ Receipt verification integration:
 ### Contract Validation (`src/lib/validation.ts`)
 
 JSON schema validation:
+
 - Validates API responses against schemas
 - Displays contract mismatch errors in UI
 - Prevents API/UI drift
@@ -272,6 +292,7 @@ JSON schema validation:
 ### MSW Integration (`src/mocks/`)
 
 Mock Service Worker setup:
+
 - Intercepts API requests in mock mode
 - Provides deterministic responses
 - Schema-valid mock data
@@ -318,11 +339,13 @@ PORT=8081 pnpm --filter @trident/ui dev
 ### E2E Tests Failing
 
 **WebServer timeout:**
+
 - Ensure no other process is using port 8081
 - Check that `pnpm exec vite` works manually
 - Verify Playwright browsers are installed: `pnpm --filter @trident/ui test:e2e:install`
 
 **Mock mode not working:**
+
 - Ensure `VITE_TRIDENT_MOCK_API=true` is set
 - Check browser console for MSW errors
 - Verify MSW service worker is registered
@@ -330,6 +353,7 @@ PORT=8081 pnpm --filter @trident/ui dev
 ### Contract Validation Errors
 
 If you see contract mismatch errors:
+
 - Check API version headers match expected versions
 - Verify JSON schemas in `src/contracts/` are up to date
 - Contact backend team if API contract changed

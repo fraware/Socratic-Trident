@@ -1,0 +1,67 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Export Snapshot > manifest snapshot matches expected format 1`] = `
+{
+  "exportVersion": "0.1.0",
+  "exportedAt": "2024-01-15T10:00:00Z",
+  "files": [
+    {
+      "description": "Complete debate bundle with positions, synthesis, and evidence",
+      "name": "bundle-test_session_123.json",
+      "type": "bundle",
+    },
+    {
+      "description": "Cryptographic receipt with signatures and Merkle proofs",
+      "name": "receipt-test_session_123.json",
+      "type": "receipt",
+    },
+    {
+      "description": "Human-readable HTML summary",
+      "name": "export-test_session_123.html",
+      "type": "html",
+    },
+    {
+      "description": "Plain text summary",
+      "name": "export-test_session_123.txt",
+      "type": "txt",
+    },
+    {
+      "description": "Export metadata including verification status",
+      "name": "meta-test_session_123.json",
+      "type": "meta",
+    },
+    {
+      "description": "Export manifest describing all files",
+      "name": "manifest-test_session_123.json",
+      "type": "manifest",
+    },
+  ],
+  "format": "v1",
+  "sessionId": "test_session_123",
+}
+`;
+
+exports[`Export Snapshot > meta snapshot matches expected format 1`] = `
+{
+  "apiVersion": null,
+  "expectedVersions": {
+    "api": "1.x.x",
+    "schemas": "rb.v1 / receipt.v1",
+  },
+  "exportFormat": "v1",
+  "exportedAt": Any<String>,
+  "gitCommit": null,
+  "includesDebugHistory": false,
+  "requestId": null,
+  "schemasVersion": null,
+  "sessionId": "test_session_123",
+  "uiVersion": "0.1.0",
+  "verificationStatus": {
+    "level": "full",
+    "reason": "All verification checks passed",
+    "status": "verified",
+    "success": true,
+    "timestamp": Any<String>,
+  },
+}
+`;

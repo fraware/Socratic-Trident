@@ -1,5 +1,10 @@
 # Local Development Setup
 
+**Purpose**: Provide the day-to-day local development path (install, build, DB, running services) without duplicating the full operational runbook.
+**Audience**: Contributors running the stack locally.
+**Last reviewed**: 2026-03-29
+**Related**: `docs/RUNBOOK.md`, `DATABASE_SETUP.md`, `docs/TESTING.md`
+
 ## Prerequisites
 
 - **Node.js**: 20+ (64-bit recommended)
@@ -64,20 +69,21 @@ bash scripts/wait-for-db.sh
 # Windows: Use Docker-based script (bypasses networking issues)
 bash scripts/migrate-docker.sh
 
-# Linux/Mac: Can use direct pnpm command
-# export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+# Linux/Mac: root docker-compose publishes Postgres on host port 5433
+# export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 # pnpm db:migrate
 
 # (Optional) Seed database
 # Windows: Use Docker-based script
 bash scripts/db-seed-windows.sh
 
-# Linux/Mac: Can use direct pnpm command
-# export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+# Linux/Mac: same DATABASE_URL as migrations
+# export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 # pnpm db:seed
 ```
 
 **Note**: If you get authentication errors, the database volume may have been initialized with different credentials. Reset it:
+
 ```bash
 docker-compose down -v  # Removes volumes (WARNING: deletes all data)
 docker-compose up postgres -d
@@ -107,21 +113,58 @@ Run each service in a separate terminal:
 # Terminal 1: Ledger Service
 pnpm --filter=@trident/ledger dev
 
-# Terminal 2: API Service
-export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+# Terminal 2: API Service (5433 when using root docker-compose.yml Postgres)
+export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 pnpm --filter=@trident/api dev
 
 # Terminal 3: UI Service
 pnpm --filter=@trident/ui dev
 ```
 
+### 5. Model Mode Defaults
+
+By default, the API now uses real model providers (`USE_REAL_MODELS=true`) unless explicitly set to `false`.
+
+```bash
+# Default behavior (real models): set provider/model and API keys
+export USE_DEBATE_ENGINE=true
+export USE_REAL_MODELS=true
+export MODEL_PROVIDER=openai
+export MODEL_NAME=gpt-5
+export OPENAI_API_KEY=sk-...
+
+# Optional: force stub mode for local/offline testing
+export USE_REAL_MODELS=false
+```
+
 ## Common Issues
+
+## Capability 2 (Evidence Diagnostics) Notes
+
+- `claim_evidence_diagnostics` is generated deterministically in the judge layer and attached in API bundle assembly.
+- UI fail-closed behavior is gated by `display.expected_claim_evidence_diagnostics`:
+  - when `true`, malformed or missing diagnostics block the results module.
+- Fast local verification commands:
+  - `pnpm --filter @trident/judge test -- test/evidence-diagnostics.test.ts test/judge.test.ts`
+  - `pnpm --filter @trident/api test -- test/api.test.ts`
+  - `pnpm --filter @trident/ui test -- src/lib/validation.claim-evidence-diagnostics.test.ts src/lib/debateResultsViewModel.test.ts`
+
+## Capability 3 (Scenario Simulator) Notes
+
+- `simulation_model` is produced deterministically in debate-engine and propagated through API bundle normalization.
+- UI fail-closed behavior is gated by `display.expected_scenario_simulator`:
+  - when `true`, malformed or missing `simulation_model` blocks results rendering.
+- Fast local verification commands:
+  - `pnpm --filter @trident/debate-engine test -- test/simulation-model.test.ts test/multi-round.test.ts`
+  - `pnpm --filter @trident/api test -- test/api.test.ts`
+  - `pnpm --filter @trident/ui test -- src/lib/validation.scenario-simulator.test.ts src/lib/debateResultsViewModel.test.ts src/components/debate/ScenarioSimulatorPanel.test.tsx`
 
 ### Issue: "Cannot find module '@trident/prompts/dist/index.js'"
 
 **Cause**: Packages haven't been built yet.
 
 **Solution**:
+
 ```bash
 pnpm build
 ```
@@ -131,6 +174,7 @@ This compiles all TypeScript packages to their `dist/` directories.
 ### Issue: "Authentication failed against database server"
 
 **Windows Users**: This is a known Windows/Docker Desktop networking limitation. Use Docker-based scripts instead:
+
 ```bash
 # For migrations
 bash scripts/migrate-docker.sh
@@ -146,6 +190,7 @@ bash scripts/db-seed-windows.sh
 **Solution**:
 
 1. **Reset database volume** (most common fix):
+
    ```bash
    docker-compose down -v  # Removes volumes (WARNING: deletes all data)
    docker-compose up postgres -d
@@ -153,11 +198,13 @@ bash scripts/db-seed-windows.sh
    ```
 
 2. **Verify PostgreSQL container is running**:
+
    ```bash
    docker ps --filter "name=postgres"
    ```
 
 3. **Check container logs**:
+
    ```bash
    docker logs socratic-trident-postgres --tail 50
    ```
@@ -168,11 +215,13 @@ bash scripts/db-seed-windows.sh
    - Database: `trident`
 
 5. **Wait for database to be ready**:
+
    ```bash
    bash scripts/wait-for-db.sh
    ```
 
 6. **Run diagnostics**:
+
    ```bash
    bash scripts/diagnose-postgres.sh
    ```
@@ -187,6 +236,7 @@ bash scripts/db-seed-windows.sh
 **Cause**: Workspace packages aren't properly linked or built.
 
 **Solution**:
+
 1. Reinstall dependencies: `pnpm install`
 2. Rebuild all packages:
    - **Windows**: `bash scripts/build-windows.sh` (handles NODIST_PREFIX)
@@ -209,20 +259,24 @@ bash scripts/db-seed-windows.sh
      ```bash
      pnpm run build:with-env
      ```
-   Use the same Node to run this (e.g. ensure the real Node is first in PATH when you run `pnpm`, or run from PowerShell after fixing PATH).
+     Use the same Node to run this (e.g. ensure the real Node is first in PATH when you run `pnpm`, or run from PowerShell after fixing PATH).
 
 2. **If you use Nodist**: Set the Nodist directory in the same shell that runs the build. In Git Bash use **forward slashes** so the value is not mangled:
+
    ```bash
    export NODIST_PREFIX="C:/Program Files (x86)/Nodist"
    pnpm build
    ```
+
    If build still fails, Turbo's children may not be getting the variable; use (1) or run from PowerShell:
+
    ```powershell
    $env:NODIST_PREFIX = "C:\Program Files (x86)\Nodist"
    pnpm build
    ```
 
 3. **If you do not use Nodist**: Prefer the real Node binary so it is used instead of the Nodist shim (e.g. put Node from [nodejs.org](https://nodejs.org) or nvm-windows first in PATH, or uninstall Nodist). Example in Git Bash:
+
    ```bash
    export PATH="/c/Program Files/nodejs:$PATH"
    pnpm build
@@ -291,14 +345,14 @@ With `node-linker=hoisted` (configured in `.npmrc`):
 Create a `.env` file in the root directory (optional):
 
 ```bash
-DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 NODE_ENV=development
 ```
 
 Or export them in your shell:
 
 ```bash
-export DATABASE_URL="postgresql://trident:trident_dev@localhost:5432/trident"
+export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 export NODE_ENV=development
 ```
 
@@ -306,4 +360,4 @@ export NODE_ENV=development
 
 - [docs/RUNBOOK.md](RUNBOOK.md) - Complete operational runbook
 - [DATABASE_SETUP.md](../DATABASE_SETUP.md) - Detailed database setup
-- [docs/DOCKER_ARCHITECTURE.md](DOCKER_ARCHITECTURE.md) - Docker container architecture
+- [docs/README.md](README.md) - Full documentation index

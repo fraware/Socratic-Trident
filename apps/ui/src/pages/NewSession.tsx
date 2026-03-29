@@ -4,7 +4,6 @@ import { Send, MessageSquareMore, Scale, ShieldCheck } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { LoadingState } from "@/components/LoadingState";
 import { ApiErrorState } from "@/components/ErrorState";
-import { LocalSettingsPanel } from "@/components/LocalSettingsPanel";
 import { useToast } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -139,11 +138,6 @@ export default function NewSessionPage() {
               </li>
             ))}
           </ul>
-        </div>
-
-        {/* Local Settings Panel */}
-        <div className="mt-6 animate-fade-in">
-          <LocalSettingsPanel />
         </div>
       </div>
     </Layout>

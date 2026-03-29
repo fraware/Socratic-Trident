@@ -1,5 +1,10 @@
 # Stage Smoke Test
 
+**Purpose**: Validate a deployed stack end-to-end (API + ledger + UI wiring) with contract tests, UI E2E, and receipt verification.
+**Audience**: Operators, release engineers.
+**Last reviewed**: 2026-03-29.
+**Related**: `docs/RUNBOOK.md`, `docs/TESTING.md`, `docs/DEPLOY_PILOT.md`, `packages/spec/ui-contract/bundle.schema.json`.
+
 The stage smoke test validates a deployed pilot stack end-to-end to ensure it's working correctly. It runs contract tests, E2E tests, and receipt verification against a live deployment.
 
 ## Overview
@@ -30,6 +35,7 @@ export STAGE_SMOKE_BASE_URL="https://yourdomain.com"
 ```
 
 This will automatically derive:
+
 - API: `https://yourdomain.com/v1`
 - Ledger: `https://yourdomain.com/ledger/v1`
 
@@ -98,6 +104,7 @@ Runs contract tests against the deployed API URL:
 - Validates required headers (X-Request-ID, X-API-Version, X-Schemas-Version)
 
 **Environment Variables Used:**
+
 - `STAGE_SMOKE_API_URL` or `TRIDENT_API_BASE_URL`
 - `STAGE_SMOKE_AUTH_TOKEN` or `TRIDENT_AUTH_TOKEN`
 
@@ -110,6 +117,7 @@ Runs Playwright E2E tests against the deployed UI:
 - Tests receipt verification UI
 
 **Environment Variables Used:**
+
 - `VITE_TRIDENT_API_BASE_URL` (derived from `STAGE_SMOKE_API_BASE_URL`)
 - `VITE_TRIDENT_LEDGER_BASE_URL` (derived from `STAGE_SMOKE_LEDGER_BASE_URL`)
 - `VITE_TRIDENT_AUTH_TOKEN` (derived from `STAGE_SMOKE_AUTH_TOKEN`)
@@ -209,19 +217,19 @@ stage_smoke:
 
 ## Environment Variable Reference
 
-| Variable | Required | Description | Example |
-|----------|----------|-------------|---------|
-| `STAGE_SMOKE_BASE_URL` | Yes* | Base URL for single-origin routing | `https://yourdomain.com` |
-| `STAGE_SMOKE_API_BASE_URL` | Yes* | API base URL (if not using BASE_URL) | `https://api.yourdomain.com/v1` |
-| `STAGE_SMOKE_LEDGER_BASE_URL` | No | Ledger base URL (auto-derived if not set) | `https://ledger.yourdomain.com/v1` |
-| `STAGE_SMOKE_AUTH_TOKEN` | No | Bearer token for authentication | `your-token-here` |
-| `STAGE_SMOKE_OUTPUT_DIR` | No | Output directory for artifacts | `/tmp/stage-smoke` |
+| Variable                      | Required | Description                               | Example                            |
+| ----------------------------- | -------- | ----------------------------------------- | ---------------------------------- |
+| `STAGE_SMOKE_BASE_URL`        | Yes\*    | Base URL for single-origin routing        | `https://yourdomain.com`           |
+| `STAGE_SMOKE_API_BASE_URL`    | Yes\*    | API base URL (if not using BASE_URL)      | `https://api.yourdomain.com/v1`    |
+| `STAGE_SMOKE_LEDGER_BASE_URL` | No       | Ledger base URL (auto-derived if not set) | `https://ledger.yourdomain.com/v1` |
+| `STAGE_SMOKE_AUTH_TOKEN`      | No       | Bearer token for authentication           | `your-token-here`                  |
+| `STAGE_SMOKE_OUTPUT_DIR`      | No       | Output directory for artifacts            | `/tmp/stage-smoke`                 |
 
-*Either `STAGE_SMOKE_BASE_URL` or `STAGE_SMOKE_API_BASE_URL` must be set.
+\*Either `STAGE_SMOKE_BASE_URL` or `STAGE_SMOKE_API_BASE_URL` must be set.
 
 ## Related Documentation
 
-- [Contract Tests](../packages/spec/test/README.md) - Details on contract testing
-- [E2E Tests](../apps/ui/e2e/README.md) - Details on E2E testing
-- [Receipt Verification](../packages/verifier/README.md) - Details on receipt verification
+- [Contract Tests](../packages/spec/README.md) - Contract and specification overview
+- [E2E Tests](../apps/ui/e2e) - E2E test suite location
+- [Verifier Package](../packages/verifier) - Receipt verification implementation
 - [Pilot Deployment](./DEPLOY_PILOT.md) - Pilot deployment guide

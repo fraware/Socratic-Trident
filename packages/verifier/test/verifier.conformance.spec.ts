@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -10,7 +9,6 @@ import {
   loadReceipt,
   loadDisclosedLeaves
 } from "../src/index.js";
-import type { Bundle, Receipt, DisclosedLeaves } from "../src/types.js";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const VECTORS_DIR = join(__dirname, "vectors");

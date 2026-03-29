@@ -14,6 +14,9 @@ import type {
   EvidenceItem,
   TournamentResult,
   DebateRound,
+  DecisionSupport,
+  ClaimEvidenceDiagnostic,
+  ScenarioSimulationModel,
 } from "@/lib/types";
 
 // ============================================
@@ -157,18 +160,193 @@ export const mockSynthesis: Synthesis = {
     "More research would strengthen confidence either way",
   ],
   cruxes: [
-    "How much weight to give heterogeneity in meta-analysis?",
-    "Are real-world implementation challenges surmountable?",
-    "Is the current evidence base sufficient for confident claims?",
+    { text: "How much weight to give heterogeneity in meta-analysis?" },
+    { text: "Are real-world implementation challenges surmountable?" },
+    { text: "Is the current evidence base sufficient for confident claims?" },
   ],
   minimal_answer: "The claim has partial empirical support but with important caveats. Evidence suggests positive effects exist but may be context-dependent and smaller than initial studies suggest.",
+  decision_surface: {
+    if_assumption_A_then: "If the meta-analytic signal is causal, interventions should replicate in pre-registered trials.",
+    if_assumption_not_A_then: "If the signal is confounded or heterogeneous, policy claims should be narrower and context-specific.",
+  },
   next_questions: [
     "What specific contexts show the strongest effects?",
     "What implementation factors predict success?",
     "Are there identifiable subgroups with different outcomes?",
     "What would a well-powered pre-registered replication look like?",
   ],
+  recommended_next_questions: [
+    "What would falsify the causal interpretation in your setting?",
+  ],
 };
+
+export function createMockDecisionSupport(): DecisionSupport {
+  return {
+    version: "decision_support.v1",
+    computed_at: getMockTimestamp(),
+    options: [
+      {
+        id: "opt_PROPONENT",
+        title: "Proponent",
+        recommended: true,
+        expected_upside: {
+          text: "Highest upside under current evidence profile.",
+          score_0_100: 82,
+        },
+        expected_downside: {
+          text: "Sensitive to heterogeneity and implementation variance.",
+          score_0_100: 34,
+        },
+        time_to_impact: "medium",
+        reversibility: "medium",
+        cost_level: "medium",
+        confidence_band: "mid",
+        confidence_interval: { low: 0.58, high: 0.84 },
+        preconditions: ["Replication holds in target context"],
+        kill_criteria: ["Replication fails in pre-registered follow-up"],
+        safe_next_step: "Run a reversible pilot with strict measurement.",
+        earliest_disconfirming_signal: "No effect in first pilot cohort.",
+        links: {
+          claim_ids: ["claim_pro_1", "claim_pro_2"],
+          crux_ids: ["crux_heterogeneity"],
+          evidence_ids: ["ev-001", "ev-004"],
+        },
+      },
+      {
+        id: "opt_DEVILS_ADVOCATE",
+        title: "Devils Advocate",
+        recommended: false,
+        expected_upside: {
+          text: "Lower downside risk while evidence quality is uncertain.",
+          score_0_100: 64,
+        },
+        expected_downside: {
+          text: "Potentially misses upside if positive effect is robust.",
+          score_0_100: 42,
+        },
+        time_to_impact: "short",
+        reversibility: "high",
+        cost_level: "low",
+        confidence_band: "mid",
+        confidence_interval: { low: 0.5, high: 0.76 },
+        preconditions: ["Alternative explanation remains plausible"],
+        kill_criteria: ["Strong replicated positive effect appears"],
+        safe_next_step: "Collect disconfirming evidence before scaling.",
+        earliest_disconfirming_signal: "Independent replication confirms large effect.",
+        links: {
+          claim_ids: ["claim_con_1"],
+          crux_ids: ["crux_heterogeneity"],
+          evidence_ids: ["ev-002", "ev-003"],
+        },
+      },
+    ],
+  };
+}
+
+export function createMockClaimEvidenceDiagnostics(): ClaimEvidenceDiagnostic[] {
+  return [
+    {
+      claim_id: "claim_pro_1",
+      evidence_strength_score: 86,
+      grade: "B",
+      dimensions: {
+        source_quality: 88,
+        recency_score: 83,
+        corroboration_count: 2,
+        conflict_flags_count: 0,
+        citation_integrity: 94,
+        coverage: 79,
+      },
+      supporting_evidence_ids: ["ev-001", "ev-004"],
+      conflicting_evidence_ids: [],
+      missing_evidence_notes: [],
+    },
+    {
+      claim_id: "claim_con_1",
+      evidence_strength_score: 68,
+      grade: "D",
+      dimensions: {
+        source_quality: 71,
+        recency_score: 76,
+        corroboration_count: 1,
+        conflict_flags_count: 2,
+        citation_integrity: 80,
+        coverage: 61,
+      },
+      supporting_evidence_ids: ["ev-002"],
+      conflicting_evidence_ids: ["claim_pro_2"],
+      missing_evidence_notes: ["Additional direct replication evidence recommended."],
+    },
+  ];
+}
+
+export function createMockScenarioSimulationModel(): ScenarioSimulationModel {
+  return {
+    assumptions: [
+      { id: "assumption_replication_holds", label: "Replication holds", default_state: "on", confidence: 0.62 },
+      { id: "assumption_context_transfer", label: "Context transfers", default_state: "on", confidence: 0.55 },
+    ],
+    cruxes: [
+      {
+        id: "crux_heterogeneity",
+        label: "Heterogeneity interpretation",
+        states: ["supports", "uncertain", "opposes"],
+        default_state: "uncertain",
+      },
+    ],
+    dependency_edges: [
+      { from_type: "assumption", from_id: "assumption_replication_holds", to_type: "decision_option", to_id: "opt_PROPONENT", weight: 0.45 },
+      { from_type: "assumption", from_id: "assumption_context_transfer", to_type: "ranking", to_id: "global_ranking", weight: 0.2 },
+      { from_type: "crux", from_id: "crux_heterogeneity", to_type: "decision_option", to_id: "opt_DEVILS_ADVOCATE", weight: 0.38 },
+    ],
+    base_outcomes: {
+      option_ordering: ["opt_PROPONENT", "opt_DEVILS_ADVOCATE"],
+      option_confidence: [
+        { option_id: "opt_PROPONENT", confidence: 0.71 },
+        { option_id: "opt_DEVILS_ADVOCATE", confidence: 0.59 },
+      ],
+    },
+    delta_projection: [
+      {
+        toggle_id: "assumption_replication_holds",
+        toggle_type: "assumption",
+        applied_state: "off",
+        recommendation_rank_changes: [
+          { option_id: "opt_PROPONENT", before_rank: 1, after_rank: 2, delta: 1 },
+          { option_id: "opt_DEVILS_ADVOCATE", before_rank: 2, after_rank: 1, delta: -1 },
+        ],
+        confidence_changes: [
+          { option_id: "opt_PROPONENT", before: 0.71, after: 0.62, delta: -0.09 },
+          { option_id: "opt_DEVILS_ADVOCATE", before: 0.59, after: 0.63, delta: 0.04 },
+        ],
+        impacted_claim_ids: ["claim_pro_1", "claim_con_1"],
+        impacted_option_ids: ["opt_PROPONENT", "opt_DEVILS_ADVOCATE"],
+        top_impact_drivers: [
+          { source_id: "assumption_replication_holds", target_id: "opt_PROPONENT", contribution: 0.45 },
+          { source_id: "assumption_replication_holds", target_id: "global_ranking", contribution: 0.2 },
+        ],
+      },
+      {
+        toggle_id: "crux_heterogeneity",
+        toggle_type: "crux",
+        applied_state: "supports",
+        recommendation_rank_changes: [
+          { option_id: "opt_PROPONENT", before_rank: 1, after_rank: 1, delta: 0 },
+          { option_id: "opt_DEVILS_ADVOCATE", before_rank: 2, after_rank: 2, delta: 0 },
+        ],
+        confidence_changes: [
+          { option_id: "opt_PROPONENT", before: 0.71, after: 0.75, delta: 0.04 },
+          { option_id: "opt_DEVILS_ADVOCATE", before: 0.59, after: 0.56, delta: -0.03 },
+        ],
+        impacted_claim_ids: ["claim_pro_1"],
+        impacted_option_ids: ["opt_PROPONENT"],
+        top_impact_drivers: [
+          { source_id: "crux_heterogeneity", target_id: "opt_PROPONENT", contribution: 0.33 },
+        ],
+      },
+    ],
+  };
+}
 
 // ============================================
 // Mock Bundle & Receipt
@@ -190,6 +368,9 @@ export function createMockBundle(sessionId: string): ResponseBundle {
       debate_output: {
         positions: mockPositions,
         synthesis: mockSynthesis,
+        decision_support: createMockDecisionSupport(),
+        claim_evidence_diagnostics: createMockClaimEvidenceDiagnostics(),
+        simulation_model: createMockScenarioSimulationModel(),
       },
     },
     evidence_context: {
@@ -197,6 +378,8 @@ export function createMockBundle(sessionId: string): ResponseBundle {
     },
     display: {
       warnings: [],
+      expected_claim_evidence_diagnostics: true,
+      expected_scenario_simulator: true,
     },
   };
 }
@@ -214,7 +397,7 @@ export function createMockReceipt(sessionId: string): CommitReceipt {
     signature: `mock-signature-${sessionId.slice(-8)}`,
     sth: {
       tree_size: 1024,
-      timestamp: Date.parse(getMockTimestamp()),
+      timestamp: getMockTimestamp(),
       root_hash: merkleRoot,
       signature: `mock-sth-sig-${sessionId.slice(-8)}`,
       log_id: "mock-transparency-log",
@@ -306,6 +489,16 @@ export function createMockTournament(): TournamentResult {
         win_rate: 1.0,
         total_score: 85.5,
         average_confidence: 0.85,
+        confidence_interval: { low: 0.52, high: 0.99 },
+        stability: "low",
+        sub_scores: {
+          coherence: 0.86,
+          evidence_grounding: 0.84,
+          counterargument_handling: 0.8,
+          epistemic_humility: 0.72,
+          quality: 0.83,
+        },
+        evidence_warnings: [],
       },
       {
         stance_id: "DEVILS_ADVOCATE",
@@ -316,6 +509,16 @@ export function createMockTournament(): TournamentResult {
         win_rate: 0.0,
         total_score: 72.3,
         average_confidence: 0.72,
+        confidence_interval: { low: 0.01, high: 0.48 },
+        stability: "low",
+        sub_scores: {
+          coherence: 0.69,
+          evidence_grounding: 0.68,
+          counterargument_handling: 0.41,
+          epistemic_humility: 0.79,
+          quality: 0.62,
+        },
+        evidence_warnings: [],
       },
     ],
     matches: [
@@ -328,6 +531,9 @@ export function createMockTournament(): TournamentResult {
         judge_metadata: {
           method: "heuristic",
           timestamp: getMockTimestamp(),
+          round: 1,
+          calibration: "fallback",
+          basis: ["evidence quality", "uncertainty handling", "citation coverage"],
         },
       },
     ],
@@ -335,6 +541,16 @@ export function createMockTournament(): TournamentResult {
       timestamp: getMockTimestamp(),
       total_matches: 1,
       positions_count: 2,
+      tie_break_order: ["head-to-head", "average confidence", "evidence completeness"],
+      min_recommended_matches: 3,
+      rank_stability: "sensitive",
+      diversity_score: 0.62,
+      stance_collapse_risk: "low",
+      evidence_strictness_warnings: [],
+      robustness_pass: {
+        shuffled_pairings_run: false,
+        stable: false,
+      },
     },
   };
 }
