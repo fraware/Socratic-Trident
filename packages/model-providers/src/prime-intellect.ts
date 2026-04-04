@@ -28,6 +28,11 @@ interface PrimeChatMessage {
   parsed?: unknown;
   tool_calls?: Array<{ function?: { arguments?: string; name?: string } }>;
   refusal?: string | null;
+  /**
+   * OpenAI-style reasoning models (e.g. via OpenRouter) may emit long internal reasoning here while
+   * leaving `content` null until truncation — we still parse JSON from this field when needed.
+   */
+  reasoning?: string | null;
 }
 
 interface PrimeChatChoice {
@@ -120,20 +125,28 @@ function extractJsonStringFromChatResponse(raw: PrimeChatResponse): string | und
     }
   }
 
+  const reasoning = msg.reasoning;
+  if (typeof reasoning === "string" && hasUsableJsonContent(reasoning)) {
+    return normalizeAssistantPayload(reasoning);
+  }
+
   return undefined;
 }
 
 function messageContentToAssistantString(msg: PrimeChatMessage | undefined): string {
-  if (!msg?.content) {
-    return "";
+  let fromContent = "";
+  if (msg?.content) {
+    if (typeof msg.content === "string") {
+      fromContent = msg.content;
+    } else if (Array.isArray(msg.content)) {
+      fromContent = msg.content.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("");
+    }
   }
-  if (typeof msg.content === "string") {
-    return msg.content;
+  if (fromContent.trim().length > 0) {
+    return fromContent;
   }
-  if (Array.isArray(msg.content)) {
-    return msg.content.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("");
-  }
-  return "";
+  const r = msg?.reasoning;
+  return typeof r === "string" ? r : "";
 }
 
 function normalizeSchemaForPrime(schema: unknown): unknown {
@@ -267,6 +280,11 @@ export function getPrimeChoiceFinishReason(raw: unknown): string | undefined {
   const r = raw as PrimeChatResponse;
   const fr = r?.choices?.[0]?.finish_reason;
   return typeof fr === "string" ? fr : undefined;
+}
+
+/** Satisfies `exactOptionalPropertyTypes`: omit `finish_reason` when absent. */
+function parseJsonFinishCtx(fr: string | undefined): { finish_reason?: string } | undefined {
+  return typeof fr === "string" && fr.length > 0 ? { finish_reason: fr } : undefined;
 }
 
 function parseJsonFromModelContent(
@@ -496,6 +514,9 @@ export class PrimeIntellectProvider implements ModelProvider {
       const truncationMaxCap = Number(
         process.env.PRIME_INTELLECT_POSITION_TRUNCATION_RETRY_MAX_TOKENS || "65536"
       );
+      const maxEmptyContentBumps = Number(
+        process.env.PRIME_INTELLECT_EMPTY_CONTENT_MAX_BUMPS || "4"
+      );
 
       let raw = await this.requestWithRetries(buildJsonObjectPayload(), budget, options.signal);
       let content = extractJsonStringFromChatResponse(raw);
@@ -511,26 +532,55 @@ export class PrimeIntellectProvider implements ModelProvider {
         );
       };
 
-      if (!hasUsableJsonContent(content)) {
-        throwEmptyOrRefusal();
+      let emptyContentBumps = 0;
+      while (!hasUsableJsonContent(content)) {
+        const refusalFirst = raw.choices?.[0]?.message?.refusal;
+        if (typeof refusalFirst === "string" && refusalFirst.trim()) {
+          throw new Error(`Prime Intellect refusal: ${refusalFirst}`);
+        }
+        const canBumpEmpty =
+          truncationRetryEnabled &&
+          fr === "length" &&
+          emptyContentBumps < maxEmptyContentBumps &&
+          typeof effectiveJsonMaxTokens === "number" &&
+          Number.isFinite(truncationExtra) &&
+          truncationExtra > 0;
+        if (!canBumpEmpty) {
+          throwEmptyOrRefusal();
+        }
+        const priorMax = effectiveJsonMaxTokens;
+        const bumped = Math.min(truncationMaxCap, priorMax + truncationExtra);
+        if (bumped <= priorMax) {
+          throwEmptyOrRefusal();
+        }
+        effectiveJsonMaxTokens = bumped;
+        emptyContentBumps += 1;
+        const elapsed = Date.now() - startTime;
+        const remaining = Math.max(5000, budget - elapsed);
+        raw = await this.requestWithRetries(buildJsonObjectPayload(), remaining, options.signal);
+        content = extractJsonStringFromChatResponse(raw);
+        fr = getPrimeChoiceFinishReason(raw);
       }
 
-      const tryParseOnce = () => parseJsonFromModelContent(content!, { finish_reason: fr });
+      const tryParseOnce = () => parseJsonFromModelContent(content!, parseJsonFinishCtx(fr));
 
       let parsed: unknown;
       try {
         parsed = tryParseOnce();
       } catch (firstParseErr) {
+        const currentMax = effectiveJsonMaxTokens;
         const canBump =
           truncationRetryEnabled &&
           fr === "length" &&
-          typeof effectiveJsonMaxTokens === "number" &&
+          typeof currentMax === "number" &&
           Number.isFinite(truncationExtra) &&
           truncationExtra > 0;
-        const bumped = canBump
-          ? Math.min(truncationMaxCap, effectiveJsonMaxTokens! + truncationExtra)
-          : effectiveJsonMaxTokens;
-        if (!canBump || bumped <= effectiveJsonMaxTokens!) {
+        if (!canBump) {
+          throw firstParseErr;
+        }
+        const priorMax = currentMax;
+        const bumped = Math.min(truncationMaxCap, priorMax + truncationExtra);
+        if (bumped <= priorMax) {
           throw firstParseErr;
         }
         effectiveJsonMaxTokens = bumped;
@@ -542,7 +592,7 @@ export class PrimeIntellectProvider implements ModelProvider {
         if (!hasUsableJsonContent(content)) {
           throwEmptyOrRefusal();
         }
-        parsed = parseJsonFromModelContent(content, { finish_reason: fr });
+        parsed = parseJsonFromModelContent(content!, parseJsonFinishCtx(fr));
       }
 
       return {
@@ -614,7 +664,7 @@ export class PrimeIntellectProvider implements ModelProvider {
 
     let parsed: unknown;
     try {
-      parsed = parseJsonFromModelContent(content, { finish_reason: finishForParse() });
+      parsed = parseJsonFromModelContent(content, parseJsonFinishCtx(finishForParse()));
     } catch (error) {
       // Some chat-completions responses ignore json_schema and return plain text;
       // give json_object one explicit recovery attempt before surfacing an error.
@@ -633,7 +683,7 @@ export class PrimeIntellectProvider implements ModelProvider {
             `Prime Intellect returned empty JSON content${fr ? ` (finish_reason=${fr})` : ""}`
           );
         }
-        parsed = parseJsonFromModelContent(content, { finish_reason: finishForParse() });
+        parsed = parseJsonFromModelContent(content, parseJsonFinishCtx(finishForParse()));
       } else {
         throw error;
       }

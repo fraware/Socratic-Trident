@@ -10,7 +10,13 @@ import { ChevronDown, ChevronRight, Link2, Shield, AlertTriangle, Lightbulb } fr
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Badge } from "./ui/badge";
-import type { ArgumentGraph, GraphNode, GraphEdge } from "@/lib/types";
+import type { ArgumentGraph, GraphNode, GraphEdge, EvidenceNode } from "@/lib/types";
+
+function isPlaceholderEvidenceUri(uri: string | undefined | null): boolean {
+  if (!uri || typeof uri !== "string") return true;
+  const u = uri.trim().toLowerCase();
+  return u === "" || u === "about:blank" || u === "about:srcdoc";
+}
 
 interface ArgumentGraphViewProps {
   graph: ArgumentGraph;
@@ -88,12 +94,37 @@ export function ArgumentGraphView({ graph, embedded = false }: ArgumentGraphView
         </div>
       );
     } else if (node.kind === "evidence") {
+      const ev = node as EvidenceNode;
       icon = <Link2 className="h-4 w-4" />;
-      label = node.title || node.uri;
+      const placeholder = isPlaceholderEvidenceUri(ev.uri);
+      label =
+        ev.title && ev.title.trim().length > 0
+          ? ev.title
+          : placeholder
+            ? "No URI (placeholder citation)"
+            : ev.uri || "Evidence";
       details = (
         <div className="mt-2 text-sm text-muted-foreground">
-          <div><strong>Source:</strong> {node.source_type}</div>
-          <div><strong>URI:</strong> <a href={node.uri} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{node.uri}</a></div>
+          <div>
+            <strong>Source:</strong> {ev.source_type}
+          </div>
+          <div>
+            <strong>URI:</strong>{" "}
+            {placeholder ? (
+              <span className="text-muted-foreground italic">
+                No external link (model placeholder or uncited)
+              </span>
+            ) : (
+              <a
+                href={ev.uri}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary hover:underline"
+              >
+                {ev.uri}
+              </a>
+            )}
+          </div>
         </div>
       );
     } else if (node.kind === "counterclaim") {

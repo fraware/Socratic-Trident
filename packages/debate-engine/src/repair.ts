@@ -11,7 +11,11 @@ import {
   coercePositionPayloadForValidation,
   type PositionCoercionIdentity
 } from "./position-coerce.js";
-import { validatePositionSchema, validateSynthesisSchema, formatValidationErrors } from "./validation.js";
+import {
+  validatePositionSchemaAndSubstance,
+  validateSynthesisSchema,
+  formatValidationErrors
+} from "./validation.js";
 import type { Position, Synthesis } from "./types.js";
 import { debateEngineVerboseLogging, truncateJson } from "./debate-debug.js";
 
@@ -24,6 +28,8 @@ export type RepairModelOptions = ModelCallOptions & {
   repairTimeoutMs?: number;
   /** Prefix for `[DEBATE_ENGINE][repair:…]` logs (e.g. stance or flow name). */
   debugLabel?: string;
+  /** Coerce + validate repaired JSON with the same stance/provider identity as stance generation. */
+  positionIdentity?: PositionCoercionIdentity;
 };
 
 function truncateInvalidJsonForRepairPrompt(obj: unknown): string {
@@ -103,8 +109,16 @@ Output only valid JSON with no markdown fences.`,
             json_mode: true
           }
         : { ...base };
-    const res = await mp.generateText(textOpts);
-    return res.text ?? "";
+    let res = await mp.generateText(textOpts);
+    let text = res.text ?? "";
+    if (mp.name === "prime_intellect" && !text.trim()) {
+      console.warn(
+        `[DEBATE_ENGINE][repair:${options.debugLabel ?? "position"}] empty generateText; retrying once without json_mode`
+      );
+      res = await mp.generateText({ ...textOpts, json_mode: false });
+      text = res.text ?? "";
+    }
+    return text;
   }
   const response = await callModel({
     ...options,
@@ -140,12 +154,12 @@ export async function repairPosition(
   try {
     const content = await invokeRepairLlm(modelOptions, filledPrompt);
     const repaired = parseRepairJson(content, modelOptions.modelProvider?.name) as Position;
-    const validation = validatePositionSchema(repaired);
+    const validation = validatePositionSchemaAndSubstance(repaired, modelOptions.positionIdentity);
 
-    if (validation.valid) {
+    if (validation.valid && validation.normalized) {
       return {
         success: true,
-        result: repaired,
+        result: validation.normalized,
         errors: [],
         repairAttempts: 1
       };
@@ -196,7 +210,7 @@ export async function repairSynthesis(
     if (validation.valid) {
       return {
         success: true,
-        result: repaired,
+        result: (validation.synthesis ?? repaired) as Synthesis,
         errors: [],
         repairAttempts: 1
       };
@@ -228,16 +242,20 @@ export async function validateAndRepairPosition(
   identity?: PositionCoercionIdentity
 ): Promise<RepairResult<Position>> {
   const label = modelOptions.debugLabel ?? "position";
-  let current: unknown = coercePositionPayloadForValidation(position, identity);
+  let current: unknown = position;
+  const repairOpts: RepairModelOptions = {
+    ...modelOptions,
+    ...(identity !== undefined ? { positionIdentity: identity } : {})
+  };
   let attempts = 0;
 
   while (attempts < maxAttempts) {
-    const validation = validatePositionSchema(current);
+    const validation = validatePositionSchemaAndSubstance(current, identity);
 
-    if (validation.valid) {
+    if (validation.valid && validation.normalized) {
       return {
         success: true,
-        result: current as Position,
+        result: validation.normalized,
         errors: [],
         repairAttempts: attempts
       };
@@ -248,21 +266,23 @@ export async function validateAndRepairPosition(
       `[DEBATE_ENGINE][repair:${label}] invalid before repair (cycle ${attempts + 1}/${maxAttempts}): ${errHead}`
     );
     if (debateEngineVerboseLogging()) {
-      console.warn(`[DEBATE_ENGINE][repair:${label}] coerced payload preview: ${truncateJson(current, 2000)}`);
+      console.warn(
+        `[DEBATE_ENGINE][repair:${label}] payload preview: ${truncateJson(coercePositionPayloadForValidation(current, identity), 2000)}`
+      );
     }
 
     // Attempt repair
     attempts++;
-    const repairResult = await repairPosition(current, validation.errors, modelOptions);
+    const repairResult = await repairPosition(current, validation.errors, repairOpts);
 
     if (repairResult.success && repairResult.result) {
-      current = coercePositionPayloadForValidation(repairResult.result, identity);
+      current = repairResult.result;
       // Validate again
-      const revalidation = validatePositionSchema(current);
-      if (revalidation.valid) {
+      const revalidation = validatePositionSchemaAndSubstance(current, identity);
+      if (revalidation.valid && revalidation.normalized) {
         return {
           success: true,
-          result: current as Position,
+          result: revalidation.normalized,
           errors: [],
           repairAttempts: attempts
         };
@@ -291,16 +311,18 @@ export async function validateAndRepairPosition(
   }
 
   // Final validation
-  const finalValidation = validatePositionSchema(current);
+  const finalValidation = validatePositionSchemaAndSubstance(current, identity);
   if (!finalValidation.valid) {
     console.error(
       `[DEBATE_ENGINE][repair:${label}] exhausted repair attempts; final errors: ${finalValidation.errors.slice(0, 12).join(" | ")}`
     );
-    console.warn(`[DEBATE_ENGINE][repair:${label}] final payload preview: ${truncateJson(current, 1800)}`);
+    console.warn(
+      `[DEBATE_ENGINE][repair:${label}] final payload preview: ${truncateJson(coercePositionPayloadForValidation(current, identity), 1800)}`
+    );
   }
   return {
     success: finalValidation.valid,
-    result: finalValidation.valid ? (current as Position) : undefined,
+    result: finalValidation.valid && finalValidation.normalized ? finalValidation.normalized : undefined,
     errors: finalValidation.errors,
     repairAttempts: attempts
   };
@@ -323,7 +345,7 @@ export async function validateAndRepairSynthesis(
     if (validation.valid) {
       return {
         success: true,
-        result: current as Synthesis,
+        result: (validation.synthesis ?? current) as Synthesis,
         errors: [],
         repairAttempts: attempts
       };
@@ -340,7 +362,7 @@ export async function validateAndRepairSynthesis(
       if (revalidation.valid) {
         return {
           success: true,
-          result: current as Synthesis,
+          result: (revalidation.synthesis ?? current) as Synthesis,
           errors: [],
           repairAttempts: attempts
         };
@@ -360,7 +382,7 @@ export async function validateAndRepairSynthesis(
   const finalValidation = validateSynthesisSchema(current);
   return {
     success: finalValidation.valid,
-    result: finalValidation.valid ? (current as Synthesis) : undefined,
+    result: finalValidation.valid ? (finalValidation.synthesis ?? (current as Synthesis)) : undefined,
     errors: finalValidation.errors,
     repairAttempts: attempts
   };

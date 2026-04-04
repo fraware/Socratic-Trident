@@ -67,6 +67,8 @@ export type Stance = "PROPONENT" | "DEVILS_ADVOCATE" | "pro" | "con" | "alt" | s
 export interface Position {
   stance: Stance;
   title?: string;
+  /** One-line or short thesis; may be lifted from bundle `thesis` during normalization. */
+  thesis?: string;
   argument?: string;
   key_claims?: Claim[];
   claims?: Claim[]; // Alternative field name
@@ -99,6 +101,8 @@ export interface Synthesis {
     if_assumption_A_then?: string;
     if_assumption_not_A_then?: string;
   };
+  /** Present when API/orchestrator marks LLM vs deterministic degraded synthesis */
+  synthesis_provenance?: "model" | "deterministic_degraded";
   meta?: Record<string, unknown>;
   [key: string]: unknown;
 }
@@ -265,6 +269,11 @@ export interface DecisionSupport {
 
 export interface ClaimEvidenceDiagnostic {
   claim_id: string;
+  /** Populated in the UI from the argument graph when available. */
+  position_id?: string;
+  stance_label?: string;
+  /** Claim sentence from the argument graph when available. */
+  claim_text?: string;
   evidence_strength_score: number;
   grade: "A" | "B" | "C" | "D" | "F";
   dimensions: {
@@ -284,6 +293,8 @@ export interface ScenarioSimulationModel {
   assumptions: Array<{
     id: string;
     label: string;
+    /** Full assumption text when label is truncated for toggles. */
+    description?: string;
     default_state: "on" | "off";
     confidence: number;
   }>;

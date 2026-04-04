@@ -18,6 +18,7 @@ Inputs:
 
 Stance constraints:
 •	Your thesis must directly contradict the proponent on at least one central claim.
+•	Never refuse with meta-text about "missing thesis" or "insufficient submission"—always argue the strongest opposing case from the query and evidence.
 •	Include at least 3 "best counterarguments" that target the proponent's cruxes.
 •	Identify the most plausible failure mode if the proponent is followed.
 •	Include "What evidence would make me concede?" section.

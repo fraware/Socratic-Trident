@@ -25,6 +25,7 @@ import {
   classifyProviderErrorMessage,
   extractFinishReasonFromMessage,
   extractHttpStatusFromMessage,
+  messageKeyFromError,
   recordPositionFailure,
   summarizePositionFailures
 } from "./position-telemetry.js";
@@ -36,7 +37,14 @@ import {
   type EvidenceDisciplineResult,
   type EvidenceDisciplineError
 } from "./evidence-discipline.js";
-import { positionSchema, synthesisSchema, critiqueSchema, validateCritiqueSchema } from "./validation.js";
+import {
+  positionSchema,
+  dualDebatePositionsSchema,
+  synthesisSchema,
+  critiqueSchema,
+  validateCritiqueSchema,
+  textLooksLikeModelMetadataEcho
+} from "./validation.js";
 import { createRequire } from "node:module";
 import {
   tournamentSelect,
@@ -67,7 +75,8 @@ import type {
   ClaimNode,
   EvidenceNode,
   CounterclaimNode,
-  AssumptionNode
+  AssumptionNode,
+  PositionFailureEvent
 } from "./types.js";
 
 export interface OrchestratorResult {
@@ -78,6 +87,11 @@ export interface OrchestratorResult {
 
 const DEFAULT_REPAIR_ATTEMPTS_CAP = 2;
 
+/** `exactOptionalPropertyTypes`-safe ctx for Prime JSON parse helpers. */
+function primeParseFinishCtx(fr: string | undefined): { finish_reason?: string } | undefined {
+  return typeof fr === "string" && fr.length > 0 ? { finish_reason: fr } : undefined;
+}
+
 function effectiveMaxRepairAttempts(remainingMs: number): number {
   if (remainingMs < 4000) {
     return 0;
@@ -86,6 +100,23 @@ function effectiveMaxRepairAttempts(remainingMs: number): number {
     return 1;
   }
   return DEFAULT_REPAIR_ATTEMPTS_CAP;
+}
+
+/**
+ * Timeout for schema-repair LLM during position validation.
+ * Prime was capped at 60s while the main structured call may use PRIME_INTELLECT_POSITION_TIMEOUT_MS (e.g. 180s+),
+ * so repair often hit AbortError "timeout" and surfaced as INSUFFICIENT_POSITIONS for the second stance.
+ */
+function positionValidationRepairTimeoutMs(providerName: string, positionCallTimeoutMs: number): number {
+  const base = Math.max(8000, positionCallTimeoutMs);
+  if (providerName !== "prime_intellect") {
+    return Math.min(60_000, base);
+  }
+  const env = Number(process.env.PRIME_INTELLECT_POSITION_REPAIR_TIMEOUT_MS ?? "");
+  if (Number.isFinite(env) && env >= 5000) {
+    return Math.min(Math.floor(env), 600_000);
+  }
+  return Math.min(300_000, Math.max(90_000, base));
 }
 
 function recordEnginePositionFailure(
@@ -100,15 +131,26 @@ function recordEnginePositionFailure(
 ): void {
   const msg = input.error instanceof Error ? input.error.message : String(input.error);
   const cls = input.overrideClass ?? classifyProviderErrorMessage(msg);
-  recordPositionFailure(trace, {
-    stance: input.stance,
+  const row: Omit<PositionFailureEvent, "at"> = {
     stage: input.stage,
     class: cls,
-    message_key: messageKeyFromError(msg),
-    finish_reason: extractFinishReasonFromMessage(msg),
-    http_status: extractHttpStatusFromMessage(msg),
-    redacted_preview_len: input.redacted_preview_len
-  });
+    message_key: messageKeyFromError(msg)
+  };
+  if (input.stance !== undefined) {
+    row.stance = input.stance;
+  }
+  const frMsg = extractFinishReasonFromMessage(msg);
+  if (frMsg !== undefined) {
+    row.finish_reason = frMsg;
+  }
+  const http = extractHttpStatusFromMessage(msg);
+  if (http !== undefined) {
+    row.http_status = http;
+  }
+  if (input.redacted_preview_len !== undefined) {
+    row.redacted_preview_len = input.redacted_preview_len;
+  }
+  recordPositionFailure(trace, row);
 }
 
 function compactForPrompt(input: DebateInput): { clarifications: unknown; evidence: unknown } {
@@ -281,12 +323,13 @@ async function runPrimePositionTextFallback(opts: {
   if (!rawText.trim()) {
     trace.errors.push(`Prime Intellect text fallback returned empty content for ${stance}`);
     console.warn(`[DEBATE_ENGINE] Empty text from Prime fallback for ${stance}; cannot parse position`);
+    const emptyFr = getPrimeChoiceFinishReason(response.raw);
     recordPositionFailure(trace, {
       stance,
       stage: "position:primeTextFallback",
       class: "EMPTY_CONTENT",
       message_key: "empty text after generateText",
-      finish_reason: getPrimeChoiceFinishReason(response.raw)
+      ...(emptyFr !== undefined ? { finish_reason: emptyFr } : {})
     });
     return null;
   }
@@ -298,7 +341,7 @@ async function runPrimePositionTextFallback(opts: {
   const textFinish = getPrimeChoiceFinishReason(response.raw);
   let parsed: unknown;
   try {
-    parsed = parsePrimeIntellectModelJson(rawText, { finish_reason: textFinish });
+    parsed = parsePrimeIntellectModelJson(rawText, primeParseFinishCtx(textFinish));
   } catch (primeParseErr) {
     try {
       parsed = parseJsonFromTextResponse(rawText);
@@ -331,7 +374,7 @@ async function runPrimePositionTextFallback(opts: {
       systemPrompt,
       userPrompt,
       modelProvider: provider,
-      repairTimeoutMs: Math.min(60000, Math.max(8000, repairTimeoutMs)),
+      repairTimeoutMs: positionValidationRepairTimeoutMs(provider.name, repairTimeoutMs),
       debugLabel: `${stance}/primeTextFallback`
     },
     undefined,
@@ -365,10 +408,12 @@ async function runPrimePositionTextFallback(opts: {
 }
 
 /**
- * Inject schema-valid placeholder positions/synthesis when the model fails.
+ * Inject schema-valid placeholder **positions** when stance generation fails.
  *
- * - Default (unset / false / 0): never — fail the run or return errors so callers wait/retry with real models.
- * - ALLOW_MODEL_FALLBACK=true (or 1 / yes): allow degraded placeholders (pilot / resilience only).
+ * Synthesis uses deterministic assembly from real stance outputs when the synthesis LLM fails (no flag).
+ *
+ * - Default (unset / false / 0): no stance placeholders — insufficient/failed positions fail the run.
+ * - ALLOW_MODEL_FALLBACK=true (or 1 / yes): allow degraded stance placeholders (pilot / resilience only).
  */
 function shouldUseLocalFallback(): boolean {
   const flag = process.env.ALLOW_MODEL_FALLBACK?.trim().toLowerCase();
@@ -398,7 +443,13 @@ function makeFallbackPosition(stance: Stance, provider: string, model: string): 
       best_supporting_evidence: []
     },
     vulnerabilities: {
-      best_counterarguments: ["Fallback counterargument"],
+      best_counterarguments:
+        stance === "DEVILS_ADVOCATE"
+          ? [
+              "Fallback counterargument one for devils advocate stance.",
+              "Fallback counterargument two for devils advocate stance."
+            ]
+          : ["Fallback counterargument"],
       disconfirming_evidence_needed: [],
       known_failure_modes: []
     },
@@ -430,12 +481,15 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
   const getRemainingBudgetMs = (): number => {
     return Math.max(0, totalBudgetMs - (Date.now() - startTime));
   };
-  // Reserve a synthesis slice so earlier stages cannot starve final answer generation.
-  const synthesisReserveMs = clamp(
-    input.debate_config.fast_mode ? 3000 : Math.floor(totalBudgetMs * 0.2),
-    input.debate_config.fast_mode ? 2000 : 8000,
-    input.debate_config.fast_mode ? 6000 : 20000
-  );
+  // Reserve wall time for synthesis so position generation cannot consume the entire budget.
+  // (A fixed 20s cap previously starved synthesis when DEBATE_TIME_BUDGET_MS was large.)
+  const synthesisReserveMs = input.debate_config.fast_mode
+    ? clamp(3000, 2000, 6000)
+    : clamp(
+        Math.floor(totalBudgetMs * 0.26),
+        24_000,
+        Math.min(1_800_000, Math.floor(totalBudgetMs * 0.42))
+      );
   const getRemainingGenerationBudgetMs = (): number =>
     Math.max(0, getRemainingBudgetMs() - synthesisReserveMs);
 
@@ -509,8 +563,37 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
     const failedStances: string[] = [];
     const round1Outputs: DebateRound["outputs"] = [];
 
+    const dualPrefillMap: Map<Stance, Position> | null = shouldAttemptPrimeDualPositionBatch(
+      input,
+      getProviderForStance,
+      anyPersonaUsesPrimeIntellect
+    )
+      ? await tryPrimeDualPositionBatch(input, trace, getProviderForStance, getRemainingGenerationBudgetMs)
+      : null;
+
+    if (dualPrefillMap && dualPrefillMap.size > 0) {
+      console.log(
+        `[DEBATE_ENGINE] Prime dual-position prefill: ${dualPrefillMap.size}/2 stances (missing slots use per-stance generation)`
+      );
+    }
+
     const stanceTasks = input.debate_config.personas.map((stance, stanceIndex) => async () => {
-       
+      const prefilled = dualPrefillMap?.get(stance as Stance);
+      if (prefilled) {
+        console.log(
+          `[DEBATE_ENGINE] Using dual-batch position for ${stance}; skipping separate generatePosition call`
+        );
+        positions.push(prefilled);
+        if (multiRoundEnabled) {
+          round1Outputs.push({
+            stance_id: prefilled.stance_id,
+            output_type: "position",
+            output: prefilled
+          });
+        }
+        return;
+      }
+
       console.log(`[DEBATE_ENGINE] Attempting to generate position for stance: ${stance}`);
       try {
         const getFairStanceGenerationBudgetMs = (): number => {
@@ -522,12 +605,17 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
           const slotsLeft = total - stanceIndex;
           return Math.max(0, Math.floor(pool / Math.max(1, slotsLeft)));
         };
+        const proponentThesis =
+          stance === "DEVILS_ADVOCATE"
+            ? positions.find((p) => p.stance === "PROPONENT")?.thesis?.trim() ?? ""
+            : undefined;
         const position = await generatePosition(
           input,
           stance,
           trace,
           getProviderForStance,
-          getFairStanceGenerationBudgetMs
+          getFairStanceGenerationBudgetMs,
+          proponentThesis !== undefined ? { proponentThesis } : undefined
         );
         if (position) {
            
@@ -959,52 +1047,50 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
 
     // 3. Generate synthesis
     let synthesis: Synthesis;
-    try {
-      const synthesisResult = await generateSynthesis(input, positions, trace, getProviderForStance, getRemainingBudgetMs);
-      if (!synthesisResult) {
-        trace.errors.push("Synthesis generation failed after retries; using degraded synthesis fallback.");
-        if (!shouldUseLocalFallback()) {
-          trace.timings_ms.total = Date.now() - startTime;
-          return {
-            success: false,
-            error: {
-              error: "Synthesis generation failed",
-              details: [
-                "No synthesis result from the model. Set ALLOW_MODEL_FALLBACK=true to allow degraded synthesis, or raise DEBATE_TIME_BUDGET_MS / fix provider errors."
-              ]
-            }
-          };
-        }
+    let synthesisOverrunAllowanceLogged = false;
+    const getRemainingBudgetForSynthesis = (): number => {
+      const r = getRemainingBudgetMs();
+      if (positions.length === 0 || r >= 800) return r;
+      const rawAllow = Number(process.env.SYNTHESIS_OVERRUN_ALLOWANCE_MS ?? "");
+      const allowance =
+        Number.isFinite(rawAllow) && rawAllow >= 10_000 ? Math.min(rawAllow, 1_800_000) : 240_000;
+      if (!synthesisOverrunAllowanceLogged) {
+        synthesisOverrunAllowanceLogged = true;
+        trace.errors.push(
+          `Wall budget exhausted (${r}ms) after positions; using ${allowance}ms synthesis allowance (SYNTHESIS_OVERRUN_ALLOWANCE_MS).`
+        );
         console.warn(
-          `[DEBATE_ENGINE] MODEL_FALLBACK buildDegradedSynthesis (synthesis returned null). ` +
-            `Placeholders require ALLOW_MODEL_FALLBACK=true; otherwise the run fails.`
+          `[DEBATE_ENGINE] Synthesis overrun allowance: ${allowance}ms (wall remaining was ${r}ms)`
+        );
+      }
+      return allowance;
+    };
+    try {
+      const synthesisResult = await generateSynthesis(
+        input,
+        positions,
+        trace,
+        getProviderForStance,
+        getRemainingBudgetForSynthesis
+      );
+      if (!synthesisResult) {
+        trace.errors.push(
+          "Synthesis: model did not return valid output after retries; using deterministic assembly from stance theses."
+        );
+        console.warn(
+          "[DEBATE_ENGINE] Synthesis LLM unavailable or invalid JSON; continuing with deterministic synthesis from generated positions."
         );
         synthesis = buildDegradedSynthesis(input.user_query, positions);
       } else {
-        synthesis = synthesisResult;
+        synthesis = { ...synthesisResult, synthesis_provenance: "model" };
       }
     } catch (error) {
       trace.errors.push(
-        `Synthesis generation error: ${error instanceof Error ? error.message : String(error)}; using degraded synthesis fallback.`
+        `Synthesis generation error: ${error instanceof Error ? error.message : String(error)}; using deterministic assembly from stance theses.`
       );
-      if (!shouldUseLocalFallback()) {
-        trace.timings_ms.total = Date.now() - startTime;
-        return {
-          success: false,
-          error: {
-            error: "Synthesis generation failed",
-            details: [
-              error instanceof Error ? error.message : String(error),
-              "Set ALLOW_MODEL_FALLBACK=true to allow degraded synthesis after errors."
-            ],
-            trace,
-            trace_summary: summarizePositionFailures(trace)
-          }
-        };
-      }
       console.warn(
-        `[DEBATE_ENGINE] MODEL_FALLBACK buildDegradedSynthesis after synthesis threw. ` +
-          `Placeholders require ALLOW_MODEL_FALLBACK=true; otherwise the run fails.`
+        "[DEBATE_ENGINE] Synthesis threw; continuing with deterministic synthesis from generated positions:",
+        error instanceof Error ? error.message : error
       );
       synthesis = buildDegradedSynthesis(input.user_query, positions);
     }
@@ -1192,6 +1278,14 @@ function buildDeterministicDecisionSupport(input: {
     const claimIds = (p.steelman.key_claims ?? []).map((c) => c.claim_id).filter(Boolean);
     const evidenceIds = (p.steelman.key_claims ?? []).flatMap((c) => c.supported_by ?? []);
 
+    const thesisRaw = typeof p.thesis === "string" ? p.thesis.trim() : "";
+    const thesisSnippet =
+      thesisRaw.length > 0
+        ? thesisRaw.length > 200
+          ? `${thesisRaw.slice(0, 200)}…`
+          : thesisRaw
+        : "";
+
     const avgConfidence = typeof ranking?.average_confidence === "number"
       ? Math.max(0, Math.min(1, ranking.average_confidence))
       : 0.6;
@@ -1203,11 +1297,15 @@ function buildDeterministicDecisionSupport(input: {
       title: stanceTitle,
       recommended: false,
       expected_upside: {
-        text: `Expected upside for ${stanceTitle} under current evidence.`,
+        text: thesisSnippet
+          ? `Upside case for ${stanceTitle} hinges on: ${thesisSnippet}`
+          : `Upside for ${stanceTitle} from the current scorecard and tournament mix (see numeric scores).`,
         score_0_100: upside
       },
       expected_downside: {
-        text: `Primary downside if assumptions fail for ${stanceTitle}.`,
+        text: thesisSnippet
+          ? `Downside for ${stanceTitle} if that thesis or its key assumptions fail — see counterpoints and disconfirming evidence in the stance.`
+          : `Downside for ${stanceTitle} if core assumptions fail (see stance vulnerabilities).`,
         score_0_100: downside
       },
       time_to_impact: (upside >= 70 ? "short" : upside >= 45 ? "medium" : "long") as
@@ -1244,6 +1342,236 @@ function buildDeterministicDecisionSupport(input: {
   };
 }
 
+function shouldAttemptPrimeDualPositionBatch(
+  input: DebateInput,
+  getProviderForStance: (stance: Stance) => { provider: ModelProvider; model: string },
+  anyPersonaUsesPrimeIntellect: boolean
+): boolean {
+  const raw = process.env.PRIME_INTELLECT_DUAL_POSITIONS_BATCH?.trim().toLowerCase();
+  if (raw === "false" || raw === "0" || raw === "no") {
+    return false;
+  }
+  if (!anyPersonaUsesPrimeIntellect) {
+    return false;
+  }
+  const personas = input.debate_config.personas;
+  if (personas.length !== 2) {
+    return false;
+  }
+  const set = new Set(personas);
+  if (!(set.has("PROPONENT") && set.has("DEVILS_ADVOCATE")) || set.size !== 2) {
+    return false;
+  }
+  const pPro = getProviderForStance("PROPONENT");
+  const pDa = getProviderForStance("DEVILS_ADVOCATE");
+  if (pPro.provider.name !== "prime_intellect" || pDa.provider.name !== "prime_intellect") {
+    return false;
+  }
+  if (pPro.model !== pDa.model) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * One Prime `generateJSON` call returning both default debate positions.
+ * Optional `working_notes` gives the model a non-UI field for planning; `positions` is UI-facing.
+ */
+async function tryPrimeDualPositionBatch(
+  input: DebateInput,
+  trace: DebateTrace,
+  getProviderForStance: (stance: Stance) => { provider: ModelProvider; model: string },
+  getRemainingGenerationBudgetMs: () => number
+): Promise<Map<Stance, Position> | null> {
+  const { provider, model: modelName } = getProviderForStance("PROPONENT");
+  if (provider.name !== "prime_intellect") {
+    return null;
+  }
+
+  const maxPerCallMs = input.debate_config.fast_mode
+    ? 16_000
+    : Number(process.env.PRIME_INTELLECT_POSITION_TIMEOUT_MS || "240000");
+  const dualTimeoutCap = Number(process.env.PRIME_INTELLECT_DUAL_POSITION_TIMEOUT_MS ?? "");
+  const timeoutMs = Math.max(
+    2500,
+    Math.min(
+      getRemainingGenerationBudgetMs() - 120,
+      Number.isFinite(dualTimeoutCap) && dualTimeoutCap >= 5000
+        ? dualTimeoutCap
+        : Math.min(Math.floor(maxPerCallMs * 2.1), getRemainingGenerationBudgetMs() - 120)
+    )
+  );
+  if (timeoutMs <= 800) {
+    trace.errors.push("Prime dual-position batch skipped: insufficient generation budget");
+    return null;
+  }
+
+  const compact = compactForPrompt(input);
+  const singleJsonMax = Number(process.env.PRIME_INTELLECT_POSITION_JSON_MAX_TOKENS || "4096");
+  const dualMaxTokens = Number(
+    process.env.PRIME_INTELLECT_DUAL_POSITION_JSON_MAX_TOKENS || String(Math.min(65_536, singleJsonMax * 2))
+  );
+
+  const userPrompt = [
+    "Task: In ONE JSON object, produce BOTH debate positions for the query below (Proponent and Devil's advocate).",
+    `Query: ${input.user_query}`,
+    `Clarifications: ${JSON.stringify(compact.clarifications)}`,
+    `Evidence pool: ${JSON.stringify(compact.evidence)}`,
+    "",
+    "Output shape:",
+    '{ "working_notes"?: string, "positions": [ Position, Position ] }',
+    "",
+    "- working_notes (optional): planning, outlines, or chain-of-thought. The app does NOT show this to users.",
+    "- positions: EXACTLY two objects in this order:",
+    '  [0] stance MUST be "PROPONENT" — full Position JSON (thesis, steelman.argument_md, key_claims[], evidence[], …).',
+    '  [1] stance MUST be "DEVILS_ADVOCATE" — attack the strongest case in positions[0]; cite positions[0].thesis explicitly in your thesis or argument_md.',
+    "",
+    "Each Position must include: stance_id, stance, model_ref:{provider,model,version}, thesis, steelman:{argument_md,key_claims[],best_supporting_evidence[]}, vulnerabilities:{best_counterarguments[],disconfirming_evidence_needed[],known_failure_modes[]}, evidence[], confidence:{overall,calibration_note}, safety:{policy_flags[]}.",
+    "Put long prose in working_notes and/or steelman.argument_md — keep key_claims[].text substantive but avoid duplicating the whole essay in every field.",
+    "Return JSON only (no markdown fences)."
+  ].join("\n");
+
+  const systemPrompt =
+    "You are Socratic Trident. Output one valid JSON object only. The UI reads `positions` only; optional `working_notes` is for your private planning.";
+
+  const positionJsonTemperature = Number(
+    process.env.PRIME_INTELLECT_POSITION_TEMPERATURE ??
+      process.env.PRIME_INTELLECT_TEMPERATURE ??
+      "0.2"
+  );
+
+  const buildDualJsonOpts = (model: string) => {
+    const base = {
+      system: systemPrompt,
+      user: userPrompt,
+      schema: dualDebatePositionsSchema as Record<string, unknown>,
+      model,
+      temperature: positionJsonTemperature,
+      timeout_ms: timeoutMs,
+      max_tokens: dualMaxTokens
+    };
+    return process.env.PRIME_INTELLECT_POSITION_USE_JSON_SCHEMA === "true"
+      ? base
+      : { ...base, json_object_only: true as const };
+  };
+
+  const maxRepairAttempts = effectiveMaxRepairAttempts(getRemainingGenerationBudgetMs());
+
+  let response: Awaited<ReturnType<ModelProvider["generateJSON"]>>;
+  try {
+    response = await provider.generateJSON(buildDualJsonOpts(modelName));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    trace.errors.push(`Prime dual-position generateJSON failed: ${msg}`);
+    recordEnginePositionFailure(trace, { stage: "position:primeDualBatch:generateJSON", error: err });
+    if (classifyProviderErrorMessage(msg) === "REFUSAL") {
+      return null;
+    }
+    const fb = process.env.PRIME_INTELLECT_POSITION_FALLBACK_MODEL?.trim();
+    if (fb && fb !== modelName) {
+      try {
+        trace.errors.push(`Prime dual-position batch retrying with PRIME_INTELLECT_POSITION_FALLBACK_MODEL=${fb}`);
+        response = await provider.generateJSON(buildDualJsonOpts(fb));
+      } catch (fbErr) {
+        recordEnginePositionFailure(trace, {
+          stage: "position:primeDualBatch:generateJSON:fallback",
+          error: fbErr
+        });
+        return null;
+      }
+    } else {
+      return null;
+    }
+  }
+
+  const parsedRoot = response.json as Record<string, unknown> | null | undefined;
+  const positionsRaw = parsedRoot && Array.isArray(parsedRoot.positions) ? parsedRoot.positions : null;
+  if (!positionsRaw || positionsRaw.length !== 2) {
+    trace.errors.push(
+      `Prime dual-position batch: expected positions[2], got ${positionsRaw ? positionsRaw.length : "missing"}`
+    );
+    recordPositionFailure(trace, {
+      stage: "position:primeDualBatch:parse",
+      class: "PARSE_NON_JSON",
+      message_key: "positions array length !== 2"
+    });
+    return null;
+  }
+
+  const dualSlots: ReadonlyArray<{ slotIndex: number; stance: Stance }> = [
+    { slotIndex: 0, stance: "PROPONENT" },
+    { slotIndex: 1, stance: "DEVILS_ADVOCATE" }
+  ];
+  const out = new Map<Stance, Position>();
+  const repairsByStance: Partial<Record<Stance, number>> = {};
+
+  for (const { slotIndex, stance } of dualSlots) {
+    const positionIdentity: PositionCoercionIdentity = {
+      stance,
+      provider: provider.name,
+      model: modelName
+    };
+    const validation = await validateAndRepairPosition(
+      positionsRaw[slotIndex],
+      {
+        provider: provider.name,
+        model: modelName,
+        systemPrompt,
+        userPrompt,
+        modelProvider: provider,
+        repairTimeoutMs: positionValidationRepairTimeoutMs(provider.name, timeoutMs),
+        debugLabel: `${stance}/primeDualBatch`
+      },
+      maxRepairAttempts,
+      positionIdentity
+    );
+    repairsByStance[stance] = validation.repairAttempts;
+    if (validation.success && validation.result) {
+      validation.result.stance = stance;
+      validation.result.stance_id = `${stance.toLowerCase()}_position`;
+      out.set(stance, validation.result);
+    } else {
+      trace.errors.push(
+        `Prime dual-position batch: slot ${stance} failed validation: ${validation.errors.join(", ")}`
+      );
+      recordPositionFailure(trace, {
+        stance,
+        stage: "position:primeDualBatch:validate",
+        class:
+          validation.repairAttempts >= maxRepairAttempts && maxRepairAttempts > 0
+            ? "REPAIR_EXHAUSTED"
+            : "VALIDATION_FAIL",
+        message_key: messageKeyFromError(validation.errors.join(" | "))
+      });
+    }
+  }
+
+  const lat = response.latency_ms;
+  const lat0 = Math.max(1, Math.floor(lat / 2));
+  const lat1 = Math.max(1, lat - lat0);
+  for (const { stance } of dualSlots) {
+    if (!out.has(stance)) {
+      continue;
+    }
+    trace.persona_calls.push({
+      stance,
+      provider: provider.name,
+      model: modelName,
+      latency_ms: stance === "PROPONENT" ? lat0 : lat1,
+      repairs: repairsByStance[stance] ?? 0
+    });
+  }
+
+  if (out.size === 0) {
+    return null;
+  }
+  const totalRepairs = (repairsByStance.PROPONENT ?? 0) + (repairsByStance.DEVILS_ADVOCATE ?? 0);
+  console.log(
+    `[DEBATE_ENGINE] Prime dual-position batch finished: ok_stances=${Array.from(out.keys()).join(",")}, latency_ms=${lat}, repairs=${totalRepairs}`
+  );
+  return out;
+}
+
 /**
  * Generate a position for a given stance.
  */
@@ -1252,7 +1580,8 @@ async function generatePosition(
   stance: Stance,
   trace: DebateTrace,
   getProviderForStance: (_stance: Stance) => { provider: ModelProvider; model: string },
-  getRemainingBudgetMs: () => number
+  getRemainingBudgetMs: () => number,
+  context?: { proponentThesis: string }
 ): Promise<Position | null> {
   let provider: ModelProvider;
   let modelName: string;
@@ -1271,11 +1600,14 @@ async function generatePosition(
     return null;
   }
 
+    const envNonPrime = Number(process.env.DEBATE_POSITION_TIMEOUT_MS ?? "");
+    const nonPrimeCap =
+      Number.isFinite(envNonPrime) && envNonPrime >= 5000 ? envNonPrime : 120_000;
     const maxPerCallMs = input.debate_config.fast_mode
     ? 8000
     : provider.name === "prime_intellect"
-      ? Number(process.env.PRIME_INTELLECT_POSITION_TIMEOUT_MS || "180000")
-      : 50000;
+      ? Number(process.env.PRIME_INTELLECT_POSITION_TIMEOUT_MS || "240000")
+      : nonPrimeCap;
   const timeoutMs = Math.max(1200, Math.min(getRemainingBudgetMs() - 50, maxPerCallMs));
   if (timeoutMs <= 150) {
     trace.errors.push(`Budget exhausted before generating position for ${stance}`);
@@ -1313,10 +1645,15 @@ async function generatePosition(
           : stance === "DEVILS_ADVOCATE"
             ? getPrompt("STANCE_DEVILS_ADVOCATE")
             : getPrompt("STANCE_PROPONENT");
+      const proponentBlock =
+        context?.proponentThesis && context.proponentThesis.length > 0
+          ? context.proponentThesis
+          : "The proponent stance is not available yet—steel-man the strongest affirmative answer implied by the user query and the evidence pool, then argue against that line.";
       userPrompt = promptTemplate
         .replace("{{USER_QUERY}}", input.user_query)
         .replace("{{CLARIFICATIONS_JSON}}", JSON.stringify(compact.clarifications))
-        .replace("{{EVIDENCE_POOL_JSON}}", JSON.stringify(compact.evidence));
+        .replace("{{EVIDENCE_POOL_JSON}}", JSON.stringify(compact.evidence))
+        .replace("{{PROPONENT_THESIS}}", proponentBlock);
     }
      
     console.log(`[DEBATE_ENGINE] Prompt filled for ${stance}, user prompt length: ${userPrompt.length}`);
@@ -1486,7 +1823,7 @@ async function generatePosition(
           systemPrompt,
           userPrompt,
           modelProvider: provider,
-          repairTimeoutMs: Math.min(60000, Math.max(8000, timeoutMs)),
+          repairTimeoutMs: positionValidationRepairTimeoutMs(provider.name, timeoutMs),
           debugLabel: `${stance}/generateJSON`
         },
         maxRepairAttempts,
@@ -1614,9 +1951,10 @@ async function generatePosition(
       );
       if (provider.name === "prime_intellect") {
         try {
-          parsed = parsePrimeIntellectModelJson(textBody, {
-            finish_reason: getPrimeChoiceFinishReason(response.raw)
-          });
+          parsed = parsePrimeIntellectModelJson(
+            textBody,
+            primeParseFinishCtx(getPrimeChoiceFinishReason(response.raw))
+          );
         } catch (primeErr) {
           recordEnginePositionFailure(trace, {
             stance,
@@ -1639,7 +1977,7 @@ async function generatePosition(
           systemPrompt,
           userPrompt,
           modelProvider: provider,
-          repairTimeoutMs: Math.min(60000, Math.max(8000, timeoutMs + 5000)),
+          repairTimeoutMs: positionValidationRepairTimeoutMs(provider.name, timeoutMs + 5000),
           debugLabel: `${stance}/generateText`
         },
         maxRepairAttempts,
@@ -1711,9 +2049,18 @@ async function generateSynthesis(
   getRemainingBudgetMs: () => number
 ): Promise<Synthesis | null> {
   const remainingMs = getRemainingBudgetMs();
-  // Align with position stage caps (~50s): synthesis often failed when capped at 28s and Prime's
-  // default max_tokens (700) truncated multi-field JSON cruxes.
-  const timeoutMs = Math.max(2000, Math.min(remainingMs - 150, input.debate_config.fast_mode ? 8000 : 52000));
+  const totalBudgetMs = input.debate_config.time_budget_ms || 60000;
+  // Allow long synthesis when wall budget is large; still bounded to avoid runaway calls.
+  const synthesisMaxCap = Math.min(
+    10_800_000,
+    Math.max(120_000, Math.floor(totalBudgetMs * 0.38))
+  );
+  const envCap = Number(process.env.SYNTHESIS_TIMEOUT_MS ?? "");
+  const defaultCapMs = input.debate_config.fast_mode ? 8000 : Math.min(180_000, synthesisMaxCap);
+  const synthesisCapMs = Number.isFinite(envCap) && envCap >= 3000
+    ? Math.min(envCap, synthesisMaxCap)
+    : Math.min(defaultCapMs, synthesisMaxCap);
+  const timeoutMs = Math.max(2000, Math.min(remainingMs - 150, synthesisCapMs));
   if (remainingMs < 800 || timeoutMs < 1800) {
     trace.errors.push(
       `Budget exhausted before synthesis stage (${remainingMs}ms remaining, synthesis timeout budget ${timeoutMs}ms)`
@@ -1833,7 +2180,13 @@ async function generateSynthesis(
 
   const lockTemp = input.debate_config.model_run_lock?.temperature ?? 0.7;
   const jsonTemperature = provider.name === "prime_intellect" ? 0.25 : lockTemp;
-  const primeSynthesisMaxTokens = 1800;
+  const envSynTok = Number(process.env.PRIME_INTELLECT_SYNTHESIS_MAX_TOKENS ?? "");
+  const primeSynthesisMaxTokens =
+    provider.name === "prime_intellect"
+      ? Number.isFinite(envSynTok) && envSynTok >= 512
+        ? Math.min(Math.floor(envSynTok), 32_000)
+        : 4096
+      : undefined;
 
   const runSynthesisJson = async (
     prompt: string,
@@ -1841,6 +2194,9 @@ async function generateSynthesis(
     temperature: number,
     maxTokens?: number
   ): Promise<Synthesis | null> => {
+    const usePrimeJsonObject =
+      provider.name === "prime_intellect" &&
+      (process.env.PRIME_INTELLECT_SYNTHESIS_USE_JSON_SCHEMA ?? "").trim().toLowerCase() !== "true";
     const response = await provider.generateJSON({
       system: systemPrompt,
       user: prompt,
@@ -1848,7 +2204,8 @@ async function generateSynthesis(
       model: modelName,
       temperature,
       ...(maxTokens !== undefined ? { max_tokens: maxTokens } : {}),
-      timeout_ms: callTimeoutMs
+      timeout_ms: callTimeoutMs,
+      ...(usePrimeJsonObject ? { json_object_only: true as const } : {})
     });
 
     const validation = await validateAndRepairSynthesis(response.json, {
@@ -1857,7 +2214,7 @@ async function generateSynthesis(
       systemPrompt,
       userPrompt: prompt,
       modelProvider: provider,
-      repairTimeoutMs: Math.min(70000, Math.max(10000, callTimeoutMs + 8000))
+      repairTimeoutMs: Math.min(240_000, Math.max(15_000, callTimeoutMs + 15_000))
     });
 
     if (validation.success && validation.result) {
@@ -1875,6 +2232,7 @@ async function generateSynthesis(
       temperature: number;
       timeout_ms: number;
       max_tokens?: number;
+      json_mode?: boolean;
     } = {
       system: systemPrompt,
       user: prompt,
@@ -1883,7 +2241,10 @@ async function generateSynthesis(
       timeout_ms: callTimeoutMs
     };
     if (provider.name === "prime_intellect") {
-      textOpts.max_tokens = 1200;
+      const tTok = Number(process.env.PRIME_INTELLECT_SYNTHESIS_TEXT_MAX_TOKENS ?? "");
+      textOpts.max_tokens =
+        Number.isFinite(tTok) && tTok >= 512 ? Math.min(Math.floor(tTok), 16_000) : 4096;
+      textOpts.json_mode = true;
     }
     const response = await provider.generateText(textOpts);
     let parsed: unknown;
@@ -1901,7 +2262,7 @@ async function generateSynthesis(
       systemPrompt,
       userPrompt: prompt,
       modelProvider: provider,
-      repairTimeoutMs: Math.min(70000, Math.max(10000, callTimeoutMs + 8000))
+      repairTimeoutMs: Math.min(240_000, Math.max(15_000, callTimeoutMs + 15_000))
     });
     if (repairResult.success && repairResult.result) {
       return repairResult.result;
@@ -1913,8 +2274,7 @@ async function generateSynthesis(
   try {
     // Use Structured Outputs if supported
     if (provider.supportsStructuredOutputs || provider.name === "stub") {
-      const maxTok =
-        provider.name === "prime_intellect" ? primeSynthesisMaxTokens : undefined;
+      const maxTok = primeSynthesisMaxTokens;
       let result = await runSynthesisJson(userPrompt, timeoutMs, jsonTemperature, maxTok);
       if (result) {
         return result;
@@ -1922,7 +2282,7 @@ async function generateSynthesis(
 
       // Prime: compact prompt + extra time — upstream often truncates at default token limits or times out on long context.
       if (provider.name === "prime_intellect") {
-        const extra = Math.min(20000, Math.max(8000, getRemainingBudgetMs() - 400));
+        const extra = Math.min(90_000, Math.max(12_000, getRemainingBudgetMs() - 400));
         const compactTimeout = Math.min(timeoutMs + extra, getRemainingBudgetMs() - 200);
         if (compactTimeout >= 4000) {
           const tinyPositions = positions.map((p) => ({
@@ -1939,12 +2299,20 @@ async function generateSynthesis(
             "Return JSON only with: common_ground[], cruxes[{hinge_id,description,which_evidence_would_move[],which_assumptions_drive[]}], recommended_next_questions[], decision_surface{if_assumption_A_then,if_assumption_not_A_then}, minimal_answer."
           ].join("\n");
           trace.errors.push("Synthesis: retrying with compact prompt after first attempt failed");
-          result = await runSynthesisJson(compactPrompt, compactTimeout, 0.2, 1400);
+          const compactMax =
+            provider.name === "prime_intellect"
+              ? Math.min(8192, primeSynthesisMaxTokens ?? 4096)
+              : 1400;
+          result = await runSynthesisJson(compactPrompt, compactTimeout, 0.2, compactMax);
           if (result) {
             return result;
           }
           trace.errors.push("Synthesis: retrying with text generation after JSON attempts failed");
-          const textResult = await runSynthesisText(compactPrompt, compactTimeout + 4000, 0.2);
+          const textResult = await runSynthesisText(
+            compactPrompt,
+            Math.min(compactTimeout + 12_000, getRemainingBudgetMs() - 200),
+            0.2
+          );
           if (textResult) {
             return textResult;
           }
@@ -1987,31 +2355,6 @@ async function generateSynthesis(
     return null;
   } catch (error) {
     trace.errors.push(`Synthesis model call failed: ${error instanceof Error ? error.message : String(error)}`);
-    if (shouldUseLocalFallback()) {
-      console.warn(
-        `[DEBATE_ENGINE] MODEL_FALLBACK synthesis fallback used (upstream model error). ` +
-          `Default is no degraded synthesis; set ALLOW_MODEL_FALLBACK=true only if you accept placeholders.`
-      );
-      return {
-        common_ground: ["Fallback common ground due to synthesis model failure."],
-        cruxes: [
-          {
-            hinge_id: "fallback_hinge_1",
-            description: "Fallback synthesis hinge",
-            which_evidence_would_move: [],
-            which_assumptions_drive: []
-          }
-        ],
-        recommended_next_questions: [
-          `For "${input.user_query}", what specific evidence threshold would change your preferred option?`
-        ],
-        decision_surface: {
-          if_assumption_A_then: "Proceed cautiously with assumption A.",
-          if_assumption_not_A_then: "Prefer conservative alternative when A is not true."
-        },
-        minimal_answer: "Fallback synthesis was used due to upstream model failure."
-      };
-    }
     return null;
   }
 }
@@ -2776,13 +3119,42 @@ function makeHotTakeDebateQuestions(
   ]);
 }
 
+function substantiveLabelForDegradedSynthesis(p: Position | undefined): string | null {
+  if (!p) return null;
+  const thesis = typeof p.thesis === "string" ? p.thesis.trim() : "";
+  if (thesis.length >= 12 && !textLooksLikeModelMetadataEcho(thesis)) {
+    return thesis.slice(0, 480);
+  }
+  for (const c of p.steelman?.key_claims ?? []) {
+    const tx = typeof c?.text === "string" ? c.text.trim() : "";
+    if (tx.length >= 16 && !textLooksLikeModelMetadataEcho(tx)) {
+      return tx.slice(0, 480);
+    }
+  }
+  const arg = typeof p.steelman?.argument_md === "string" ? p.steelman.argument_md.trim() : "";
+  if (arg.length >= 64 && !textLooksLikeModelMetadataEcho(arg)) {
+    return arg.slice(0, 480);
+  }
+  return null;
+}
+
 function buildDegradedSynthesis(userQuery: string, positions: Position[]): Synthesis {
-  const theses = positions
-    .slice(0, 2)
-    .map((p) => p.thesis?.trim())
-    .filter((t): t is string => typeof t === "string" && t.length > 0);
-  const first = theses[0] ?? "position one";
-  const second = theses[1] ?? "position two";
+  const q = userQuery.trim() || "this question";
+  const qShort = q.length > 140 ? `${q.slice(0, 137)}…` : q;
+  const firstLabel = substantiveLabelForDegradedSynthesis(positions[0]);
+  const secondLabel = substantiveLabelForDegradedSynthesis(positions[1]);
+  const thesis0 = positions[0]?.thesis?.trim() ?? "";
+  const thesis1 = positions[1]?.thesis?.trim() ?? "";
+  const first =
+    firstLabel ??
+    (thesis0.length >= 12 && !textLooksLikeModelMetadataEcho(thesis0)
+      ? thesis0.slice(0, 480)
+      : `the most favorable reading of "${qShort}" supported by the stated evidence`);
+  const second =
+    secondLabel ??
+    (thesis1.length >= 12 && !textLooksLikeModelMetadataEcho(thesis1)
+      ? thesis1.slice(0, 480)
+      : `the strongest skeptical constraints on "${qShort}" before acting`);
   return {
     common_ground: [
       "The decision depends on assumptions and evidence quality.",
@@ -2802,10 +3174,11 @@ function buildDegradedSynthesis(userQuery: string, positions: Position[]): Synth
     ],
     decision_surface: {
       if_assumption_A_then: `If assumptions behind "${first}" hold, prioritize that option with monitoring.`,
-      if_assumption_not_A_then: `If those assumptions fail, shift toward "${second}" or a conservative fallback.`
+      if_assumption_not_A_then: `If those assumptions fail, shift toward "${second}" or a conservative alternate.`
     },
     minimal_answer:
-      `Interim synthesis: "${first}" and "${second}" are both plausible; final selection should follow whichever assumption is validated first.`
+      `Interim synthesis: "${first}" and "${second}" are both plausible; final selection should follow whichever assumption is validated first.`,
+    synthesis_provenance: "deterministic_degraded"
   };
 }
 

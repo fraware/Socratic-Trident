@@ -5,6 +5,7 @@
   "type": "module",
   "main": "./dist/server.js",
   "scripts": {
+    "predev": "node ../../scripts/ensure-debate-engine-dist.mjs",
     "dev": "tsx watch src/server.ts",
     "build": "npx tsc -p tsconfig.json",
     "start": "node dist/server.js",

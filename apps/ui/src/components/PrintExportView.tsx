@@ -265,11 +265,11 @@ function PrintContent({
         </div>
       </section>
 
-      {/* Decision Support Section */}
+      {/* Decision support (aligned with results panel / export HTML) */}
       {decisionSupport?.options?.length ? (
         <section className="mb-8">
           <h2 className="text-xl font-bold border-b border-gray-300 pb-2 mb-4">
-            Decision Support
+            Decision support
           </h2>
           <p className="text-sm text-gray-600 mb-4">
             Deterministic option ranking with explicit upside/downside trade-offs and confidence bounds.

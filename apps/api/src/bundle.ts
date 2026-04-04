@@ -6,16 +6,28 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { recomputeBundleCommitment, formatHashString } from "@trident/verifier";
 import { DEFAULT_MODEL_PROVIDER, resolveDefaultModelName } from "@trident/model-providers";
-import {
-  runDebate,
-  summarizePositionFailures,
-  type DebateError,
-  type DebateInput
-} from "@trident/debate-engine";
+import { runDebate, type DebateError, type DebateInput } from "@trident/debate-engine";
 import { metricsStore } from "./metrics.js";
 import { buildEvidencePack, flattenEvidencePack, type EvidencePack, type EvidenceRef } from "@trident/evidence-pack";
 import { judgeDebateOutput, type JudgeInput, type JudgeResult } from "@trident/judge";
 import type { Bundle } from "@trident/verifier";
+
+/**
+ * Same shape as debate-engine `summarizePositionFailures` (kept local so API dev works when
+ * `packages/debate-engine/dist` is missing or stale — `main` points at dist).
+ */
+function summarizePositionFailuresFromTrace(
+  trace: NonNullable<DebateError["trace"]>,
+  max = 12
+): Array<{ class: string; stage: string; stance?: string; message_key: string }> {
+  const rows = trace.position_failures ?? [];
+  return rows.slice(-max).map((e) => ({
+    class: e.class,
+    stage: e.stage,
+    stance: e.stance,
+    message_key: e.message_key
+  }));
+}
 
 /** Contract shape for a single vulnerability (bundle schema). */
 interface VulnerabilityItem {
@@ -276,7 +288,12 @@ export async function generateDebateOutput(
         : Number(
             process.env.DEBATE_TIME_BUDGET_MS ||
               (provider === "prime_intellect"
-                ? String(Math.max(540_000, numStances * 165_000 + 120_000))
+                ? String(
+                    Math.max(
+                      1_800_000,
+                      numStances * 550_000 + 450_000
+                    )
+                  )
                 : "60000")
           ),
       evidence_strictness: evidenceStrictness,
@@ -313,7 +330,7 @@ export async function generateDebateOutput(
       metricsStore.recordSemanticError("INSUFFICIENT_POSITIONS");
       const traceSummary =
         debErr.trace_summary ??
-        (debErr.trace ? summarizePositionFailures(debErr.trace) : []);
+        (debErr.trace ? summarizePositionFailuresFromTrace(debErr.trace) : []);
       throw {
         code: "INSUFFICIENT_POSITIONS" as const,
         message:

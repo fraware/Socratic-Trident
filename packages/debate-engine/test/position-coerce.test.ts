@@ -144,6 +144,71 @@ describe("coercePositionPayloadForValidation", () => {
     expect(validatePositionSchema(coerced).valid).toBe(true);
   });
 
+  it("fills key_claims when the model only returns text (or alternate keys)", () => {
+    const loose = {
+      stance_id: "p",
+      stance: "PROPONENT",
+      model_ref: { provider: "x", model: "m" },
+      thesis: "This is a substantive thesis line here.",
+      steelman: {
+        argument_md: "A long enough argument body for substance checks to pass without issue.",
+        key_claims: [{ text: "This claim has enough characters to satisfy substance rules." }],
+        best_supporting_evidence: []
+      },
+      vulnerabilities: {
+        best_counterarguments: [],
+        disconfirming_evidence_needed: [],
+        known_failure_modes: []
+      },
+      evidence: [],
+      confidence: { overall: 3, calibration_note: "ok" },
+      safety: { policy_flags: [] }
+    };
+    const coerced = coercePositionPayloadForValidation(loose, {
+      stance: "PROPONENT",
+      provider: "prime_intellect",
+      model: "m"
+    }) as {
+      steelman: { key_claims: Array<{ claim_id: string; type: string; supported_by: string[] }> };
+    };
+    expect(coerced.steelman.key_claims[0]?.claim_id).toBe("claim_1");
+    expect(coerced.steelman.key_claims[0]?.type).toBe("factual");
+    expect(coerced.steelman.key_claims[0]?.supported_by).toEqual([]);
+    const v = validatePositionSchema(coerced);
+    expect(v.valid).toBe(true);
+  });
+
+  it("coerces numeric-key object key_claims into an array", () => {
+    const loose = {
+      stance_id: "p",
+      stance: "PROPONENT",
+      model_ref: { provider: "x", model: "m" },
+      thesis: "This is a substantive thesis line here.",
+      steelman: {
+        argument_md: "A long enough argument body for substance checks to pass without issue.",
+        key_claims: {
+          "0": { statement: "This claim has enough characters to satisfy substance rules." }
+        } as unknown,
+        best_supporting_evidence: []
+      },
+      vulnerabilities: {
+        best_counterarguments: [],
+        disconfirming_evidence_needed: [],
+        known_failure_modes: []
+      },
+      evidence: [],
+      confidence: { overall: 3, calibration_note: "ok" },
+      safety: { policy_flags: [] }
+    };
+    const coerced = coercePositionPayloadForValidation(loose, {
+      stance: "PROPONENT",
+      provider: "prime_intellect",
+      model: "m"
+    });
+    expect(Array.isArray((coerced as { steelman: { key_claims: unknown } }).steelman.key_claims)).toBe(true);
+    expect(validatePositionSchema(coerced).valid).toBe(true);
+  });
+
   it("coerces best_supporting_evidence objects with evidence_id into string ids", () => {
     const loose = {
       stance_id: "p",

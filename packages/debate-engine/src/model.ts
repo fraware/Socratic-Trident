@@ -75,7 +75,10 @@ function generateMockResponse(options: ModelCallOptions): string {
         best_supporting_evidence: []
       },
       vulnerabilities: {
-        best_counterarguments: ["Mock counterargument"],
+        best_counterarguments: [
+          "Mock counterargument one with enough characters.",
+          "Mock counterargument two with enough characters."
+        ],
         disconfirming_evidence_needed: ["Mock evidence"],
         known_failure_modes: ["Mock failure mode"]
       },
@@ -114,7 +117,10 @@ function generateMockResponse(options: ModelCallOptions): string {
         best_supporting_evidence: []
       },
       vulnerabilities: {
-        best_counterarguments: ["Mock counterargument"],
+        best_counterarguments: [
+          "Mock devil counterargument one with enough characters.",
+          "Mock devil counterargument two with enough characters."
+        ],
         disconfirming_evidence_needed: ["Mock evidence"],
         known_failure_modes: ["Mock failure mode"]
       },

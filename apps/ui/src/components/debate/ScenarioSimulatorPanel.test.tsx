@@ -35,7 +35,9 @@ describe("ScenarioSimulatorPanel", () => {
 
   it("switches active toggle when clicked", () => {
     render(<ScenarioSimulatorPanel simulationModel={model} />);
+    expect(screen.getByText("Assumptions")).toBeInTheDocument();
+    expect(screen.getByText("Cruxes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Assumption A/i }));
-    expect(screen.getByText(/Applied: off/i)).toBeInTheDocument();
+    expect(screen.getByText(/Scenario:\s*Baseline \(not applied\)/i)).toBeInTheDocument();
   });
 });

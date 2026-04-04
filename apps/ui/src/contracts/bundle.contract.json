@@ -490,21 +490,14 @@
           }
         },
         "vulnerabilities": {
-          "oneOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          ]
+          "type": "array",
+          "description": "List of string bullets or structured vulnerability objects.",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "object", "additionalProperties": true }
+            ]
+          }
         },
         "what_would_change_mind": {
           "type": "array",
@@ -717,6 +710,11 @@
           "type": "object",
           "description": "Synthesis metadata",
           "additionalProperties": true
+        },
+        "synthesis_provenance": {
+          "type": "string",
+          "description": "model = LLM synthesis; deterministic_degraded = fallback assembly",
+          "enum": ["model", "deterministic_degraded"]
         }
       }
     },

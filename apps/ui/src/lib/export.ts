@@ -16,6 +16,7 @@ import type {
   DecisionSupport,
 } from "./types";
 import { getCruxDisplayText } from "./synthesisCrux";
+import { getPositionsFromBundle } from "./debateResultsViewModel";
 import { UI_EXPECTED_VERSIONS } from "./config";
 import { getLastVersionHeaders } from "./api";
 import type { FullVerificationResult } from "./verifier-shim";
@@ -222,7 +223,7 @@ export function generatePlainText(
   receipt: CommitReceipt,
   exportTimestamp?: string
 ): string {
-  const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
+  const positions = getPositionsFromBundle(bundle);
   const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
   const decisionSupport = bundle.debate?.debate_output?.decision_support as DecisionSupport | undefined;
   const bundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash;
@@ -322,7 +323,7 @@ export function generateExportHtml(
   receipt: CommitReceipt,
   exportTimestamp?: string
 ): string {
-  const positions = bundle.debate?.debate_output?.positions || bundle.positions || [];
+  const positions = getPositionsFromBundle(bundle);
   const synthesis = bundle.debate?.debate_output?.synthesis || bundle.synthesis as Synthesis;
   const decisionSupport = bundle.debate?.debate_output?.decision_support as DecisionSupport | undefined;
   
@@ -465,7 +466,7 @@ export function generateExportHtml(
   }
 
   if (decisionSupport?.options?.length) {
-    html += `<section><h2>Decision Support</h2>`;
+    html += `<section><h2>Decision support</h2>`;
     html += `<div class="space-y-3">`;
     decisionSupport.options.forEach((option) => {
       html += `<article class="position">`;

@@ -378,7 +378,10 @@ describe("evidence discipline", () => {
           best_supporting_evidence: []
         },
         vulnerabilities: {
-          best_counterarguments: [],
+          best_counterarguments: [
+            "First counterargument with sufficient length for substance.",
+            "Second counterargument with sufficient length for substance."
+          ],
           disconfirming_evidence_needed: [],
           known_failure_modes: []
         },

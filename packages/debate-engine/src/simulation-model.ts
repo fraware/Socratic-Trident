@@ -8,6 +8,16 @@ function unique(values: string[]): string[] {
   return [...new Set(values.filter((v) => typeof v === "string" && v.length > 0))];
 }
 
+const ASSUMPTION_LABEL_MAX = 72;
+
+/** Short label for toggle UI; full text stays in `id` for graph matching and `description` when truncated. */
+function formatAssumptionLabel(assumptionId: string): string {
+  const t = assumptionId.replace(/_/g, " ").trim();
+  if (!t) return "Assumption";
+  if (t.length <= ASSUMPTION_LABEL_MAX) return t;
+  return `${t.slice(0, ASSUMPTION_LABEL_MAX - 1)}…`;
+}
+
 type SimulationModel = NonNullable<DebateOutput["simulation_model"]>;
 
 function buildBaseOptionOrdering(decisionSupport: NonNullable<DebateOutput["decision_support"]>) {
@@ -26,9 +36,10 @@ export function buildSimulationModel(input: {
   decisionSupport: NonNullable<DebateOutput["decision_support"]>;
 }): SimulationModel {
   const assumptions = unique(
-    input.positions.flatMap((p) =>
-      (p.steelman?.key_claims ?? []).flatMap((c) => c.assumptions ?? [])
-    )
+    input.positions
+      .flatMap((p) => (p.steelman?.key_claims ?? []).flatMap((c) => c.assumptions ?? []))
+      .map((s) => (typeof s === "string" ? s.trim() : ""))
+      .filter((s) => s.length > 0)
   ).slice(0, 24);
 
   const cruxes = (input.synthesis.cruxes ?? []).map((c, idx) => {
@@ -196,12 +207,16 @@ export function buildSimulationModel(input: {
   });
 
   return {
-    assumptions: assumptions.map((id) => ({
-      id,
-      label: id.replace(/_/g, " "),
-      default_state: "on",
-      confidence: 0.6,
-    })),
+    assumptions: assumptions.map((id) => {
+      const label = formatAssumptionLabel(id);
+      return {
+        id,
+        label,
+        ...(id.length > ASSUMPTION_LABEL_MAX ? { description: id } : {}),
+        default_state: "on" as const,
+        confidence: 0.6,
+      };
+    }),
     cruxes,
     dependency_edges,
     base_outcomes: {

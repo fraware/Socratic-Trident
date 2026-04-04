@@ -35,7 +35,7 @@ test.describe("Receipt Verification", () => {
   test("displays verification panel in not_verified state initially", async ({ page }) => {
     await gotoMockDebateWithResults(page);
     await expandVerificationPanel(page);
-    await expect(page.getByText("Not verified")).toBeVisible();
+    await expect(page.getByText("Not run yet")).toBeVisible();
   });
 
   test("fallback banner and verify flow with mock receipt (canonical verifier)", async ({ page }) => {

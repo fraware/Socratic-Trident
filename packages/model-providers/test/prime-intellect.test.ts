@@ -324,6 +324,93 @@ describe("PrimeIntellectProvider", () => {
     expect(result.json).toEqual({ truncated: true });
   });
 
+  it("json_object_only: parses JSON embedded in message.reasoning when content is null", async () => {
+    process.env.PRIME_INTELLECT_API_KEY = "test-key";
+    process.env.PRIME_INTELLECT_MAX_RETRIES = "0";
+    const provider = new PrimeIntellectProvider();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: null,
+                reasoning:
+                  "**Thinking**\n\nThe user wants JSON.\n\nFinal object:\n```json\n{\"from_reasoning\":42}\n```"
+              },
+              finish_reason: "stop"
+            }
+          ]
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const result = await provider.generateJSON({
+      system: "s",
+      user: "u",
+      schema: { type: "object", properties: { from_reasoning: { type: "number" } } },
+      model: "m",
+      json_object_only: true,
+      max_tokens: 200,
+      timeout_ms: 8000
+    });
+
+    expect(result.json).toEqual({ from_reasoning: 42 });
+  });
+
+  it("json_object_only: bumps max_tokens when content and reasoning are empty but finish_reason is length", async () => {
+    process.env.PRIME_INTELLECT_API_KEY = "test-key";
+    process.env.PRIME_INTELLECT_MAX_RETRIES = "0";
+    process.env.PRIME_INTELLECT_POSITION_TRUNCATION_RETRY_EXTRA_TOKENS = "100";
+    process.env.PRIME_INTELLECT_POSITION_TRUNCATION_RETRY_MAX_TOKENS = "99999";
+    process.env.PRIME_INTELLECT_EMPTY_CONTENT_MAX_BUMPS = "2";
+    const provider = new PrimeIntellectProvider();
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: { content: null, reasoning: null },
+                finish_reason: "length"
+              }
+            ]
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: { content: '{"after_bump":true}' },
+                finish_reason: "stop"
+              }
+            ]
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+    const result = await provider.generateJSON({
+      system: "s",
+      user: "u",
+      schema: { type: "object", properties: { after_bump: { type: "boolean" } } },
+      model: "m",
+      max_tokens: 50,
+      json_object_only: true,
+      timeout_ms: 8000
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondBody = JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string);
+    expect(secondBody.max_tokens).toBe(150);
+    expect(result.json).toEqual({ after_bump: true });
+  });
+
   it("json_object_only: surfaces refusal without parsing", async () => {
     process.env.PRIME_INTELLECT_API_KEY = "test-key";
     process.env.PRIME_INTELLECT_MAX_RETRIES = "0";

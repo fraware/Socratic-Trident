@@ -7,15 +7,15 @@ import {
   setE2eDebateScenario,
 } from "./test-utils";
 
-test.describe("Evidence Strength", () => {
-  test("renders panel and supports keyboard + drawer interactions", async ({ page }) => {
+test.describe("Evidence strength (removed from debate UI)", () => {
+  test("structured debate does not render evidence strength section", async ({ page }) => {
     if (isRealApiMode) test.skip();
 
     await page.goto("/");
     await ensureAppReady(page);
     await setE2eDebateScenario(page, "default");
 
-    await page.locator("textarea#query").fill("Evidence strength e2e");
+    await page.locator("textarea#query").fill("Evidence strength removed e2e");
     await page.getByRole("button", { name: /create session/i }).click();
     await expect(page).toHaveURL(/\/s\/[^/]+\/inquiry/, { timeout: getTimeout(10000) });
     await completeInquiryWizard(page);
@@ -26,31 +26,20 @@ test.describe("Evidence Strength", () => {
       await runDebateButton.click();
     }
 
-    const panel = page.locator("#results-evidence-strength");
-    await expect(panel).toBeVisible({ timeout: getTimeout(30000) });
-    await expect(panel.getByText("Evidence strength")).toBeVisible();
-
-    const tableRegion = panel.getByRole("region", { name: /evidence diagnostics table/i });
-    await tableRegion.click();
-    await tableRegion.press("ArrowDown");
-    await tableRegion.press("Enter");
-
-    const drawerTitle = page.getByRole("heading", { name: /evidence diagnostic details/i });
-    await expect(drawerTitle).toBeVisible();
-    await expect(page.getByText(/Supporting evidence IDs/i)).toBeVisible();
-
-    await page.keyboard.press("Escape");
-    await expect(drawerTitle).not.toBeVisible();
+    await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({
+      timeout: getTimeout(30000),
+    });
+    await expect(page.locator("#results-evidence-strength")).toHaveCount(0);
   });
 
-  test("fails closed on malformed claim evidence diagnostics payload", async ({ page }) => {
+  test("malformed claim_evidence_diagnostics does not block debate results", async ({ page }) => {
     if (isRealApiMode) test.skip();
 
     await page.goto("/");
     await ensureAppReady(page);
     await setE2eDebateScenario(page, "claim_evidence_diagnostics_contract_mismatch");
 
-    await page.locator("textarea#query").fill("Evidence diagnostics mismatch");
+    await page.locator("textarea#query").fill("Diagnostics mismatch");
     await page.getByRole("button", { name: /create session/i }).click();
     await expect(page).toHaveURL(/\/s\/[^/]+\/inquiry/, { timeout: getTimeout(10000) });
     await completeInquiryWizard(page);
@@ -61,9 +50,10 @@ test.describe("Evidence Strength", () => {
       await runDebateButton.click();
     }
 
-    await expect(page.getByText("Contract Mismatch Detected")).toBeVisible({
+    await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({
       timeout: getTimeout(30000),
     });
-    await expect(page.locator("#results-evidence-strength")).not.toBeVisible();
+    await expect(page.getByText("Contract Mismatch Detected")).not.toBeVisible();
+    await expect(page.locator("#results-evidence-strength")).toHaveCount(0);
   });
 });

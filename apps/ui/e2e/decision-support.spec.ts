@@ -29,7 +29,7 @@ test.describe("Decision Support", () => {
     await expect(page.locator("#results-decision-support")).toBeVisible({
       timeout: getTimeout(30000),
     });
-    await expect(page.getByText("What should I do now?")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Decision support$/i })).toBeVisible();
     await expect(page.getByText(/Recommended/i)).toBeVisible();
   });
 

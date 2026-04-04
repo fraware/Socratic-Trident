@@ -88,6 +88,8 @@ export interface Synthesis {
     if_assumption_not_A_then: string;
   };
   minimal_answer: string;
+  /** Set by orchestrator: LLM path vs deterministic assembly when model synthesis fails. */
+  synthesis_provenance?: "model" | "deterministic_degraded";
 }
 
 /**
@@ -510,6 +512,7 @@ export interface DebateOutput {
     assumptions: Array<{
       id: string;
       label: string;
+      description?: string;
       default_state: "on" | "off";
       confidence: number; // 0..1
     }>;

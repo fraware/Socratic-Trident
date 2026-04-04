@@ -538,6 +538,31 @@ describe("PrimeIntellectProvider contract (mocked fetch)", () => {
       expect(JSON.parse(r.text)).toEqual({ thesis: "t" });
     });
 
+    it("uses message.reasoning when content is null (generateText)", async () => {
+      process.env.PRIME_INTELLECT_API_KEY = "k";
+      process.env.PRIME_INTELLECT_MAX_RETRIES = "0";
+      const provider = new PrimeIntellectProvider();
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        okJsonResponse({
+          choices: [
+            {
+              message: {
+                content: null,
+                reasoning: '{"via":"reasoning"}'
+              }
+            }
+          ]
+        })
+      );
+      const r = await provider.generateText({
+        system: "s",
+        user: "u",
+        model: "m",
+        timeout_ms: 5000
+      });
+      expect(JSON.parse(r.text)).toEqual({ via: "reasoning" });
+    });
+
     it("does not send max_tokens by default", async () => {
       process.env.PRIME_INTELLECT_API_KEY = "k";
       delete process.env.PRIME_INTELLECT_MAX_TOKENS;

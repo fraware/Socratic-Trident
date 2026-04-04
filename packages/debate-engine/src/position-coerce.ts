@@ -14,10 +14,44 @@ export type PositionCoercionIdentity = {
 const SOURCE_TYPES = new Set(["paper", "report", "dataset", "book", "article", "other"]);
 const CLAIM_TYPES = new Set(["factual", "causal", "normative", "forecast"]);
 const STRENGTHS = new Set(["high", "medium", "low"]);
-function coerceKeyClaim(raw: unknown): Record<string, unknown> {
-  if (!raw || typeof raw !== "object") {
+
+/** Models sometimes return `{ "0": {...}, "1": {...} }` instead of a JSON array. */
+function keyClaimsListFromModel(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) {
+    return raw;
+  }
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const o = raw as Record<string, unknown>;
+    const keys = Object.keys(o)
+      .filter((k) => /^\d+$/.test(k))
+      .sort((a, b) => Number(a) - Number(b));
+    if (keys.length > 0) {
+      return keys.map((k) => o[k]);
+    }
+  }
+  return [];
+}
+
+function normalizeKeyClaimEntry(raw: unknown): unknown {
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    if (t.startsWith("{")) {
+      try {
+        return JSON.parse(t) as unknown;
+      } catch {
+        return { text: raw };
+      }
+    }
+    return { text: raw };
+  }
+  return raw;
+}
+
+function coerceKeyClaim(raw: unknown, index: number): Record<string, unknown> {
+  const normalized = normalizeKeyClaimEntry(raw);
+  if (!normalized || typeof normalized !== "object" || Array.isArray(normalized)) {
     return {
-      claim_id: "claim_coerced",
+      claim_id: `claim_${index + 1}`,
       text: "",
       type: "factual",
       strength: "medium",
@@ -27,12 +61,25 @@ function coerceKeyClaim(raw: unknown): Record<string, unknown> {
       uncertainty_note: null
     };
   }
-  const c = raw as Record<string, unknown>;
+  const c = normalized as Record<string, unknown>;
+  let text = typeof c.text === "string" ? c.text : "";
+  if (!text.trim()) {
+    for (const alt of ["statement", "claim", "body", "description", "summary"] as const) {
+      const v = c[alt];
+      if (typeof v === "string" && v.trim()) {
+        text = v;
+        break;
+      }
+    }
+  }
   const typeStr = String(c.type ?? "").toLowerCase();
   const strStr = String(c.strength ?? "").toLowerCase();
+  const claimIdRaw = c.claim_id;
+  const claimId =
+    typeof claimIdRaw === "string" && claimIdRaw.trim().length > 0 ? claimIdRaw.trim() : `claim_${index + 1}`;
   return {
-    claim_id: typeof c.claim_id === "string" ? c.claim_id : "claim_coerced",
-    text: typeof c.text === "string" ? c.text : "",
+    claim_id: claimId,
+    text,
     type: CLAIM_TYPES.has(typeStr) ? typeStr : "factual",
     strength: STRENGTHS.has(strStr) ? strStr : "medium",
     supported_by: Array.isArray(c.supported_by)
@@ -184,8 +231,8 @@ export function coercePositionPayloadForValidation(
   if (typeof sm.argument_md !== "string") {
     sm.argument_md = typeof out.thesis === "string" ? out.thesis : "";
   }
-  const kc = Array.isArray(sm.key_claims) ? sm.key_claims : [];
-  sm.key_claims = kc.map((k) => coerceKeyClaim(k));
+  const kc = keyClaimsListFromModel(sm.key_claims);
+  sm.key_claims = kc.map((k, i) => coerceKeyClaim(k, i));
   if (!Array.isArray(sm.best_supporting_evidence)) {
     sm.best_supporting_evidence = [];
   } else {
@@ -219,6 +266,18 @@ export function coercePositionPayloadForValidation(
       v[key] = [];
     } else {
       v[key] = (v[key] as unknown[]).filter((x): x is string => typeof x === "string");
+    }
+  }
+  if (identity?.stance === "DEVILS_ADVOCATE") {
+    const minClaimChars = 16;
+    const claimTexts = (sm.key_claims as Array<Record<string, unknown>>)
+      .map((c) => (typeof c.text === "string" ? c.text.trim() : ""))
+      .filter((t) => t.length >= minClaimChars);
+    const bcArr = v.best_counterarguments as string[];
+    const bcWeak =
+      bcArr.length === 0 || bcArr.every((s) => s.trim().length < minClaimChars);
+    if (claimTexts.length >= 2 && bcWeak) {
+      v.best_counterarguments = claimTexts.slice(0, 2);
     }
   }
   out.vulnerabilities = v;

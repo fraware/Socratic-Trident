@@ -190,7 +190,14 @@ export const API_ENV_SCHEMA: EnvVarSchema[] = [
     type: "number",
     requiredIn: [],
     description:
-      "Wall-clock budget for runDebate (ms). When unset, bundle.ts uses max(540000, numStances*165000+120000) for prime_intellect, else 60000 (non-fast mode). Increase if you prefer longer waits over failing early."
+      "Wall-clock budget for runDebate (ms). When unset, bundle.ts uses max(1800000, numStances*550000+450000) for prime_intellect (~30m floor + stance scaling for slow GPT-5-class runs), else 60000 (non-fast mode). Override if you need tighter caps."
+  },
+  {
+    name: "SYNTHESIS_OVERRUN_ALLOWANCE_MS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "When wall budget is exhausted after positions but synthesis has not run, grant this many ms for synthesis only (default 240000, max 1800000). Prevents silent deterministic synthesis when DEBATE_TIME_BUDGET_MS is too low."
   },
   {
     name: "JUDGE_TIMEOUT_MS",
@@ -210,9 +217,23 @@ export const API_ENV_SCHEMA: EnvVarSchema[] = [
     name: "PRIME_INTELLECT_POSITION_TIMEOUT_MS",
     type: "number",
     requiredIn: [],
-    default: "180000",
+    default: "240000",
     description:
-      "Debate-engine per-position timeout (ms) for Prime Intellect structured generation (default 180000 when unset in engine). Logs: [DEBATE_ENGINE] Model call failed … timeout"
+      "Debate-engine per-position timeout (ms) for Prime Intellect structured generation (default 240000 when unset in engine). Logs: [DEBATE_ENGINE] Model call failed … timeout"
+  },
+  {
+    name: "DEBATE_POSITION_TIMEOUT_MS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Debate-engine per-position timeout (ms) for non-Prime providers (Anthropic/OpenAI). Default 120000 in engine when unset (was 50s hardcoded). Raise with DEBATE_TIME_BUDGET_MS for slow models."
+  },
+  {
+    name: "PRIME_INTELLECT_POSITION_REPAIR_TIMEOUT_MS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Debate-engine timeout (ms) for Prime schema-repair generateText during position validation (default: align with position call, floor 90s, cap 300s). Raise if INSUFFICIENT_POSITIONS traces show validation/repair timeouts."
   },
   {
     name: "PRIME_INTELLECT_POSITION_USE_JSON_SCHEMA",
@@ -234,6 +255,28 @@ export const API_ENV_SCHEMA: EnvVarSchema[] = [
     requiredIn: [],
     description:
       "Optional alternate Prime model id for one retry when primary position generateJSON fails (skipped on refusal). Empty/unset disables."
+  },
+  {
+    name: "PRIME_INTELLECT_DUAL_POSITIONS_BATCH",
+    type: "boolean",
+    requiredIn: [],
+    default: "true",
+    description:
+      "When true (default), default two-stance debates (PROPONENT+DEVILS_ADVOCATE) on Prime use one generateJSON envelope: optional working_notes + positions[2]. Improves reliability vs two sequential calls. Set false to force legacy per-stance calls."
+  },
+  {
+    name: "PRIME_INTELLECT_DUAL_POSITION_JSON_MAX_TOKENS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Max output tokens for the dual-position batch call (default: 2× PRIME_INTELLECT_POSITION_JSON_MAX_TOKENS, capped at 65536). Raise if batch responses truncate."
+  },
+  {
+    name: "PRIME_INTELLECT_DUAL_POSITION_TIMEOUT_MS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Wall timeout (ms) for the dual-position batch call when set and ≥5000; otherwise ~2× PRIME_INTELLECT_POSITION_TIMEOUT_MS capped by remaining debate generation budget."
   },
   {
     name: "PRIME_INTELLECT_REPAIR_MODEL",
@@ -275,7 +318,7 @@ export const API_ENV_SCHEMA: EnvVarSchema[] = [
     type: "boolean",
     requiredIn: [],
     description:
-      "Debate engine: set true to inject placeholder positions and degraded synthesis after model failure. Default (unset/false): no placeholders — runs fail until models succeed or you raise DEBATE_TIME_BUDGET_MS / timeouts. Logs when enabled: MODEL_FALLBACK …"
+      "Debate engine: set true to inject placeholder stance outputs when position generation fails. If stances succeed but synthesis fails, the engine still completes using deterministic synthesis from those stances (no flag). Logs when stance placeholders are used: MODEL_FALLBACK …"
   },
 
   // Optional API keys (reject dev markers in production)
@@ -334,6 +377,34 @@ export const API_ENV_SCHEMA: EnvVarSchema[] = [
     requiredIn: [],
     default: "120000",
     description: "Prime Intellect per-call timeout in ms"
+  },
+  {
+    name: "SYNTHESIS_TIMEOUT_MS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Debate synthesis generateJSON/text timeout cap in ms (default 180000 non–fast_mode, 8000 fast_mode). Capped by min(SYNTHESIS_TIMEOUT_MS, ~38% of DEBATE_TIME_BUDGET_MS, 10800000)."
+  },
+  {
+    name: "PRIME_INTELLECT_SYNTHESIS_MAX_TOKENS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Max output tokens for debate synthesis generateJSON on Prime (default 4096). Uses json_object mode with automatic truncation retry; increase if synthesis JSON is cut off (finish_reason=length)."
+  },
+  {
+    name: "PRIME_INTELLECT_SYNTHESIS_TEXT_MAX_TOKENS",
+    type: "number",
+    requiredIn: [],
+    description:
+      "Max output tokens for synthesis text fallback (json_mode) on Prime after structured attempts fail (default 4096)."
+  },
+  {
+    name: "PRIME_INTELLECT_SYNTHESIS_USE_JSON_SCHEMA",
+    type: "boolean",
+    requiredIn: [],
+    description:
+      "When true, Prime synthesis uses response_format json_schema instead of json_object (default false). json_object avoids empty/truncated schema responses on some gateways and enables token bump retry on length."
   },
   {
     name: "PRIME_INTELLECT_MAX_RETRIES",

@@ -18,6 +18,7 @@ import {
 } from "@trident/verifier/bundle-browser";
 import type { Bundle, Receipt, VerificationResult } from "@trident/verifier";
 import type { ResponseBundle, CommitReceipt } from "./types";
+import type { FullVerificationResult } from "./verifier-shim";
 
 // Re-export types for compatibility (matching verifier-shim interface)
 export type { FullVerificationResult, VerificationCheckResult } from "./verifier-shim";
@@ -222,6 +223,22 @@ function categorizeError(error: string): {
   };
 }
 
+function inclusionStatsFromReceiptProof(proof: unknown): { nodeCount: number; leafIndex?: number } {
+  if (!proof) {
+    return { nodeCount: 0 };
+  }
+  if (Array.isArray(proof)) {
+    return { nodeCount: proof.length };
+  }
+  if (typeof proof === "object" && proof !== null) {
+    const p = proof as { hashes?: unknown[]; leaf_index?: number };
+    const nodeCount = Array.isArray(p.hashes) ? p.hashes.length : 0;
+    const leafIndex = typeof p.leaf_index === "number" ? p.leaf_index : undefined;
+    return { nodeCount, leafIndex };
+  }
+  return { nodeCount: 0 };
+}
+
 /**
  * Convert verifier VerificationResult to UI-compatible format with detailed check information.
  * 
@@ -244,36 +261,7 @@ function convertResult(
   receipt: CommitReceipt,
   computedBundleHash: string | null,
   computedMerkleRoot: string | null
-): {
-  level: "none" | "partial" | "full";
-  success: boolean;
-  checks: Array<{
-    name: string;
-    passed: boolean;
-    message: string;
-    category: "bundle" | "signature" | "sth" | "inclusion" | "consistency" | "structural";
-  }>;
-  errors: string[];
-  verifierMode: "full";
-  bundleHash: {
-    computed: string | null;
-    claimed: string | null;
-    matched: boolean;
-  };
-  publisherSignature: {
-    present: boolean;
-    verified: boolean | null;
-  };
-  sthSignature: {
-    present: boolean;
-    verified: boolean | null;
-  };
-  inclusionProof: {
-    present: boolean;
-    verified: boolean | null;
-  };
-  timestamp: number;
-} {
+): FullVerificationResult {
   const claimedBundleHash = bundle.commitment?.bundle_hash || receipt.bundle_hash || null;
   const bundleHashMatched = computedBundleHash !== null && 
     computedBundleHash === claimedBundleHash;
@@ -330,6 +318,8 @@ function convertResult(
     e.toLowerCase().includes("inclusion proof") || e.toLowerCase().includes("ledger inclusion")
   );
 
+  const inclusionStats = inclusionStatsFromReceiptProof(receipt.inclusion_proof);
+
   return {
     level: verifierResult.ok ? "full" : "none",
     success: verifierResult.ok,
@@ -352,6 +342,8 @@ function convertResult(
     inclusionProof: {
       present: !!receipt.inclusion_proof,
       verified: hasInclusionError ? false : (verifierResult.ok ? true : null),
+      nodeCount: inclusionStats.nodeCount,
+      ...(inclusionStats.leafIndex !== undefined ? { leafIndex: inclusionStats.leafIndex } : {}),
     },
     timestamp: Date.now(),
   };
@@ -453,6 +445,7 @@ export async function verifyReceipt(
       inclusionProof: {
         present: false,
         verified: false,
+        nodeCount: 0,
       },
       timestamp: Date.now(),
     };

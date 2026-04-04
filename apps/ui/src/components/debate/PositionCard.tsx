@@ -1,7 +1,20 @@
-import { FileText, Target, HelpCircle, AlertCircle } from "lucide-react";
+import { useState } from "react";
+import { FileText, Target, HelpCircle, AlertCircle, ChevronDown } from "lucide-react";
 import type { Position, Claim, EvidenceItem } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+
+function pickTrimmed(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = v.trim();
+  return t.length > 0 ? t : undefined;
+}
+
+/** Above this length, the full case starts collapsed with a preview. */
+const ARGUMENT_COLLAPSE_THRESHOLD = 900;
+const ARGUMENT_PREVIEW_CHARS = 480;
 
 function severityBadgeProps(sev: string | undefined): {
   variant: "destructive" | "secondary" | "outline";
@@ -89,6 +102,45 @@ function ClaimItem({ claim, evidencePack, onEvidenceClick }: ClaimItemProps) {
   );
 }
 
+function PositionArgumentBlock({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const trimmed = text.trim();
+  if (trimmed.length <= ARGUMENT_COLLAPSE_THRESHOLD) {
+    return (
+      <div className="mb-4 max-w-prose">
+        <h4 className="text-sm font-semibold text-foreground mb-2">Full case</h4>
+        <p className="text-foreground text-sm leading-relaxed whitespace-pre-wrap">{trimmed}</p>
+      </div>
+    );
+  }
+  const preview =
+    trimmed.length > ARGUMENT_PREVIEW_CHARS
+      ? `${trimmed.slice(0, ARGUMENT_PREVIEW_CHARS).trimEnd()}…`
+      : trimmed;
+  return (
+    <div className="mb-4 max-w-prose">
+      <h4 className="text-sm font-semibold text-foreground mb-2">Full case</h4>
+      <p className="text-foreground text-sm leading-relaxed whitespace-pre-wrap">{preview}</p>
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" size="sm" className="mt-2 h-8 px-2 text-primary -ml-2" type="button">
+            <ChevronDown
+              className={cn("h-4 w-4 mr-1 transition-transform", open && "rotate-180")}
+              aria-hidden
+            />
+            {open ? "Show less" : "Expand full case"}
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <p className="text-foreground text-sm leading-relaxed whitespace-pre-wrap pt-3 border-t border-border/60 mt-3">
+            {trimmed}
+          </p>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  );
+}
+
 export interface PositionCardProps {
   position: Position;
   evidencePack: Record<string, EvidenceItem>;
@@ -101,6 +153,16 @@ export function PositionCard({ position, evidencePack, onEvidenceClick }: Positi
   const stanceLabel = String(stanceSource).replace(/_/g, " ");
   const claims = position.key_claims || position.claims || [];
   const vulnerabilities = position.vulnerabilities || position.what_would_change_mind || [];
+
+  const confidence = (position as { confidence?: { overall?: number; calibration_note?: string } })
+    .confidence;
+  const modelRef = (position as { model_ref?: { provider?: string; model?: string } }).model_ref;
+  const revisionNote = pickTrimmed(
+    (position as { revision_note?: unknown }).revision_note
+  );
+  const policyFlags = (position as { safety?: { policy_flags?: string[] } }).safety?.policy_flags?.filter(
+    (f): f is string => typeof f === "string" && f.trim().length > 0
+  );
 
   const stanceNorm = String(stanceSource);
   const isProponent =
@@ -131,7 +193,18 @@ export function PositionCard({ position, evidencePack, onEvidenceClick }: Positi
         )}
       </div>
 
-      {position.argument && <p className="text-foreground mb-4">{position.argument}</p>}
+      {typeof position.thesis === "string" && position.thesis.trim().length > 0 && (
+        <div className="mb-4 rounded-lg border border-border/80 bg-muted/20 px-3 py-2.5">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+            Thesis
+          </h4>
+          <p className="text-sm font-medium text-foreground leading-snug">{position.thesis.trim()}</p>
+        </div>
+      )}
+
+      {position.argument && position.argument.trim().length > 0 && (
+        <PositionArgumentBlock text={position.argument} />
+      )}
 
       {claims.length > 0 && (
         <div className="mb-4">
@@ -151,6 +224,44 @@ export function PositionCard({ position, evidencePack, onEvidenceClick }: Positi
           </ul>
         </div>
       )}
+
+      {revisionNote && (
+        <div className="mb-4 rounded-md border border-dashed border-border/80 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground">Revision note: </span>
+          {revisionNote}
+        </div>
+      )}
+
+      {confidence &&
+      (typeof confidence.overall === "number" ||
+        (typeof confidence.calibration_note === "string" && confidence.calibration_note.trim())) ? (
+        <div className="mb-4 rounded-md border border-border bg-card/60 px-3 py-2 text-xs">
+          <p className="font-semibold text-foreground mb-1">Model confidence</p>
+          {typeof confidence.overall === "number" ? (
+            <p className="text-muted-foreground tabular-nums">Overall: {confidence.overall} / 5</p>
+          ) : null}
+          {confidence.calibration_note?.trim() ? (
+            <p className="text-muted-foreground mt-1 leading-relaxed">{confidence.calibration_note.trim()}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {modelRef && (modelRef.provider || modelRef.model) ? (
+        <p className="mb-4 text-[11px] text-muted-foreground font-mono">
+          {[modelRef.provider, modelRef.model].filter(Boolean).join(" · ")}
+        </p>
+      ) : null}
+
+      {policyFlags && policyFlags.length > 0 ? (
+        <div className="mb-4 rounded-md border border-warning/30 bg-warning-muted/50 px-3 py-2 text-xs text-warning-foreground">
+          <p className="font-semibold mb-1">Safety flags</p>
+          <ul className="list-disc pl-4 space-y-0.5">
+            {policyFlags.map((f, i) => (
+              <li key={`${f}-${i}`}>{f}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {vulnerabilities.length > 0 && (
         <div className="mt-auto pt-4 border-t border-border/50">

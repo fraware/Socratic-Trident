@@ -4,13 +4,16 @@ import { mergeFollowUpQuestions } from "@/lib/synthesisMerge";
 import { getCruxDisplayText, getCruxStableKey } from "@/lib/synthesisCrux";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
-function synthesisLooksDegraded(s: Synthesis): boolean {
+/** Legacy bundles without synthesis_provenance: only flag obvious error phrases (not normal words like "fallback"). */
+function synthesisLooksDegradedLegacy(s: Synthesis): boolean {
   const blob = JSON.stringify(s).toLowerCase();
-  return (
-    blob.includes("fallback") ||
-    blob.includes("model failure") ||
-    blob.includes("upstream model")
-  );
+  return blob.includes("model failure") || blob.includes("upstream model");
+}
+
+function synthesisIsDegraded(s: Synthesis): boolean {
+  if (s.synthesis_provenance === "deterministic_degraded") return true;
+  if (s.synthesis_provenance === "model") return false;
+  return synthesisLooksDegradedLegacy(s);
 }
 
 export interface SynthesisSectionProps {
@@ -22,7 +25,7 @@ export function SynthesisSection({ synthesis }: SynthesisSectionProps) {
   const hasRecommendedOnly =
     (!synthesis.next_questions || synthesis.next_questions.length === 0) &&
     (synthesis.recommended_next_questions?.length ?? 0) > 0;
-  const degraded = synthesisLooksDegraded(synthesis);
+  const degraded = synthesisIsDegraded(synthesis);
 
   return (
     <div

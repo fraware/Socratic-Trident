@@ -3,7 +3,14 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { validatePositionSchema, validateSynthesisSchema } from "../src/validation.js";
+import Ajv from "ajv";
+import addFormats from "ajv-formats";
+import {
+  dualDebatePositionsSchema,
+  validatePositionSchema,
+  validatePositionSchemaAndSubstance,
+  validateSynthesisSchema
+} from "../src/validation.js";
 import { validateAndRepairPosition, validateAndRepairSynthesis } from "../src/repair.js";
 import type { Position, Synthesis } from "../src/types.js";
 
@@ -65,6 +72,497 @@ describe("validation", () => {
     });
   });
 
+  describe("validatePositionSchemaAndSubstance", () => {
+    it("accepts schema-valid position with enough thesis and argument", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "This is a real thesis line.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(true);
+    });
+
+    it("rejects thesis that echoes model/provider metadata", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "This position summarizes the original model metadata for traceability.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes("metadata") || e.includes("provider"))).toBe(true);
+    });
+
+    it("rejects key_claim that only restates provider/model metadata", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "A substantive thesis about the user question here.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_meta",
+              text: "The provider is openai, and the model is socratic-trident.",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes("key_claims"))).toBe(true);
+    });
+
+    it("rejects hollow thesis even when schema passes", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "   ",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes("thesis"))).toBe(true);
+    });
+
+    it("rejects short argument and short claims together", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "Long enough thesis text.",
+        steelman: {
+          argument_md: "short",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "tiny",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes("argument_md") || e.includes("key_claim"))).toBe(true);
+    });
+
+    it("rejects empty key_claims", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "Long enough thesis text here.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes("key_claims"))).toBe(true);
+    });
+
+    it("coerces partial key_claims then accepts (normalized returned)", () => {
+      const loose = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "Long enough thesis text here.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [{ text: "Supporting claim text here ok" }],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(loose, {
+        stance: "PROPONENT",
+        provider: "prime_intellect",
+        model: "m"
+      });
+      expect(r.valid).toBe(true);
+      expect(r.normalized?.steelman.key_claims[0]?.claim_id).toBeDefined();
+      expect(r.normalized?.steelman.key_claims[0]?.supported_by).toEqual([]);
+    });
+
+    it("rejects thesis that is the stance label", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "DEVILS_ADVOCATE",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "DEVILS_ADVOCATE",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [
+            "First substantive counterargument against the proponent line.",
+            "Second substantive counterargument with enough length here."
+          ],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes("stance label"))).toBe(true);
+    });
+
+    it("rejects meta-refusal thesis that looks substantive by length", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "PROPONENT",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "The submission lacks a stated thesis or argument to evaluate here.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes("meta-refusal"))).toBe(true);
+    });
+
+    it("rejects DEVILS_ADVOCATE with too few substantive counterarguments", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "DEVILS_ADVOCATE",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "A real opposing thesis that is long enough.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: ["too short", "also tiny"],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes("best_counterarguments"))).toBe(true);
+    });
+
+    it("accepts DEVILS_ADVOCATE with one long counterargument", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "DEVILS_ADVOCATE",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "A real opposing thesis that is long enough.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [
+            "Single detailed counterargument that meets the forty-eight character minimum length."
+          ],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(true);
+    });
+
+    it("accepts DEVILS_ADVOCATE with two substantive key_claims despite thin best_counterarguments", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "DEVILS_ADVOCATE",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "A real opposing thesis that is long enough.",
+        steelman: {
+          argument_md: "Short arg.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "First opposing claim with enough characters.",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            },
+            {
+              claim_id: "c_002",
+              text: "Second opposing claim with enough characters.",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: ["x", "y"],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(true);
+    });
+
+    it("accepts DEVILS_ADVOCATE with one claim and long argument_md despite thin best_counterarguments", () => {
+      const longArg =
+        "A sufficiently long devil's advocate steelman that develops the opposing line without relying on best_counterarguments bullets.";
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "DEVILS_ADVOCATE",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "A real opposing thesis that is long enough.",
+        steelman: {
+          argument_md: longArg,
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(true);
+    });
+
+    it("accepts DEVILS_ADVOCATE with two medium counterarguments", () => {
+      const position: Position = {
+        stance_id: "stance_001",
+        stance: "DEVILS_ADVOCATE",
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "A real opposing thesis that is long enough.",
+        steelman: {
+          argument_md: "A long enough argument body for substance checks to pass.",
+          key_claims: [
+            {
+              claim_id: "c_001",
+              text: "Supporting claim text here",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: [
+            "First counterarg sixteen",
+            "Second counterarg sixteen"
+          ],
+          disconfirming_evidence_needed: [],
+          known_failure_modes: []
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "ok" },
+        safety: { policy_flags: [] }
+      };
+      const r = validatePositionSchemaAndSubstance(position);
+      expect(r.valid).toBe(true);
+    });
+  });
+
   describe("validateSynthesisSchema", () => {
     it("validates valid synthesis", () => {
       const synthesis: Synthesis = {
@@ -90,6 +588,30 @@ describe("validation", () => {
       expect(result.errors).toHaveLength(0);
     });
 
+    it("allows optional synthesis_provenance on valid synthesis (orchestrator metadata)", () => {
+      const synthesis = {
+        common_ground: ["Common point 1"],
+        cruxes: [
+          {
+            hinge_id: "h_001",
+            description: "Test hinge",
+            which_evidence_would_move: [],
+            which_assumptions_drive: []
+          }
+        ],
+        recommended_next_questions: ["Question 1"],
+        decision_surface: {
+          if_assumption_A_then: "Then A",
+          if_assumption_not_A_then: "Then not A"
+        },
+        minimal_answer: "Minimal answer",
+        synthesis_provenance: "deterministic_degraded" as const
+      };
+
+      const result = validateSynthesisSchema(synthesis);
+      expect(result.valid).toBe(true);
+    });
+
     it("rejects invalid synthesis", () => {
       const invalid = {
         common_ground: []
@@ -99,6 +621,24 @@ describe("validation", () => {
       const result = validateSynthesisSchema(invalid);
       expect(result.valid).toBe(false);
       expect(result.errors.length).toBeGreaterThan(0);
+    });
+
+    it("coerces near-valid synthesis missing nested crux arrays", () => {
+      const partial = {
+        minimal_answer: "Positions disagree on how much evidence is needed before acting.",
+        common_ground: ["Both sides cite the same underlying facts"],
+        cruxes: [{ hinge_id: "h1", description: "Burden of proof and scope" }],
+        recommended_next_questions: ["What single study would flip the call?"],
+        decision_surface: {
+          if_assumption_A_then: "Proceed with the proponent path",
+          if_assumption_not_A_then: "Hold for more evidence"
+        }
+      };
+
+      const result = validateSynthesisSchema(partial);
+      expect(result.valid).toBe(true);
+      expect(result.synthesis?.cruxes[0]?.which_evidence_would_move?.length).toBeGreaterThan(0);
+      expect(result.synthesis?.cruxes[0]?.which_assumptions_drive?.length).toBeGreaterThan(0);
     });
   });
 
@@ -139,6 +679,52 @@ describe("validation", () => {
 
       // Should attempt repair (may succeed or fail depending on stub)
       expect(result.repairAttempts).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  describe("dualDebatePositionsSchema", () => {
+    it("accepts working_notes plus two schema-valid positions", () => {
+      const ajvLocal = new Ajv({ allErrors: true, strict: false });
+      addFormats(ajvLocal);
+      const validate = ajvLocal.compile(dualDebatePositionsSchema);
+
+      const basePosition = (stance: "PROPONENT" | "DEVILS_ADVOCATE", sid: string): Position => ({
+        stance_id: sid,
+        stance,
+        model_ref: { provider: "test", model: "test-model" },
+        thesis: "Test thesis long enough for substance checks downstream.",
+        steelman: {
+          argument_md: "Test argument with enough body for downstream substance checks.",
+          key_claims: [
+            {
+              claim_id: `${sid}_c1`,
+              text: "Test claim text here.",
+              type: "factual",
+              strength: "medium",
+              supported_by: [],
+              attacked_by: [],
+              assumptions: []
+            }
+          ],
+          best_supporting_evidence: []
+        },
+        vulnerabilities: {
+          best_counterarguments: ["Counter one with enough characters.", "Counter two with enough characters."],
+          disconfirming_evidence_needed: ["Evidence gap"],
+          known_failure_modes: ["Failure mode"]
+        },
+        evidence: [],
+        confidence: { overall: 3, calibration_note: "Test note" },
+        safety: { policy_flags: [] }
+      });
+
+      const envelope = {
+        working_notes: "Planning only — not shown in UI.",
+        positions: [basePosition("PROPONENT", "pro_1"), basePosition("DEVILS_ADVOCATE", "da_1")]
+      };
+      if (!validate(envelope)) {
+        throw new Error(`dual schema: ${JSON.stringify(validate.errors, null, 2)}`);
+      }
     });
   });
 });

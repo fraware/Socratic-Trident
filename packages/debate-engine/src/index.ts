@@ -5,7 +5,10 @@
 export { runDebate, type OrchestratorResult } from "./orchestrator.js";
 export {
   validatePositionSchema,
+  validatePositionSchemaAndSubstance,
+  getPositionSubstanceErrors,
   validateSynthesisSchema,
+  coerceSynthesisPayload,
   validateCritiqueSchema,
   type ValidationResult
 } from "./validation.js";

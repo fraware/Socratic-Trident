@@ -115,7 +115,7 @@ function getCategoryIcon(category: VerificationCheckResult["category"]) {
 function StatusPill({ status }: { status: VerificationStatus }) {
   const config = {
     not_verified: {
-      label: "Not verified",
+      label: "Not run yet",
       icon: ShieldOff,
       className: "bg-muted text-muted-foreground",
     },

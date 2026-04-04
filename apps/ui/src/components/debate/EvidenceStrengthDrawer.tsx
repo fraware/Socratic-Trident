@@ -31,6 +31,14 @@ export function EvidenceStrengthDrawer({
         </DialogHeader>
         {!diagnostic ? null : (
           <div className="space-y-4">
+            {diagnostic.claim_text ? (
+              <div className="rounded-lg border border-border bg-muted/30 p-3">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                  Claim (from argument graph)
+                </p>
+                <p className="text-sm text-foreground leading-relaxed">{diagnostic.claim_text}</p>
+              </div>
+            ) : null}
             <div className="grid sm:grid-cols-2 gap-3 text-sm">
               <div className="rounded border border-border p-3">
                 <p className="text-muted-foreground">Source quality</p>

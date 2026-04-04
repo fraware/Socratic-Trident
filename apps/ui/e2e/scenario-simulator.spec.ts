@@ -7,8 +7,8 @@ import {
   setE2eDebateScenario,
 } from "./test-utils";
 
-test.describe("Scenario Simulator", () => {
-  test("renders simulator panel and supports toggle interactions", async ({ page }) => {
+test.describe("Scenario simulator (removed from debate UI)", () => {
+  test("structured debate does not render scenario simulator panel", async ({ page }) => {
     if (isRealApiMode) test.skip();
 
     await page.goto("/");
@@ -26,14 +26,13 @@ test.describe("Scenario Simulator", () => {
       await runDebateButton.click();
     }
 
-    const panel = page.locator("#results-scenario-simulator");
-    await expect(panel).toBeVisible({ timeout: getTimeout(30000) });
-    await expect(panel.getByText("Scenario simulator")).toBeVisible();
-    await panel.getByRole("button", { name: /Replication holds/i }).click();
-    await expect(panel.getByText(/Recommendation rank changes/i)).toBeVisible();
+    await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({
+      timeout: getTimeout(30000),
+    });
+    await expect(page.locator("#results-scenario-simulator")).toHaveCount(0);
   });
 
-  test("fails closed on malformed scenario simulator payload", async ({ page }) => {
+  test("malformed scenario payload does not block debate results", async ({ page }) => {
     if (isRealApiMode) test.skip();
 
     await page.goto("/");
@@ -51,9 +50,10 @@ test.describe("Scenario Simulator", () => {
       await runDebateButton.click();
     }
 
-    await expect(page.getByText("Contract Mismatch Detected")).toBeVisible({
+    await expect(page.locator("[data-testid='position-card']").first()).toBeVisible({
       timeout: getTimeout(30000),
     });
-    await expect(page.locator("#results-scenario-simulator")).not.toBeVisible();
+    await expect(page.getByText("Contract Mismatch Detected")).not.toBeVisible();
+    await expect(page.locator("#results-scenario-simulator")).toHaveCount(0);
   });
 });

@@ -23,14 +23,11 @@ import { WarningsBanner } from "@/components/debate/WarningsBanner";
 import { ResultsSectionNav } from "@/components/debate/ResultsSectionNav";
 import { DebateResultsSection } from "@/components/debate/DebateResultsSection";
 import { DecisionSupportPanel } from "@/components/debate/DecisionSupportPanel";
-import { EvidenceStrengthPanel } from "@/components/debate/EvidenceStrengthPanel";
-import { ScenarioSimulatorPanel } from "@/components/debate/ScenarioSimulatorPanel";
 import { DebugPanel } from "@/components/DebugPanel";
 import { ENABLE_DEBUG_PANEL } from "@/lib/config";
 import { ShareControls } from "@/components/ShareControls";
 import { PrintExportView } from "@/components/PrintExportView";
 import { ArgumentGraphView } from "@/components/ArgumentGraphView";
-import { TournamentPanel } from "@/components/TournamentPanel";
 import { RoundTimelineView } from "@/components/RoundTimelineView";
 import { CompatibilityBanner, CompatibilityBlock } from "@/components/CompatibilityBanner";
 import { Button } from "@/components/ui/button";
@@ -61,10 +58,8 @@ import {
 import {
   validateDebateResponse,
   validateEvidenceStrictFailContract,
-  validateTournamentContract,
   validateDecisionSupportContract,
   validateClaimEvidenceDiagnosticsContract,
-  validateScenarioSimulatorContract,
   type ContractValidationError,
 } from "@/lib/validation";
 import { ContractMismatchPanel } from "@/components/ContractMismatchPanel";
@@ -228,6 +223,34 @@ function EvidenceViolationsPanel({
 // ============================================
 // Main Debate Page
 // ============================================
+
+function receiptVerificationSummary(result: FullVerificationResult | null): {
+  line: string;
+  lineClassName: string;
+} {
+  if (!result) {
+    return {
+      line: "In-browser verification not run yet (optional).",
+      lineClassName: "text-muted-foreground",
+    };
+  }
+  if (result.success && result.level === "full") {
+    return {
+      line: "In-browser verification: full pass.",
+      lineClassName: "text-pro font-medium",
+    };
+  }
+  if (result.success) {
+    return {
+      line: "In-browser verification: partial pass.",
+      lineClassName: "text-amber-800 dark:text-amber-200 font-medium",
+    };
+  }
+  return {
+    line: "In-browser verification failed — see the Verification section below.",
+    lineClassName: "text-destructive font-medium",
+  };
+}
 
 export default function DebatePage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -488,17 +511,6 @@ export default function DebatePage() {
         return;
       }
 
-      // Validate tournament payload strictly (fail-closed for dev/staging regression visibility).
-      const tournamentValidation = validateTournamentContract(response.bundle);
-      if (!tournamentValidation.valid) {
-        setContractErrors(tournamentValidation.errors);
-        setContractSchemaId(tournamentValidation.schemaId);
-        setContractRawData(response);
-        setHasRun(true);
-        logResponse(200, "Tournament contract mismatch detected", getLastVersionHeaders() || undefined);
-        return;
-      }
-
       const decisionSupportValidation = validateDecisionSupportContract(response.bundle);
       if (!decisionSupportValidation.valid) {
         setContractErrors(decisionSupportValidation.errors);
@@ -506,32 +518,6 @@ export default function DebatePage() {
         setContractRawData(response);
         setHasRun(true);
         logResponse(200, "Decision support contract mismatch detected", getLastVersionHeaders() || undefined);
-        return;
-      }
-
-      const claimEvidenceDiagnosticsValidation = validateClaimEvidenceDiagnosticsContract(
-        response.bundle
-      );
-      if (!claimEvidenceDiagnosticsValidation.valid) {
-        setContractErrors(claimEvidenceDiagnosticsValidation.errors);
-        setContractSchemaId(claimEvidenceDiagnosticsValidation.schemaId);
-        setContractRawData(response);
-        setHasRun(true);
-        logResponse(
-          200,
-          "Claim evidence diagnostics contract mismatch detected",
-          getLastVersionHeaders() || undefined
-        );
-        return;
-      }
-
-      const scenarioSimulatorValidation = validateScenarioSimulatorContract(response.bundle);
-      if (!scenarioSimulatorValidation.valid) {
-        setContractErrors(scenarioSimulatorValidation.errors);
-        setContractSchemaId(scenarioSimulatorValidation.schemaId);
-        setContractRawData(response);
-        setHasRun(true);
-        logResponse(200, "Scenario simulator contract mismatch detected", getLastVersionHeaders() || undefined);
         return;
       }
 
@@ -656,22 +642,17 @@ export default function DebatePage() {
     positions,
     synthesis,
     argumentGraph,
-    tournament,
     decisionSupport,
-    claimEvidenceDiagnostics,
-    scenarioSimulator,
     rounds,
     evidencePack,
     warnings,
-    expectedTournament,
     expectedDecisionSupport,
-    expectedClaimEvidenceDiagnostics,
-    expectedScenarioSimulator,
     expectedMultiRound,
   } = debateViewModel;
 
-  const showTournamentSection = !!tournament || expectedTournament;
   const showRoundsSection = (rounds?.length ?? 0) > 0 || expectedMultiRound;
+
+  const verificationReceiptLine = receiptVerificationSummary(lastVerificationResult);
 
   const sessionShort = sessionId.slice(0, 8);
 
@@ -902,33 +883,33 @@ export default function DebatePage() {
                 hasSynthesis={!!synthesis}
                 hasArgumentGraph={!!argumentGraph}
                 showDecisionSupportSection={!!decisionSupport || expectedDecisionSupport}
-                showEvidenceStrengthSection={
-                  !!claimEvidenceDiagnostics || expectedClaimEvidenceDiagnostics
-                }
-                showScenarioSimulatorSection={!!scenarioSimulator || expectedScenarioSimulator}
-                showTournamentSection={showTournamentSection}
                 showRoundsSection={showRoundsSection}
                 className="xl:sticky xl:top-4 xl:self-start shrink-0"
               />
 
               <div className="min-w-0 space-y-8">
                 {bundle.created_at && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-verify-border/60 bg-verify-muted/40 px-3 py-2 text-sm text-foreground">
-                    <Receipt className="h-4 w-4 text-verify shrink-0" aria-hidden />
-                    <span>
-                      Receipt committed{" "}
-                      <span className="text-muted-foreground">
-                        ({formatRelativeCompleted(bundle.created_at)})
+                  <div className="flex flex-col gap-1.5 rounded-lg border border-verify-border/60 bg-verify-muted/40 px-3 py-2 text-sm text-foreground">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Receipt className="h-4 w-4 text-verify shrink-0" aria-hidden />
+                      <span>
+                        Receipt committed{" "}
+                        <span className="text-muted-foreground">
+                          ({formatRelativeCompleted(bundle.created_at)})
+                        </span>
+                        .{" "}
+                        <a
+                          href="#results-verification"
+                          className="text-primary font-medium underline-offset-2 hover:underline"
+                        >
+                          Run verification
+                        </a>{" "}
+                        for cryptographic checks.
                       </span>
-                      .{" "}
-                      <a
-                        href="#results-verification"
-                        className="text-primary font-medium underline-offset-2 hover:underline"
-                      >
-                        Run verification
-                      </a>{" "}
-                      for cryptographic checks.
-                    </span>
+                    </div>
+                    <p className={`text-xs pl-6 ${verificationReceiptLine.lineClassName}`}>
+                      {verificationReceiptLine.line}
+                    </p>
                   </div>
                 )}
 
@@ -951,26 +932,17 @@ export default function DebatePage() {
 
                 {synthesis && <SynthesisSection synthesis={synthesis} />}
 
-                <DecisionSupportPanel decisionSupport={decisionSupport} />
-                <EvidenceStrengthPanel diagnostics={claimEvidenceDiagnostics} />
-                <ScenarioSimulatorPanel simulationModel={scenarioSimulator} />
-
                 {argumentGraph && (
                   <DebateResultsSection
                     id="results-argument-graph"
                     title="Argument graph"
-                    description="Claims, assumptions, and relationships across positions."
+                    description="Structured map of claims, evidence links, and counterarguments from the debate run."
                   >
                     <ArgumentGraphView graph={argumentGraph} embedded />
                   </DebateResultsSection>
                 )}
 
-                <TournamentPanel
-                  tournament={tournament}
-                  positions={positions}
-                  rounds={rounds}
-                  expectedTournament={expectedTournament}
-                />
+                <DecisionSupportPanel decisionSupport={decisionSupport} />
 
                 <RoundTimelineView
                   rounds={rounds}

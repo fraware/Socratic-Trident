@@ -60,11 +60,12 @@ export class StubProvider implements ModelProvider {
         model_ref: { provider: "stub", model: "stub-model", version: null },
         thesis: `Mock thesis for ${stance}`,
         steelman: {
-          argument_md: "Mock argument",
+          argument_md:
+            "Mock argument body with enough characters for substance validation checks to pass.",
           key_claims: [
             {
               claim_id: `claim_${stance.toLowerCase()}_1`,
-              text: "Mock claim",
+              text: "Mock claim with enough text for substance validation.",
               type: "factual",
               strength: "medium",
               supported_by: [],

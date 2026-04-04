@@ -1,5 +1,6 @@
 /**
  * Sticky mini-TOC for long debate results (anchors + skip targets).
+ * Order mirrors main column: positions → synthesis → argument structure → decision layer → rounds → export.
  */
 
 import { cn } from "@/lib/utils";
@@ -8,9 +9,6 @@ export interface ResultsSectionNavProps {
   hasSynthesis: boolean;
   hasArgumentGraph: boolean;
   showDecisionSupportSection: boolean;
-  showEvidenceStrengthSection: boolean;
-  showScenarioSimulatorSection: boolean;
-  showTournamentSection: boolean;
   showRoundsSection: boolean;
   className?: string;
 }
@@ -25,9 +23,6 @@ export function ResultsSectionNav({
   hasSynthesis,
   hasArgumentGraph,
   showDecisionSupportSection,
-  showEvidenceStrengthSection,
-  showScenarioSimulatorSection,
-  showTournamentSection,
   showRoundsSection,
   className,
 }: ResultsSectionNavProps) {
@@ -67,27 +62,6 @@ export function ResultsSectionNav({
           <li>
             <a href="#results-decision-support" className={linkClass}>
               Decision support
-            </a>
-          </li>
-        )}
-        {showEvidenceStrengthSection && (
-          <li>
-            <a href="#results-evidence-strength" className={linkClass}>
-              Evidence strength
-            </a>
-          </li>
-        )}
-        {showScenarioSimulatorSection && (
-          <li>
-            <a href="#results-scenario-simulator" className={linkClass}>
-              Scenario simulator
-            </a>
-          </li>
-        )}
-        {showTournamentSection && (
-          <li>
-            <a href="#results-tournament" className={linkClass}>
-              Tournament
             </a>
           </li>
         )}
