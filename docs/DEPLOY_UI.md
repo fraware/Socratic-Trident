@@ -533,7 +533,34 @@ jobs:
 
 ## References
 
-- `apps/ui/public/config.json.example` - Configuration template
-- `apps/ui/src/lib/runtime-config.ts` - Runtime config loader
-- `apps/ui/src/lib/config.ts` - Configuration module
-- `docs/SECURITY.md` - Security headers and CSP configuration
+- [apps/ui/public/config.json.example](../apps/ui/public/config.json.example) — configuration template
+- [apps/ui/src/lib/runtime-config.ts](../apps/ui/src/lib/runtime-config.ts) — runtime config loader
+- [apps/ui/src/lib/config.ts](../apps/ui/src/lib/config.ts) — configuration module
+- [SECURITY.md](SECURITY.md) — security headers and CSP configuration
+
+## Hosting the UI on Vercel
+
+Vercel fits **`apps/ui`**: static Vite build, CDN, SPA routing. This repo’s root `vercel.json` builds with Turborepo and serves `apps/ui/dist`.
+
+**Not a fit on Vercel alone:** `apps/api` (long-lived Fastify + Postgres), `apps/ledger`, and the database. Run API and ledger on a container host or PaaS; use managed Postgres (Neon, Supabase, RDS, etc.).
+
+**Project settings:** import the repo; **root directory** = repository root; **Framework** = Other (build/output come from `vercel.json`); Node **20.x** in project settings is a safe default.
+
+**UI environment:** Prefer runtime `public/config.json` (see `apps/ui/public/config.json.example`) so API URLs can change without rebuild (`apiBaseUrl`, `ledgerBaseUrl`). Build-time alternatives: `VITE_TRIDENT_API_BASE_URL`, `VITE_TRIDENT_LEDGER_BASE_URL` (see `apps/ui/src/lib/config.ts`).
+
+**CORS:** allow the Vercel UI origin in API `ALLOWED_ORIGINS`.
+
+| Piece | Typical hosting |
+|-------|-----------------|
+| UI | Vercel (`vercel.json`) |
+| API | Railway, Render, Fly.io, Cloud Run, Container Apps, … |
+| Ledger | Same class of host as API |
+| Postgres | Managed provider |
+
+Run `pnpm db:migrate:deploy` against production `DATABASE_URL` before or as part of API deploy. Production should use **HTTPS** for API and ledger URLs. See [DATABASE_SETUP.md](DATABASE_SETUP.md) for database layout.
+
+## Related documentation
+
+- [Documentation index](README.md)
+- [RUNBOOK.md](RUNBOOK.md)
+- [DEPLOY_PILOT.md](DEPLOY_PILOT.md) — full stack with Docker Compose (API, ledger, UI, Postgres)

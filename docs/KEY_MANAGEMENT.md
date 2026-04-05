@@ -1,6 +1,8 @@
-# Ed25519 Key Management for Pilot Deployment
+# Ed25519 key management (Docker Compose evaluation stack)
 
-This guide describes how to generate, store, and manage Ed25519 cryptographic keys for the Socratic Trident pilot deployment.
+This guide describes how to generate, store, and manage Ed25519 cryptographic keys when running Socratic Trident on the Docker Compose evaluation stack.
+
+**See also:** [Documentation index](README.md), [DEPLOY_PILOT.md](DEPLOY_PILOT.md), [SECURITY.md](SECURITY.md).
 
 ## Overview
 
@@ -95,7 +97,7 @@ sudo chown root:root /etc/socratic-trident/secrets.env
 **File format** (`/etc/socratic-trident/secrets.env`):
 
 ```bash
-# Ed25519 Keys for Socratic Trident Pilot
+# Ed25519 keys for Socratic Trident (production secrets)
 # Generated: 2026-01-XX
 # NEVER COMMIT THIS FILE TO VERSION CONTROL
 

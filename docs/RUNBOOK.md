@@ -1,8 +1,10 @@
-# Socratic Trident Runbook
+# Socratic Trident runbook
 
-**Single source of truth for all operational workflows.**
+**Single source of truth for operational workflows** (local development, tests, exports, and evaluation deployments).
 
-This runbook provides step-by-step instructions for all common tasks. Every command has been tested in CI or verified in production use.
+This runbook provides step-by-step instructions for common tasks. Commands are aligned with [continuous integration](../.github/workflows/ci.yml) unless noted otherwise.
+
+**Documentation index:** [README.md](README.md) (all guides). **Glossary:** [GLOSSARY.md](GLOSSARY.md).
 
 ## Table of Contents
 
@@ -11,7 +13,7 @@ This runbook provides step-by-step instructions for all common tasks. Every comm
 3. [Running Services](#running-services)
 4. [Testing](#testing)
 5. [Export and Verification](#export-and-verification)
-6. [Failure Scenarios and Game Day Testing](#failure-scenarios-and-game-day-testing)
+6. [Failure scenarios and resilience drills](#failure-scenarios-and-resilience-drills)
 7. [Troubleshooting](#troubleshooting)
 
 ---
@@ -30,7 +32,7 @@ This runbook provides step-by-step instructions for all common tasks. Every comm
 
 ```bash
 # 1. Clone repository
-git clone <repo-url>
+git clone https://github.com/fraware/Socratic-Trident.git
 cd Socratic-Trident
 
 # 2. Install dependencies
@@ -41,7 +43,7 @@ pnpm build
 
 # 4. Set up database (Docker Compose - recommended)
 docker-compose up postgres -d
-# Root compose publishes Postgres on host port 5433 (see DATABASE_SETUP.md)
+# Root compose publishes Postgres on host port 5433 (see docs/DATABASE_SETUP.md)
 export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 pnpm db:migrate
 
@@ -217,7 +219,7 @@ curl http://localhost:4001/health
 - Ledger: `4001` (configurable via `LEDGER_PORT` or `PORT`)
 - UI: `8080` for normal `pnpm --filter @trident/ui dev` (configurable via `PORT`)
 - Playwright UI server: `5179` by default (`PLAYWRIGHT_UI_PORT`) so E2E does not fight your dev server on `8080`
-- Postgres **host** port: `5433` for root `docker-compose.yml`; `5432` for `docker-compose.e2e.yml`; `55432` for `pnpm verify:local` / `pnpm dev:up` (see [DATABASE_SETUP.md](../DATABASE_SETUP.md))
+- Postgres **host** port: `5433` for root `docker-compose.yml`; `5432` for `docker-compose.e2e.yml`; `55432` for `pnpm verify:local` / `pnpm dev:up` (see [DATABASE_SETUP.md](DATABASE_SETUP.md))
 
 **Verification**: Ports are consistent across `docker-compose.yml`, `docker-compose.e2e.yml`, and the PowerShell local scripts.
 
@@ -379,7 +381,7 @@ SMOKE_OUTPUT_DIR=./test-output ./scripts/smoke-e2e.sh
 
 ### Stage Smoke Test (Deployed Stack Validation)
 
-Validates a deployed pilot stack end-to-end. The contract-stage tests automatically skip when environment variables are not set, so they won't fail in local development.
+Validates a deployed evaluation stack end-to-end. The contract-stage tests automatically skip when environment variables are not set, so they won't fail in local development.
 
 ```bash
 # Set environment variables
@@ -550,52 +552,26 @@ Reference API endpoints:
 
 ---
 
-## Failure Scenarios and Game Day Testing
+## Failure scenarios and resilience drills
 
-### Game Day Scenarios
+Use these against a running **Docker Compose evaluation stack** to confirm **fail-closed** behavior: the UI must not show debate results when verification or upstream calls fail.
 
-Reproducible failure scenarios for testing pilot deployment resilience:
+**Scenarios to exercise:**
 
-**Available Scenarios**:
+1. **429 rate limit** — Set `RATE_LIMIT_ENABLED=true`, low `RATE_LIMIT_MAX_REQUESTS`, restart `api`, then hammer `POST /v1/sessions` (or use the UI). Expect a clear rate-limit error, request ID, retry when appropriate, and **no** bundle/receipt rendered.
+2. **422 evidence hard-fail** — Set evidence strictness to hard fail (UI local settings or `debate_config`), run a debate that violates evidence rules. Expect `EVIDENCE_STRICT_FAIL` messaging, optional “relax to warning,” and **no** results until resolved.
+3. **Ledger offline** — `docker compose -f infra/compose/docker-compose.pilot.yml stop ledger`, run a debate path that needs the ledger. Expect connectivity / service errors, request ID, retry; **no** partial results. Restart `ledger` and confirm recovery.
+4. **API restart mid-request** — Start a debate, restart `api` during the request. Expect timeout/connection handling, retry, preserved session where applicable, **no** partial bundle.
 
-1. **429 Rate Limit** - Test UI behavior when API returns rate limit errors
-2. **422 Evidence Hard-Fail** - Test evidence strictness enforcement
-3. **Ledger Offline** - Test UI behavior when ledger service is unavailable
-4. **API Restart Mid-Session** - Test recovery from service interruptions
-
-**Quick Start**:
+**Automated coverage:**
 
 ```bash
-# See complete Game Day documentation
-# Open docs/GAME_DAY.md in your editor
-
-# Run automated failure scenario tests
 pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts
-```
-
-**What Game Day Tests Verify**:
-
-- Fail-closed behavior: UI never renders debate results when errors occur
-- Request ID display: All errors include request IDs for debugging
-- Actionable recovery: Retry buttons, countdown timers, clear guidance
-- Error clarity: HTTP status codes, error codes, and detailed messages
-
-**See [docs/GAME_DAY.md](GAME_DAY.md) for complete scenario documentation and step-by-step instructions.**
-
-### Failure Scenario Testing
-
-**Automated Tests**:
-
-```bash
-# Run rate limit test
 pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts -g "rate limit"
-
-# Run ledger offline test
 pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts -g "ledger offline"
 ```
 
-**Manual Testing**:
-Follow steps in `docs/GAME_DAY.md` to manually reproduce each scenario and verify UI behavior.
+Procedures and a verification checklist for these drills live in [TESTING.md](TESTING.md#failure-and-resilience-drills). Implementation references: `apps/ui/src/lib/errors.ts`, `apps/api/src/rate-limit.ts`, evidence strictness notes in `apps/api/README.md`.
 
 ---
 
@@ -734,7 +710,7 @@ From a fresh clone, run these commands in sequence. Each command must succeed be
 
 ```bash
 # Fresh clone
-git clone <repo-url>
+git clone https://github.com/fraware/Socratic-Trident.git
 cd Socratic-Trident
 
 # Gate 1: Install dependencies
@@ -795,11 +771,10 @@ Use the release verification script for automated checking:
 Before creating a release tag, ensure:
 
 1. ✅ All steps above pass on a clean clone
-2. ✅ CHANGELOG.md is updated with release version
-3. ✅ Release notes and change summary are accurate and complete
-4. ✅ No "January 2025" date references (should be "January 2026")
-5. ✅ All documentation is up to date
-6. ✅ CI pipeline passes (if applicable)
+2. ✅ Release notes for the tag (for example the GitHub Release) are accurate and complete
+3. ✅ No "January 2025" date references (should be "January 2026")
+4. ✅ All documentation is up to date
+5. ✅ CI pipeline passes (if applicable)
 
 **Tag Creation:**
 Use your standard release process for tag creation after all gates pass.
@@ -812,10 +787,10 @@ Use your standard release process for tag creation after all gates pass.
 - **API Documentation**: `apps/api/README.md`
 - **Ledger Documentation**: `apps/ledger/README.md`
 - **UI Documentation**: `apps/ui/README.md`
-- **Database Setup**: `DATABASE_SETUP.md`
+- **Database Setup**: `docs/DATABASE_SETUP.md`
 - **Deployment**: `docs/DEPLOY_UI.md`, `docs/DEPLOY_PILOT.md`
 - **Stage Smoke Test**: `docs/STAGE_SMOKE.md`
-- **Game Day Scenarios**: `docs/GAME_DAY.md`
+- **Failure drills**: `docs/TESTING.md` (failure and resilience section)
 - **Security**: `docs/SECURITY.md`
 
 ---

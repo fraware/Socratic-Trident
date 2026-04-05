@@ -1,6 +1,12 @@
-# Security Guide for Pilot Deployment
+# Security: deployment hardening and controls
 
-This document provides security hardening guidance for deploying the Socratic Trident UI in production environments.
+This document describes application security behavior and hardening guidance for operators deploying the Socratic Trident UI and related services (including the Docker Compose layouts documented as evaluation stacks).
+
+**Reporting a vulnerability:** use the process in the repository root [SECURITY.md](../SECURITY.md). Do not use a public issue for undisclosed security problems.
+
+**See also:** [Documentation index](README.md), [KEY_MANAGEMENT.md](KEY_MANAGEMENT.md), [DEPLOY_UI.md](DEPLOY_UI.md).
+
+---
 
 ## Overview
 

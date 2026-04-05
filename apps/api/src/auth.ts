@@ -1,5 +1,5 @@
 /**
- * Pilot authentication middleware.
+ * Bearer token authentication middleware for the API.
  */
 
 import type { FastifyRequest, FastifyReply } from "fastify";

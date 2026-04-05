@@ -8,7 +8,7 @@ The ledger service provides an append-only transparency log that stores commitme
 
 ## Features
 
-- **Append-only log**: Stores commitment records in `data/log.jsonl`
+- **Append-only log**: Stores commitment records in `data/log.jsonl` (runtime file; see [data/README.md](data/README.md); not committed to Git)
 - **STH generation**: Generates Signed Tree Heads with Ed25519 signatures
 - **Inclusion proofs**: Generates Merkle inclusion proofs for any committed record
 - **Consistency proofs**: Supports power-of-two consistency proofs (e.g., 4 → 8)
@@ -197,6 +197,13 @@ The ledger service includes comprehensive tests that verify:
 ## Integration with Verifier
 
 The ledger generates receipts (STH + inclusion proof) that can be validated by `packages/verifier`. See `test/ledger.test.ts` for examples of end-to-end verification.
+
+## Related documentation
+
+- [Documentation index](../../docs/README.md)
+- [Glossary](../../docs/GLOSSARY.md) (transparency log, receipt)
+- [Key management](../../docs/KEY_MANAGEMENT.md)
+- [Docker Compose evaluation deployment](../../docs/DEPLOY_PILOT.md)
 
 ## Implementation Notes
 

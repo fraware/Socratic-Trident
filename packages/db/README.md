@@ -62,3 +62,9 @@ const session = await getSession(sessionId);
 // Update session
 await updateSession(sessionId, { inquiry: { questions: [...] } });
 ```
+
+## Related documentation
+
+- [DATABASE_SETUP.md](../../docs/DATABASE_SETUP.md)
+- [Documentation index](../../docs/README.md)
+- [Schemas and API contracts](../../docs/SCHEMA_AND_CONTRACTS.md)

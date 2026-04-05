@@ -1,42 +1,40 @@
-# Documentation Index
+# Documentation index
 
-This index defines which docs are authoritative and where to go for each task.
+Authoritative guides for this repository. **Security:** report vulnerabilities via the root [SECURITY.md](../SECURITY.md) (not public issues).
 
-## Start Here
+## Essentials
 
-- `docs/RUNBOOK.md` - Canonical operational guide (local setup, services, testing, verification, release gates)
-- `README.md` - Project overview and architecture
-- `DATABASE_SETUP.md` - Postgres topology and connection strings across local workflows
+| Doc | Use it for |
+|-----|------------|
+| [RUNBOOK.md](RUNBOOK.md) | Setup, services, tests, exports, release checks |
+| [../README.md](../README.md) | Architecture and quick start |
+| [DATABASE_SETUP.md](DATABASE_SETUP.md) | Postgres and connection strings |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | Build, test, pull requests |
+| [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | Community standards |
 
-## Development
+## Develop
 
-- `docs/LOCAL_DEVELOPMENT.md` - Day-to-day local development setup
-- `docs/LLM_BUILD_AFTER_CHANGES.md` - Build workflow for model-related changes
-- `docs/SCHEMA_MANAGEMENT.md` - Schema lifecycle and update process
+- [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md) — Day-to-day dev setup
+- [TESTING.md](TESTING.md) — Test matrix, failure drills, commands
+- [SCHEMA_AND_CONTRACTS.md](SCHEMA_AND_CONTRACTS.md) — Schemas, OpenAPI, version headers, bumps
+- [GLOSSARY.md](GLOSSARY.md) — Domain terms
 
-## Testing and Quality
+After changing prompts, providers, or packages that emit `dist/`, run `pnpm build` (see CONTRIBUTING).
 
-- `docs/TESTING.md` - Testing matrix and command reference
-- `docs/STAGE_SMOKE.md` - Deployed stack smoke test procedure
-- `docs/GAME_DAY.md` - Failure scenarios and resilience exercises
-- `docs/TROUBLESHOOTING_UI.md` - UI-specific troubleshooting
+## Deploy and operate
 
-## Deployment and Operations
+- [DEPLOY_PILOT.md](DEPLOY_PILOT.md) — Full stack with Docker Compose (paths may still contain `pilot` in filenames)
+- [DEPLOY_UI.md](DEPLOY_UI.md) — UI deployment (includes Vercel)
+- [STAGE_SMOKE.md](STAGE_SMOKE.md) — Smoke tests against deployed URLs
+- [OBSERVABILITY.md](OBSERVABILITY.md) — UI analytics and API logs/metrics
+- [SECURITY.md](SECURITY.md) — App hardening (use root SECURITY.md to report issues)
+- [KEY_MANAGEMENT.md](KEY_MANAGEMENT.md) — Cryptographic key lifecycle
 
-- `docs/DEPLOY_PILOT.md` - Pilot deployment
-- `docs/DEPLOY_UI.md` - UI deployment guidance
-- `docs/DEPLOY_VERCEL.md` - Vercel deployment for `apps/ui`
-- `docs/OBSERVABILITY.md` - Metrics/logging operational guidance
-- `docs/SECURITY.md` - Security model and reporting
-- `docs/KEY_MANAGEMENT.md` - Key lifecycle practices
+## When something breaks
 
-## Specs and Contracts
+- [TROUBLESHOOTING_UI.md](TROUBLESHOOTING_UI.md) — UI-specific issues
 
-- `packages/spec/openapi.yaml` - API contract source of truth
-- `packages/spec/ui-contract/README.md` - UI contract quick start
-- `docs/CONTRACT_VERSIONING.md` - Contract versioning policy
-- `docs/SCHEMA_VERSIONING.md` - Schema versioning policy
+## HTTP and spec artifacts
 
-## Notes and Historical Material
-
-- `docs/adr/` - Architecture decision records
+- [../packages/spec/openapi.yaml](../packages/spec/openapi.yaml) — API contract
+- [../packages/spec/ui-contract/README.md](../packages/spec/ui-contract/README.md) — UI contract quick start

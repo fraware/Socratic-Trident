@@ -71,3 +71,9 @@ See `FIXTURE_UPDATE_GUIDE.md` for detailed fixture update instructions.
 See `VERSION_BUMP_RULES.md` for detailed guidance on when and how to bump versions when making contract changes.
 
 **Golden Rule**: Any change that breaks the contract tests requires a version bump.
+
+## Related documentation
+
+- [Documentation index](../../docs/README.md)
+- [Schemas and API contracts](../../docs/SCHEMA_AND_CONTRACTS.md)
+- [Testing](../../docs/TESTING.md)

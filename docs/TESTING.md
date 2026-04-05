@@ -2,6 +2,8 @@
 
 Canonical testing references for local development, CI, and release gating.
 
+**See also:** [Documentation index](README.md), [RUNBOOK.md](RUNBOOK.md), [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md).
+
 ## Recommended Order
 
 ```bash
@@ -109,27 +111,65 @@ pnpm stage:smoke
 
 ```bash
 ./scripts/release/verify_rc.sh
-./scripts/release/pilot_gate.sh
+./scripts/release/pilot_gate.sh   # Docker Compose evaluation-stack readiness (script filename unchanged)
 ```
 
 Both must pass before release.
 
-## Failure and Resilience Testing
+## Failure and resilience drills
 
-- Use `docs/GAME_DAY.md` for failure scenario drills.
-- Run targeted UI scenarios from `apps/ui/e2e` for rate limits, ledger outages, and strict-fail flows.
+Run against a live **Compose evaluation stack** (`infra/compose/docker-compose.pilot.yml`). Goal: **fail-closed** UI (no debate results, bundle, or receipt on error) plus visible **request IDs** and **actionable retry** where designed.
+
+### Checklist (every scenario)
+
+- [ ] No partial or unverified debate output on failure
+- [ ] Request ID shown on errors
+- [ ] Retry or recovery path when applicable
+- [ ] HTTP status and app error codes visible (e.g. `RATE_LIMITED`, `EVIDENCE_STRICT_FAIL`)
+
+### 429 rate limit
+
+1. In `infra/compose/.env`: `RATE_LIMIT_ENABLED=true`, `RATE_LIMIT_MAX_REQUESTS=5`, `RATE_LIMIT_WINDOW_MS=60000`.
+2. `docker compose -f infra/compose/docker-compose.pilot.yml restart api`
+3. Issue many rapid `POST /v1/sessions` (or drive the same from the UI). Expect **429**, UI copy such as “Too Many Requests,” cooldown/retry, **no** results.
+4. After the window resets (or after an API restart clearing the limit store), retry should succeed.
+
+### 422 evidence hard-fail
+
+1. In the UI local settings, set **Evidence strictness** to **Hard fail** (or send `evidence_strictness: "hard_fail"` in debate config).
+2. Complete inquiry, then run debate with a query/answers that trigger violations.
+3. Expect **422**, violations list, optional control to relax to **warn**, **no** results until policy allows success.
+
+### Ledger offline
+
+1. `docker compose -f infra/compose/docker-compose.pilot.yml stop ledger`
+2. Run a flow that submits to or depends on the ledger. Expect service/connection style errors, **no** results.
+3. `docker compose -f infra/compose/docker-compose.pilot.yml start ledger`, wait for health, retry.
+
+### API restart mid-session
+
+1. Start a debate from the UI, then `docker compose -f infra/compose/docker-compose.pilot.yml restart api` while the request is in flight.
+2. Expect failure/timeout handling, retry after API is healthy; **no** partial bundle.
+
+### Automated E2E
+
+```bash
+pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts -g "rate limit"
+pnpm --filter @trident/ui test:e2e e2e/failure-scenarios.spec.ts -g "ledger offline"
+```
+
+More operational context: [RUNBOOK.md](RUNBOOK.md#failure-scenarios-and-resilience-drills).
 
 ## Troubleshooting
 
 - Reinstall and rebuild if dependency graph drifts:
   - `pnpm install`
   - `pnpm build`
-- Validate Postgres setup/ports via `DATABASE_SETUP.md`.
+- Validate Postgres setup/ports via [DATABASE_SETUP.md](DATABASE_SETUP.md).
 - For UI test issues, see `docs/TROUBLESHOOTING_UI.md`.
 
 ## Related Docs
 
 - `docs/RUNBOOK.md`
 - `docs/STAGE_SMOKE.md`
-- `docs/GAME_DAY.md`
-- `DATABASE_SETUP.md`
+- [DATABASE_SETUP.md](DATABASE_SETUP.md)

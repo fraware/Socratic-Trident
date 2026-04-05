@@ -22,6 +22,7 @@ export const PROMPTS = {
   SYNTHESIS_MINIMAL: "synthesis-minimal",
   SYNTHESIS_DETAILED: "synthesis-detailed",
   SYNTHESIS_CRUX_FOCUSED: "synthesis-crux-focused",
+  DECISION_SUPPORT: "decision-support",
   SCHEMA_REPAIR: "schema-repair",
   CRITIQUE: "critique",
   REVISION: "revision"

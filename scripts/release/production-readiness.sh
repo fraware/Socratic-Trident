@@ -70,7 +70,7 @@ step "Step 1: Validating environment variables"
 
 ENV_FILE="$REPO_ROOT/infra/compose/.env"
 if [ ! -f "$ENV_FILE" ]; then
-  warn ".env file not found at $ENV_FILE (using .env.pilot.example as reference)"
+  warn ".env file not found at $ENV_FILE (using infra/compose/.env.pilot.example as reference)"
   ENV_FILE="$REPO_ROOT/infra/compose/.env.pilot.example"
 fi
 

@@ -1,10 +1,14 @@
-# Local Development Setup
+# Local development setup
 
-Canonical references:
+Day-to-day instructions for contributors running the monorepo on a workstation. For the full command reference (including evaluation Docker stacks), use the runbook.
 
-- `docs/RUNBOOK.md` for full operational workflows
-- `DATABASE_SETUP.md` for exact Postgres URL/port matrix
-- `docs/TESTING.md` for test matrix
+**Canonical references:**
+
+- [README.md](README.md) — Documentation index (all guides)
+- [RUNBOOK.md](RUNBOOK.md) — Full operational workflows
+- [DATABASE_SETUP.md](DATABASE_SETUP.md) — Postgres URL and port matrix
+- [TESTING.md](TESTING.md) — Test matrix
+- [GLOSSARY.md](GLOSSARY.md) — Domain terms
 
 ## Prerequisites
 
@@ -360,5 +364,5 @@ export NODE_ENV=development
 ## Related Documentation
 
 - [docs/RUNBOOK.md](RUNBOOK.md) - Complete operational runbook
-- [DATABASE_SETUP.md](../DATABASE_SETUP.md) - Detailed database setup
+- [DATABASE_SETUP.md](DATABASE_SETUP.md) - Detailed database setup
 - [docs/README.md](README.md) - Full documentation index

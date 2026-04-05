@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-# Pilot deployment startup script
-# Starts the Socratic Trident pilot stack with Docker Compose
+# Docker Compose evaluation stack startup script
+# Starts the Socratic Trident reference stack (paths may include `pilot` in filenames)
 
 # Colors for output
 RED='\033[0;31m'
@@ -52,7 +52,7 @@ if [ ! -f "$ENV_FILE" ]; then
   fi
 fi
 
-step "Starting Socratic Trident Pilot Stack"
+step "Starting Socratic Trident evaluation stack"
 
 # Check Docker and Docker Compose
 if ! command -v docker &> /dev/null; then
@@ -115,7 +115,7 @@ fi
 
 # Print endpoints
 echo ""
-echo -e "${GREEN}=== Pilot Stack Started Successfully ===${NC}"
+echo -e "${GREEN}=== Evaluation stack started successfully ===${NC}"
 echo ""
 echo "Public Endpoints (via Caddy Reverse Proxy):"
 echo "  ${GREEN}UI:${NC}                 ${BASE_URL}/"

@@ -2,6 +2,8 @@
 
 This directory contains all artifacts needed for frontend developers to implement a client for the Socratic Trident API.
 
+**See also:** [Documentation index](../../../docs/README.md), [Schemas and API contracts](../../../docs/SCHEMA_AND_CONTRACTS.md).
+
 ## Contents
 
 - **`openapi.yaml`** - Complete OpenAPI 3.1.0 specification (canonical source)
@@ -136,4 +138,4 @@ See `../fixtures/` for example bundles and receipts.
 
 ## Support
 
-For questions or issues, see the main project README or contact the Socratic Trident team.
+For questions or issues, see the [project README](../../../README.md), [documentation index](../../../docs/README.md), and [contributing guide](../../../CONTRIBUTING.md).

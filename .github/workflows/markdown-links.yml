@@ -1,0 +1,24 @@
+name: Markdown links
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  markdown-link-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check markdown links
+        uses: umbrelladocs/action-markdown-link-check@v1
+        with:
+          config-file: .markdown-link-check.json
+          use-quiet-mode: true
+          use-verbose-mode: false

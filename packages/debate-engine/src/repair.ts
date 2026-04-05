@@ -14,9 +14,11 @@ import {
 import {
   validatePositionSchemaAndSubstance,
   validateSynthesisSchema,
-  formatValidationErrors
+  validateDecisionSupportSchema,
+  formatValidationErrors,
+  type DecisionSupportCoercionContext
 } from "./validation.js";
-import type { Position, Synthesis } from "./types.js";
+import type { Position, Synthesis, DecisionSupportOutput } from "./types.js";
 import { debateEngineVerboseLogging, truncateJson } from "./debate-debug.js";
 
 const MAX_REPAIR_ATTEMPTS = 2;
@@ -30,6 +32,8 @@ export type RepairModelOptions = ModelCallOptions & {
   debugLabel?: string;
   /** Coerce + validate repaired JSON with the same stance/provider identity as stance generation. */
   positionIdentity?: PositionCoercionIdentity;
+  /** Required for decision-support repair: ties options to stance ids and synthesis cruxes. */
+  decisionSupportCtx?: DecisionSupportCoercionContext;
 };
 
 function truncateInvalidJsonForRepairPrompt(obj: unknown): string {
@@ -233,6 +237,62 @@ export async function repairSynthesis(
 }
 
 /**
+ * Attempt to repair decision_support JSON using schema repair prompt + stance/synthesis coercion.
+ */
+export async function repairDecisionSupport(
+  invalidDecisionSupport: unknown,
+  validationErrors: string[],
+  modelOptions: RepairModelOptions
+): Promise<RepairResult<DecisionSupportOutput>> {
+  const ctx = modelOptions.decisionSupportCtx;
+  if (!ctx) {
+    return {
+      success: false,
+      result: undefined,
+      errors: ["decisionSupportCtx is required for decision support repair"],
+      repairAttempts: 1
+    };
+  }
+
+  const repairPrompt = getPrompt("SCHEMA_REPAIR");
+  const errorsText = formatValidationErrors(validationErrors);
+  const invalidJson = truncateInvalidJsonForRepairPrompt(invalidDecisionSupport);
+
+  const filledPrompt = repairPrompt
+    .replace("{{SCHEMA_NAME}}", "Decision_support (decision_support.v1)")
+    .replace("{{VALIDATION_ERRORS}}", errorsText)
+    .replace("{{INVALID_JSON}}", invalidJson);
+
+  try {
+    const content = await invokeRepairLlm(modelOptions, filledPrompt);
+    const repaired = parseRepairJson(content, modelOptions.modelProvider?.name);
+    const validation = validateDecisionSupportSchema(repaired, ctx);
+
+    if (validation.valid && validation.decision_support) {
+      return {
+        success: true,
+        result: validation.decision_support,
+        errors: [],
+        repairAttempts: 1
+      };
+    }
+    return {
+      success: false,
+      result: undefined,
+      errors: validation.errors,
+      repairAttempts: 1
+    };
+  } catch (error) {
+    return {
+      success: false,
+      result: undefined,
+      errors: [error instanceof Error ? error.message : String(error)],
+      repairAttempts: 1
+    };
+  }
+}
+
+/**
  * Validate and repair a Position with retry logic.
  */
 export async function validateAndRepairPosition(
@@ -383,6 +443,72 @@ export async function validateAndRepairSynthesis(
   return {
     success: finalValidation.valid,
     result: finalValidation.valid ? (finalValidation.synthesis ?? (current as Synthesis)) : undefined,
+    errors: finalValidation.errors,
+    repairAttempts: attempts
+  };
+}
+
+/**
+ * Validate and repair decision_support with retry logic (coercion aligns option ids to stances).
+ */
+export async function validateAndRepairDecisionSupport(
+  decisionSupport: unknown,
+  modelOptions: RepairModelOptions,
+  maxAttempts: number = MAX_REPAIR_ATTEMPTS
+): Promise<RepairResult<DecisionSupportOutput>> {
+  const ctx = modelOptions.decisionSupportCtx;
+  if (!ctx) {
+    return {
+      success: false,
+      result: undefined,
+      errors: ["decisionSupportCtx is required"],
+      repairAttempts: 0
+    };
+  }
+
+  let current = decisionSupport;
+  let attempts = 0;
+
+  while (attempts < maxAttempts) {
+    const validation = validateDecisionSupportSchema(current, ctx);
+
+    if (validation.valid && validation.decision_support) {
+      return {
+        success: true,
+        result: validation.decision_support,
+        errors: [],
+        repairAttempts: attempts
+      };
+    }
+
+    attempts++;
+    const repairResult = await repairDecisionSupport(current, validation.errors, modelOptions);
+
+    if (repairResult.success && repairResult.result) {
+      current = repairResult.result;
+      const revalidation = validateDecisionSupportSchema(current, ctx);
+      if (revalidation.valid && revalidation.decision_support) {
+        return {
+          success: true,
+          result: revalidation.decision_support,
+          errors: [],
+          repairAttempts: attempts
+        };
+      }
+    } else {
+      return {
+        success: false,
+        result: undefined,
+        errors: repairResult.errors,
+        repairAttempts: attempts
+      };
+    }
+  }
+
+  const finalValidation = validateDecisionSupportSchema(current, ctx);
+  return {
+    success: !!(finalValidation.valid && finalValidation.decision_support),
+    result: finalValidation.decision_support,
     errors: finalValidation.errors,
     repairAttempts: attempts
   };

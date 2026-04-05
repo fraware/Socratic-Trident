@@ -1,5 +1,7 @@
 # UI Troubleshooting Guide
 
+**Related:** [Runbook](RUNBOOK.md), [Local development](LOCAL_DEVELOPMENT.md), [Testing](TESTING.md), [Documentation index](README.md).
+
 ## Network Error: "Connection failed - Failed to fetch"
 
 ### Problem
@@ -136,7 +138,7 @@ bash scripts/migrate-docker.sh
 bash scripts/db-seed-windows.sh
 ```
 
-**Linux/Mac Users**: Ensure PostgreSQL is running and `DATABASE_URL` matches the port you mapped (5433 for root `docker-compose.yml`, or your native Postgres port if not using compose). See [DATABASE_SETUP.md](../DATABASE_SETUP.md).
+**Linux/Mac Users**: Ensure PostgreSQL is running and `DATABASE_URL` matches the port you mapped (5433 for root `docker-compose.yml`, or your native Postgres port if not using compose). See [DATABASE_SETUP.md](DATABASE_SETUP.md).
 
 ```bash
 export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"

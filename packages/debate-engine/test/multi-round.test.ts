@@ -311,7 +311,7 @@ describe("Multi-round debate flow", () => {
     }
   });
 
-  it("emits decision_support with required deterministic fields", async () => {
+  it("emits decision_support matching decision_support.v1 (stub path)", async () => {
     delete process.env.DEBATE_MULTIROUND;
 
     const input: DebateInput = {

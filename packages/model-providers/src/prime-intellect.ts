@@ -509,13 +509,13 @@ export class PrimeIntellectProvider implements ModelProvider {
       const truncationRetryEnabled =
         (process.env.PRIME_INTELLECT_TRUNCATION_RETRY ?? "true").toLowerCase() !== "false";
       const truncationExtra = Number(
-        process.env.PRIME_INTELLECT_POSITION_TRUNCATION_RETRY_EXTRA_TOKENS || "6144"
+        process.env.PRIME_INTELLECT_POSITION_TRUNCATION_RETRY_EXTRA_TOKENS || "8192"
       );
       const truncationMaxCap = Number(
         process.env.PRIME_INTELLECT_POSITION_TRUNCATION_RETRY_MAX_TOKENS || "65536"
       );
       const maxEmptyContentBumps = Number(
-        process.env.PRIME_INTELLECT_EMPTY_CONTENT_MAX_BUMPS || "4"
+        process.env.PRIME_INTELLECT_EMPTY_CONTENT_MAX_BUMPS || "6"
       );
 
       let raw = await this.requestWithRetries(buildJsonObjectPayload(), budget, options.signal);
@@ -548,7 +548,7 @@ export class PrimeIntellectProvider implements ModelProvider {
         if (!canBumpEmpty) {
           throwEmptyOrRefusal();
         }
-        const priorMax = effectiveJsonMaxTokens;
+        const priorMax = effectiveJsonMaxTokens as number;
         const bumped = Math.min(truncationMaxCap, priorMax + truncationExtra);
         if (bumped <= priorMax) {
           throwEmptyOrRefusal();
@@ -717,10 +717,40 @@ export class PrimeIntellectProvider implements ModelProvider {
     if (options.json_mode === true) {
       payload.response_format = { type: "json_object" };
     }
-    const raw = await this.requestWithRetries(payload, options.timeout_ms, options.signal);
-    const extracted = extractJsonStringFromChatResponse(raw);
-    const text =
+    let raw = await this.requestWithRetries(payload, options.timeout_ms, options.signal);
+    let extracted = extractJsonStringFromChatResponse(raw);
+    let text =
       extracted ?? messageContentToAssistantString(raw.choices?.[0]?.message) ?? "";
+    let fr = getPrimeChoiceFinishReason(raw);
+
+    const textTruncEnabled =
+      (process.env.PRIME_INTELLECT_TEXT_TRUNCATION_RETRY ?? "true").toLowerCase() !== "false";
+    const textTruncExtra = Number(process.env.PRIME_INTELLECT_TEXT_TRUNCATION_EXTRA_TOKENS || "8192");
+    const textTruncCap = Number(process.env.PRIME_INTELLECT_TEXT_TRUNCATION_MAX_TOKENS || "65536");
+    const textTruncMaxBumps = Number(process.env.PRIME_INTELLECT_TEXT_TRUNCATION_MAX_BUMPS || "4");
+    let textBumps = 0;
+    while (
+      textTruncEnabled &&
+      !text.trim() &&
+      fr === "length" &&
+      textBumps < textTruncMaxBumps &&
+      typeof payload.max_tokens === "number" &&
+      Number.isFinite(textTruncExtra) &&
+      textTruncExtra > 0
+    ) {
+      const prior = payload.max_tokens as number;
+      const next = Math.min(textTruncCap, prior + textTruncExtra);
+      if (next <= prior) {
+        break;
+      }
+      payload.max_tokens = next;
+      textBumps += 1;
+      raw = await this.requestWithRetries(payload, options.timeout_ms, options.signal);
+      extracted = extractJsonStringFromChatResponse(raw);
+      text = extracted ?? messageContentToAssistantString(raw.choices?.[0]?.message) ?? "";
+      fr = getPrimeChoiceFinishReason(raw);
+    }
+
     return {
       text,
       raw,

@@ -12,6 +12,13 @@ The API orchestrator coordinates the Socratic Trident workflow:
 4. **Commitment**: Compute bundle commitment (Merkle root + hash) and submit to ledger
 5. **Receipt**: Return verifiable bundle + receipt that can be validated by `st-verify`
 
+## Documentation
+
+- [Documentation index](../../docs/README.md)
+- [Runbook](../../docs/RUNBOOK.md)
+- [API logs and metrics](../../docs/OBSERVABILITY.md#api-observability)
+- [OpenAPI spec](../../packages/spec/openapi.yaml)
+
 ## API Endpoints
 
 ### POST /v1/sessions
@@ -235,7 +242,7 @@ avg_latency_ms 1250.5
 
 **Required:**
 
-- `DATABASE_URL`: PostgreSQL connection string (required for persistent sessions). Host port depends on how you run Postgres (e.g. `127.0.0.1:5433` for root `docker-compose.yml`, `127.0.0.1:55432` for `pnpm verify:local`); see [DATABASE_SETUP.md](../../DATABASE_SETUP.md).
+- `DATABASE_URL`: PostgreSQL connection string (required for persistent sessions). Host port depends on how you run Postgres (e.g. `127.0.0.1:5433` for root `docker-compose.yml`, `127.0.0.1:55432` for `pnpm verify:local`); see [DATABASE_SETUP.md](../../docs/DATABASE_SETUP.md).
 - `TRIDENT_LEDGER_BASE_URL`: Ledger service URL (default: `http://localhost:4001`)
 
 **Optional:**
@@ -396,11 +403,11 @@ To test the full workflow:
 - **Structured logging**: All requests logged with unique request IDs
 - **Metrics**: Automatic tracking of debate runs, failures, latencies
 - **Rate limiting**: Per-IP rate limiting with configurable limits
-- **Authentication**: Optional Bearer token authentication for pilot deployments
+- **Authentication**: Optional Bearer token authentication for deployments that need access control
 
-## Pilot Safety Features
+## Operational safety features
 
-See `apps/api/PILOT_SAFETY.md` for complete documentation on:
+See [docs/RUNBOOK.md](../../docs/RUNBOOK.md), [docs/OBSERVABILITY.md](../../docs/OBSERVABILITY.md), and [docs/SECURITY.md](../../docs/SECURITY.md) for:
 
 - Structured logging with request IDs
 - Metrics endpoint (`/metrics`)

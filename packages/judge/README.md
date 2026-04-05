@@ -70,3 +70,9 @@ import { runStabilityCheck } from '@trident/judge';
 const stability = await runStabilityCheck(input, { runs: 3 });
 console.log(stability.stable); // true if variance is low
 ```
+
+## Related documentation
+
+- [Documentation index](../../docs/README.md)
+- [Glossary](../../docs/GLOSSARY.md) (steelmanning, evidence discipline)
+- [Testing](../../docs/TESTING.md)

@@ -4,7 +4,7 @@
 
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
-import type { Position, Stance, Synthesis } from "./types.js";
+import type { DecisionSupportOutput, Position, Stance, Synthesis } from "./types.js";
 import {
   coercePositionPayloadForValidation,
   type PositionCoercionIdentity
@@ -193,6 +193,85 @@ const synthesisSchema = {
   }
 };
 
+const decisionSupportOptionSchema = {
+  type: "object",
+  required: [
+    "id",
+    "title",
+    "recommended",
+    "expected_upside",
+    "expected_downside",
+    "time_to_impact",
+    "reversibility",
+    "cost_level",
+    "confidence_band",
+    "confidence_interval",
+    "preconditions",
+    "kill_criteria",
+    "links"
+  ],
+  properties: {
+    id: { type: "string", minLength: 1 },
+    title: { type: "string", minLength: 1 },
+    recommended: { type: "boolean" },
+    expected_upside: {
+      type: "object",
+      required: ["text", "score_0_100"],
+      properties: {
+        text: { type: "string", minLength: 1 },
+        score_0_100: { type: "number" }
+      }
+    },
+    expected_downside: {
+      type: "object",
+      required: ["text", "score_0_100"],
+      properties: {
+        text: { type: "string", minLength: 1 },
+        score_0_100: { type: "number" }
+      }
+    },
+    time_to_impact: { type: "string", enum: ["short", "medium", "long"] },
+    reversibility: { type: "string", enum: ["high", "medium", "low"] },
+    cost_level: { type: "string", enum: ["low", "medium", "high"] },
+    confidence_band: { type: "string", enum: ["low", "mid", "high"] },
+    confidence_interval: {
+      type: "object",
+      required: ["low", "high"],
+      properties: {
+        low: { type: "number" },
+        high: { type: "number" }
+      }
+    },
+    preconditions: { type: "array", items: { type: "string" } },
+    kill_criteria: { type: "array", items: { type: "string" } },
+    safe_next_step: { type: "string" },
+    earliest_disconfirming_signal: { type: "string" },
+    links: {
+      type: "object",
+      required: ["claim_ids", "crux_ids", "evidence_ids"],
+      properties: {
+        claim_ids: { type: "array", items: { type: "string" } },
+        crux_ids: { type: "array", items: { type: "string" } },
+        evidence_ids: { type: "array", items: { type: "string" } }
+      }
+    }
+  }
+};
+
+const decisionSupportSchema = {
+  type: "object",
+  required: ["version", "computed_at", "options"],
+  properties: {
+    version: { type: "string", enum: ["decision_support.v1"] },
+    computed_at: { type: "string", minLength: 1 },
+    options: {
+      type: "array",
+      minItems: 1,
+      items: decisionSupportOptionSchema
+    }
+  }
+};
+
 // Critique schema
 const critiqueSchema = {
   type: "object",
@@ -244,6 +323,7 @@ const critiqueSchema = {
 
 const validatePosition = ajv.compile(positionSchema);
 const validateSynthesis = ajv.compile(synthesisSchema);
+const validateDecisionSupport = ajv.compile(decisionSupportSchema);
 const validateCritique = ajv.compile(critiqueSchema);
 
 /** True when the payload looks like a model attempted synthesis (not an empty stub). */
@@ -398,6 +478,223 @@ export function coerceSynthesisPayload(raw: unknown): unknown {
   return o;
 }
 
+export interface DecisionSupportCoercionContext {
+  positions: Position[];
+  synthesis: Synthesis;
+  computedAt: string;
+}
+
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
+}
+
+function clamp0100(n: number): number {
+  return Math.round(Math.max(0, Math.min(100, n)));
+}
+
+function synthesisCruxIdList(synthesis: Synthesis): string[] {
+  const out: string[] = [];
+  for (const c of synthesis.cruxes ?? []) {
+    if (typeof c === "object" && c !== null) {
+      const o = c as { crux_id?: string; hinge_id?: string };
+      if (typeof o.crux_id === "string" && o.crux_id.trim()) out.push(o.crux_id.trim());
+      else if (typeof o.hinge_id === "string" && o.hinge_id.trim()) out.push(o.hinge_id.trim());
+    }
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * Align model-produced decision_support with debate artifacts: stable option ids, clamped scores,
+ * and trace links merged with stance/synthesis (model links kept when they reference real ids).
+ */
+export function coerceDecisionSupportPayload(
+  raw: unknown,
+  ctx: DecisionSupportCoercionContext
+): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return raw;
+  }
+  const src = raw as Record<string, unknown>;
+  const o: Record<string, unknown> = { ...src };
+  o.version = "decision_support.v1";
+  o.computed_at =
+    typeof src.computed_at === "string" && src.computed_at.trim()
+      ? src.computed_at.trim()
+      : ctx.computedAt;
+
+  const globalCrux = synthesisCruxIdList(ctx.synthesis);
+  const optionsIn = Array.isArray(src.options) ? [...src.options] : [];
+  const built: unknown[] = [];
+
+  for (let i = 0; i < ctx.positions.length; i++) {
+    const p = ctx.positions[i]!;
+    const wantId = `opt_${p.stance_id}`;
+    let opt = optionsIn.find(
+      (x) => x && typeof x === "object" && !Array.isArray(x) && (x as Record<string, unknown>).id === wantId
+    ) as Record<string, unknown> | undefined;
+    if (!opt && optionsIn[i] && typeof optionsIn[i] === "object" && !Array.isArray(optionsIn[i])) {
+      opt = { ...(optionsIn[i] as Record<string, unknown>) };
+    }
+    opt = opt ? { ...opt } : {};
+
+    opt.id = wantId;
+    const stanceTitle =
+      typeof p.stance === "string" && p.stance.trim()
+        ? p.stance
+            .toLowerCase()
+            .split("_")
+            .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+            .join(" ")
+        : `Option ${i + 1}`;
+    if (typeof opt.title !== "string" || !opt.title.trim()) {
+      opt.title = stanceTitle;
+    }
+
+    const claimIds = (p.steelman?.key_claims ?? []).map((c) => c.claim_id).filter(Boolean);
+    const evIds = [...new Set((p.steelman?.key_claims ?? []).flatMap((c) => c.supported_by ?? []))];
+
+    const eu =
+      opt.expected_upside && typeof opt.expected_upside === "object" && !Array.isArray(opt.expected_upside)
+        ? { ...(opt.expected_upside as Record<string, unknown>) }
+        : {};
+    if (typeof eu.text !== "string" || !String(eu.text).trim()) {
+      eu.text = `Upside case for ${stanceTitle}, grounded in this debate’s generated stance and claims.`;
+    } else {
+      eu.text = String(eu.text).trim();
+    }
+    eu.score_0_100 = clamp0100(typeof eu.score_0_100 === "number" ? eu.score_0_100 : 55);
+    opt.expected_upside = eu;
+
+    const ed =
+      opt.expected_downside &&
+      typeof opt.expected_downside === "object" &&
+      !Array.isArray(opt.expected_downside)
+        ? { ...(opt.expected_downside as Record<string, unknown>) }
+        : {};
+    if (typeof ed.text !== "string" || !String(ed.text).trim()) {
+      ed.text = `Downside for ${stanceTitle} if core assumptions, evidence, or counterarguments in this debate materialize.`;
+    } else {
+      ed.text = String(ed.text).trim();
+    }
+    ed.score_0_100 = clamp0100(typeof ed.score_0_100 === "number" ? ed.score_0_100 : 45);
+    opt.expected_downside = ed;
+
+    const ti = opt.time_to_impact;
+    opt.time_to_impact = ti === "short" || ti === "medium" || ti === "long" ? ti : "medium";
+    const rev = opt.reversibility;
+    opt.reversibility = rev === "high" || rev === "medium" || rev === "low" ? rev : "medium";
+    const cl = opt.cost_level;
+    opt.cost_level = cl === "low" || cl === "medium" || cl === "high" ? cl : "medium";
+    const cb = opt.confidence_band;
+    opt.confidence_band = cb === "low" || cb === "mid" || cb === "high" ? cb : "mid";
+
+    let ci = opt.confidence_interval;
+    if (!ci || typeof ci !== "object" || Array.isArray(ci)) ci = {};
+    const cir = { ...(ci as Record<string, unknown>) };
+    let low = typeof cir.low === "number" ? cir.low : 0.5;
+    let high = typeof cir.high === "number" ? cir.high : 0.75;
+    low = clamp01(low);
+    high = clamp01(high);
+    if (high < low) {
+      const t = low;
+      low = high;
+      high = t;
+    }
+    opt.confidence_interval = { low, high };
+
+    const pre = Array.isArray(opt.preconditions)
+      ? (opt.preconditions as unknown[]).map((x) => String(x).trim()).filter(Boolean)
+      : [];
+    opt.preconditions =
+      pre.length > 0
+        ? pre
+        : (p.steelman?.key_claims ?? []).flatMap((c) => c.assumptions ?? []).slice(0, 4);
+
+    const kill = Array.isArray(opt.kill_criteria)
+      ? (opt.kill_criteria as unknown[]).map((x) => String(x).trim()).filter(Boolean)
+      : [];
+    opt.kill_criteria =
+      kill.length > 0
+        ? kill.slice(0, 8)
+        : [
+            ...(p.vulnerabilities?.disconfirming_evidence_needed ?? []).slice(0, 3),
+            ...(p.vulnerabilities?.best_counterarguments ?? []).slice(0, 3)
+          ].filter(Boolean);
+
+    if (typeof opt.safe_next_step !== "string" || !opt.safe_next_step.trim()) {
+      opt.safe_next_step =
+        "Run a small, reversible probe tied to the top cruxes; measure disconfirming signals before scaling commitment.";
+    } else {
+      opt.safe_next_step = opt.safe_next_step.trim();
+    }
+
+    const linksRaw =
+      opt.links && typeof opt.links === "object" && !Array.isArray(opt.links)
+        ? (opt.links as Record<string, unknown>)
+        : {};
+    const claimSet = new Set(claimIds);
+    const modelClaims = Array.isArray(linksRaw.claim_ids)
+      ? (linksRaw.claim_ids as unknown[]).filter((x): x is string => typeof x === "string" && claimSet.has(x))
+      : [];
+    const modelEv = Array.isArray(linksRaw.evidence_ids)
+      ? (linksRaw.evidence_ids as unknown[]).filter((x): x is string => typeof x === "string")
+      : [];
+    const cruxSet = new Set(globalCrux);
+    const modelCrux = Array.isArray(linksRaw.crux_ids)
+      ? (linksRaw.crux_ids as unknown[]).filter((x): x is string => typeof x === "string" && cruxSet.has(x))
+      : [];
+
+    opt.links = {
+      claim_ids: modelClaims.length > 0 ? modelClaims : claimIds,
+      crux_ids: modelCrux.length > 0 ? modelCrux : globalCrux,
+      evidence_ids: modelEv.length > 0 ? [...new Set(modelEv)] : evIds
+    };
+
+    opt.recommended = opt.recommended === true;
+    built.push(opt);
+  }
+
+  let bestI = 0;
+  let bestU = -1;
+  for (let j = 0; j < built.length; j++) {
+    const op = built[j] as Record<string, unknown>;
+    const u = (op.expected_upside as Record<string, unknown>)?.score_0_100;
+    const n = typeof u === "number" ? u : 0;
+    if (n > bestU) {
+      bestU = n;
+      bestI = j;
+    }
+  }
+
+  let recCount = 0;
+  for (let j = 0; j < built.length; j++) {
+    if ((built[j] as Record<string, unknown>).recommended === true) recCount++;
+  }
+  if (recCount !== 1) {
+    for (const b of built) (b as Record<string, unknown>).recommended = false;
+    if (built[bestI]) (built[bestI] as Record<string, unknown>).recommended = true;
+  }
+
+  o.options = built;
+  return o;
+}
+
+export function validateDecisionSupportSchema(
+  ds: unknown,
+  ctx: DecisionSupportCoercionContext
+): ValidationResult {
+  const coerced = coerceDecisionSupportPayload(ds, ctx);
+  const ok = validateDecisionSupport(coerced);
+  if (ok) {
+    return { valid: true, errors: [], decision_support: coerced as DecisionSupportOutput };
+  }
+  const errors = validateDecisionSupport.errors
+    ? getValidationErrorMessages(validateDecisionSupport.errors)
+    : ["Invalid decision_support"];
+  return { valid: false, errors };
+}
+
 // Export validateCritiqueSchema function
 export function validateCritiqueSchema(critique: unknown): ValidationResult {
   const valid = validateCritique(critique);
@@ -409,7 +706,7 @@ export function validateCritiqueSchema(critique: unknown): ValidationResult {
 }
 
 // Export schemas for use with Structured Outputs
-export { positionSchema, synthesisSchema, critiqueSchema, dualDebatePositionsSchema };
+export { positionSchema, synthesisSchema, decisionSupportSchema, critiqueSchema, dualDebatePositionsSchema };
 
 export interface ValidationResult {
   valid: boolean;
@@ -418,6 +715,8 @@ export interface ValidationResult {
   normalized?: Position;
   /** Populated by validateSynthesisSchema when valid (raw or after structural coercion). */
   synthesis?: Synthesis;
+  /** Populated by validateDecisionSupportSchema when valid (after coercion). */
+  decision_support?: DecisionSupportOutput;
 }
 
 /**

@@ -564,6 +564,9 @@ export interface DebateOutput {
   rounds?: DebateRound[]; // Multi-round debate flow (optional for backwards compatibility)
 }
 
+/** Committed decision_support object shape (same as `DebateOutput.decision_support`). */
+export type DecisionSupportOutput = NonNullable<DebateOutput["decision_support"]>;
+
 export interface DebateError {
   error: string;
   details: string[];

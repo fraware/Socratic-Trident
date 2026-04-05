@@ -201,7 +201,7 @@ export function buildDeterministicDecisionSupport(input: {
       safe_next_step:
         preconditions.length > 0
           ? `Validate precondition: ${preconditions[0]}.`
-          : "Run a small reversible pilot to gather direct evidence.",
+          : "Run a small reversible trial to gather direct evidence.",
       links: {
         claim_ids: claimIds,
         crux_ids: cruxIds,

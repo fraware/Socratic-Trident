@@ -1401,7 +1401,7 @@ export async function start() {
       console.error(
         "[API] Cannot reach PostgreSQL (Prisma P1001). Start a database that matches DATABASE_URL.\n" +
           (onVerifyLocalPort
-            ? "  - Your URL uses port 55432: run `docker start trident-local-postgres` or `pnpm dev:up` (see DATABASE_SETUP.md).\n"
+            ? "  - Your URL uses port 55432: run `docker start trident-local-postgres` or `pnpm dev:up` (see docs/DATABASE_SETUP.md).\n"
             : "  - Port 55432 + user trident (verify:local / dev:up): `docker start trident-local-postgres` or `pnpm dev:up`.\n") +
           "  - Root docker-compose.yml postgres (host port 5433): `docker compose up postgres -d` and " +
           "`DATABASE_URL=postgresql://trident:trident_dev@127.0.0.1:5433/trident`."

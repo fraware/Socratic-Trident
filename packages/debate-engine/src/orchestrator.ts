@@ -29,7 +29,11 @@ import {
   recordPositionFailure,
   summarizePositionFailures
 } from "./position-telemetry.js";
-import { validateAndRepairPosition, validateAndRepairSynthesis } from "./repair.js";
+import {
+  validateAndRepairPosition,
+  validateAndRepairSynthesis,
+  validateAndRepairDecisionSupport
+} from "./repair.js";
 import {
   checkEvidenceDisciplineForPositions,
   checkEvidenceDisciplineForArgumentGraph,
@@ -41,9 +45,12 @@ import {
   positionSchema,
   dualDebatePositionsSchema,
   synthesisSchema,
+  decisionSupportSchema,
   critiqueSchema,
   validateCritiqueSchema,
-  textLooksLikeModelMetadataEcho
+  textLooksLikeModelMetadataEcho,
+  validateDecisionSupportSchema,
+  type DecisionSupportCoercionContext
 } from "./validation.js";
 import { createRequire } from "node:module";
 import {
@@ -280,30 +287,65 @@ async function runPrimePositionTextFallback(opts: {
     `[DEBATE_ENGINE] Prime text fallback start for ${stance}: model=${modelName}, textBudget_ms=${textBudget}, repairTimeoutMs=${repairTimeoutMs}`
   );
 
+  const baseTextMax = Number(process.env.PRIME_INTELLECT_POSITION_TEXT_MAX_TOKENS || "8192");
+  const textTruncExtra = Number(process.env.PRIME_INTELLECT_POSITION_TEXT_TRUNCATION_EXTRA_TOKENS || "8192");
+  const textTruncCap = Number(process.env.PRIME_INTELLECT_POSITION_TEXT_TRUNCATION_MAX_TOKENS || "65536");
+  const textLengthRetries = Number(process.env.PRIME_INTELLECT_POSITION_TEXT_LENGTH_RETRIES || "3");
+
   const textOptsBase = {
     system: `${systemPrompt} Respond with exactly one JSON object matching the user message; no markdown fences or commentary outside the JSON.`,
     user: userPrompt,
     model: modelName,
     temperature: 0.2,
     timeout_ms: textBudget,
-    max_tokens: Number(process.env.PRIME_INTELLECT_POSITION_TEXT_MAX_TOKENS || "4096")
+    max_tokens: Math.min(textTruncCap, Math.max(1024, baseTextMax))
   };
 
   let response: Awaited<ReturnType<ModelProvider["generateText"]>>;
+  let currentMaxTokens = textOptsBase.max_tokens;
   try {
-    try {
-      response = await provider.generateText({ ...textOptsBase, json_mode: true });
-    } catch (jsonModeErr) {
-      const jm = jsonModeErr instanceof Error ? jsonModeErr.message : String(jsonModeErr);
-      if (/Prime Intellect HTTP 400|response_format|json_object|invalid_request/i.test(jm)) {
-        trace.errors.push(
-          `Prime generateText json_mode rejected for ${stance} (${jm}); retrying without json_mode`
-        );
-        console.warn(`[DEBATE_ENGINE] Prime text fallback: json_mode failed, retrying plain: ${jm}`);
-        response = await provider.generateText(textOptsBase);
-      } else {
+    const callWithJsonMode = async (maxTok: number) => {
+      const opts = { ...textOptsBase, max_tokens: maxTok };
+      try {
+        return await provider.generateText({ ...opts, json_mode: true });
+      } catch (jsonModeErr) {
+        const jm = jsonModeErr instanceof Error ? jsonModeErr.message : String(jsonModeErr);
+        if (/Prime Intellect HTTP 400|response_format|json_object|invalid_request/i.test(jm)) {
+          trace.errors.push(
+            `Prime generateText json_mode rejected for ${stance} (${jm}); retrying without json_mode`
+          );
+          console.warn(`[DEBATE_ENGINE] Prime text fallback: json_mode failed, retrying plain: ${jm}`);
+          return await provider.generateText(opts);
+        }
         throw jsonModeErr;
       }
+    };
+    response = await callWithJsonMode(currentMaxTokens);
+    let rawTextProbe = (response.text || "").trim();
+    let frProbe = getPrimeChoiceFinishReason(response.raw);
+    let attempt = 0;
+    while (
+      !rawTextProbe &&
+      frProbe === "length" &&
+      attempt < textLengthRetries &&
+      Number.isFinite(textTruncExtra) &&
+      textTruncExtra > 0
+    ) {
+      const bumped = Math.min(textTruncCap, currentMaxTokens + textTruncExtra);
+      if (bumped <= currentMaxTokens) {
+        break;
+      }
+      attempt += 1;
+      currentMaxTokens = bumped;
+      trace.errors.push(
+        `Prime text fallback empty (finish_reason=length) for ${stance}; retry ${attempt}/${textLengthRetries} with max_tokens=${bumped}`
+      );
+      console.warn(
+        `[DEBATE_ENGINE] Prime text fallback length retry for ${stance}: max_tokens=${bumped} (was truncated)`
+      );
+      response = await callWithJsonMode(bumped);
+      rawTextProbe = (response.text || "").trim();
+      frProbe = getPrimeChoiceFinishReason(response.raw);
     }
   } catch (textErr) {
     const tm = textErr instanceof Error ? textErr.message : String(textErr);
@@ -413,7 +455,7 @@ async function runPrimePositionTextFallback(opts: {
  * Synthesis uses deterministic assembly from real stance outputs when the synthesis LLM fails (no flag).
  *
  * - Default (unset / false / 0): no stance placeholders — insufficient/failed positions fail the run.
- * - ALLOW_MODEL_FALLBACK=true (or 1 / yes): allow degraded stance placeholders (pilot / resilience only).
+ * - ALLOW_MODEL_FALLBACK=true (or 1 / yes): allow degraded stance placeholders (evaluation / resilience only).
  */
 function shouldUseLocalFallback(): boolean {
   const flag = process.env.ALLOW_MODEL_FALLBACK?.trim().toLowerCase();
@@ -1216,13 +1258,45 @@ export async function runDebate(input: DebateInput): Promise<OrchestratorResult>
       output.tournament = tournamentResult;
     }
 
-    output.decision_support = buildDeterministicDecisionSupport({
-      positions,
-      synthesis,
-      scorecard,
-      tournament: tournamentResult,
-      computedAt: new Date().toISOString()
-    });
+    const decisionSupportComputedAt = new Date().toISOString();
+    let decisionSupportPayload: NonNullable<DebateOutput["decision_support"]>;
+    try {
+      const dsModel = await generateDecisionSupport(
+        input,
+        positions,
+        synthesis,
+        scorecard,
+        tournamentResult,
+        trace,
+        getProviderForStance,
+        getRemainingBudgetMs,
+        decisionSupportComputedAt
+      );
+      if (dsModel) {
+        decisionSupportPayload = dsModel;
+      } else {
+        trace.errors.push("Decision support: model output unavailable; using deterministic fallback.");
+        decisionSupportPayload = buildDeterministicDecisionSupport({
+          positions,
+          synthesis,
+          scorecard,
+          tournament: tournamentResult,
+          computedAt: decisionSupportComputedAt
+        });
+      }
+    } catch (dsErr) {
+      trace.errors.push(
+        `Decision support generation threw: ${dsErr instanceof Error ? dsErr.message : String(dsErr)}; using deterministic fallback.`
+      );
+      decisionSupportPayload = buildDeterministicDecisionSupport({
+        positions,
+        synthesis,
+        scorecard,
+        tournament: tournamentResult,
+        computedAt: decisionSupportComputedAt
+      });
+    }
+    output.decision_support = decisionSupportPayload;
 
     output.simulation_model = buildSimulationModel({
       positions,
@@ -1324,7 +1398,7 @@ function buildDeterministicDecisionSupport(input: {
         ...(p.vulnerabilities?.disconfirming_evidence_needed ?? []),
         ...(p.vulnerabilities?.best_counterarguments ?? [])
       ].slice(0, 3),
-      safe_next_step: "Run a small reversible pilot and measure disconfirming signals.",
+      safe_next_step: "Run a small reversible trial and measure disconfirming signals.",
       links: {
         claim_ids: claimIds,
         crux_ids: cruxIds,
@@ -1407,9 +1481,13 @@ async function tryPrimeDualPositionBatch(
   }
 
   const compact = compactForPrompt(input);
-  const singleJsonMax = Number(process.env.PRIME_INTELLECT_POSITION_JSON_MAX_TOKENS || "4096");
+  /** Single-position default was 4096 — too small for rich Position JSON; dual batch must be >> 2× single for two stances. */
+  const singleJsonMax = Number(process.env.PRIME_INTELLECT_POSITION_JSON_MAX_TOKENS || "12288");
+  const dualEnv = process.env.PRIME_INTELLECT_DUAL_POSITION_JSON_MAX_TOKENS?.trim();
   const dualMaxTokens = Number(
-    process.env.PRIME_INTELLECT_DUAL_POSITION_JSON_MAX_TOKENS || String(Math.min(65_536, singleJsonMax * 2))
+    dualEnv && dualEnv.length > 0
+      ? dualEnv
+      : String(Math.min(65_536, Math.max(24_576, singleJsonMax * 3)))
   );
 
   const userPrompt = [
@@ -1486,22 +1564,47 @@ async function tryPrimeDualPositionBatch(
 
   const parsedRoot = response.json as Record<string, unknown> | null | undefined;
   const positionsRaw = parsedRoot && Array.isArray(parsedRoot.positions) ? parsedRoot.positions : null;
-  if (!positionsRaw || positionsRaw.length !== 2) {
+
+  let dualSlots: ReadonlyArray<{ slotIndex: number; stance: Stance }>;
+
+  if (!positionsRaw || positionsRaw.length === 0) {
     trace.errors.push(
       `Prime dual-position batch: expected positions[2], got ${positionsRaw ? positionsRaw.length : "missing"}`
     );
     recordPositionFailure(trace, {
       stage: "position:primeDualBatch:parse",
       class: "PARSE_NON_JSON",
-      message_key: "positions array length !== 2"
+      message_key: "positions array missing or empty"
     });
     return null;
   }
 
-  const dualSlots: ReadonlyArray<{ slotIndex: number; stance: Stance }> = [
-    { slotIndex: 0, stance: "PROPONENT" },
-    { slotIndex: 1, stance: "DEVILS_ADVOCATE" }
-  ];
+  if (positionsRaw.length === 1) {
+    trace.errors.push(
+      "Prime dual-position batch: only one position returned (often max_tokens truncation); validating as PROPONENT and generating DEVILS_ADVOCATE separately"
+    );
+    recordPositionFailure(trace, {
+      stage: "position:primeDualBatch:parse",
+      class: "PARSE_NON_JSON",
+      message_key: "positions array length === 1 (partial batch)"
+    });
+    dualSlots = [{ slotIndex: 0, stance: "PROPONENT" }];
+  } else if (positionsRaw.length === 2) {
+    dualSlots = [
+      { slotIndex: 0, stance: "PROPONENT" },
+      { slotIndex: 1, stance: "DEVILS_ADVOCATE" }
+    ];
+  } else {
+    trace.errors.push(
+      `Prime dual-position batch: expected positions[2], got length ${positionsRaw.length} (unexpected)`
+    );
+    recordPositionFailure(trace, {
+      stage: "position:primeDualBatch:parse",
+      class: "PARSE_NON_JSON",
+      message_key: "positions array length not 1 or 2"
+    });
+    return null;
+  }
   const out = new Map<Stance, Position>();
   const repairsByStance: Partial<Record<Stance, number>> = {};
 
@@ -1708,7 +1811,7 @@ async function generatePosition(
           ...(provider.name === "prime_intellect"
             ? {
                 max_tokens: Number(
-                  process.env.PRIME_INTELLECT_POSITION_JSON_MAX_TOKENS || "4096"
+                  process.env.PRIME_INTELLECT_POSITION_JSON_MAX_TOKENS || "12288"
                 ),
                 ...(process.env.PRIME_INTELLECT_POSITION_USE_JSON_SCHEMA === "true"
                   ? {}
@@ -2355,6 +2458,340 @@ async function generateSynthesis(
     return null;
   } catch (error) {
     trace.errors.push(`Synthesis model call failed: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
+function synthesisCruxIdsForDecisionSupport(synthesis: Synthesis): string[] {
+  const out: string[] = [];
+  for (const c of synthesis.cruxes ?? []) {
+    if (typeof c === "object" && c !== null) {
+      const o = c as { crux_id?: string; hinge_id?: string };
+      if (typeof o.crux_id === "string" && o.crux_id.trim()) out.push(o.crux_id.trim());
+      else if (typeof o.hinge_id === "string" && o.hinge_id.trim()) out.push(o.hinge_id.trim());
+    }
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * Model-backed decision support grounded in stances + synthesis; returns null when the LLM path fails (caller may fall back).
+ */
+async function generateDecisionSupport(
+  input: DebateInput,
+  positions: Position[],
+  synthesis: Synthesis,
+  scorecard: DebateScorecard,
+  tournament: DebateOutput["tournament"] | undefined,
+  trace: DebateTrace,
+  getProviderForStance: (stance: Stance) => { provider: ModelProvider; model: string },
+  getRemainingBudgetMs: () => number,
+  computedAt: string
+): Promise<NonNullable<DebateOutput["decision_support"]> | null> {
+  const dsCtx: DecisionSupportCoercionContext = { positions, synthesis, computedAt };
+  const remainingMs = getRemainingBudgetMs();
+  const totalBudgetMs = input.debate_config.time_budget_ms || 60000;
+  const dsMaxCap = Math.min(180_000, Math.max(12_000, Math.floor(totalBudgetMs * 0.22)));
+  const envCap = Number(process.env.DECISION_SUPPORT_TIMEOUT_MS ?? "");
+  const defaultCapMs = input.debate_config.fast_mode ? 6000 : Math.min(120_000, dsMaxCap);
+  const decisionSupportCapMs =
+    Number.isFinite(envCap) && envCap >= 2500
+      ? Math.min(envCap, dsMaxCap)
+      : Math.min(defaultCapMs, dsMaxCap);
+  const timeoutMs = Math.max(1800, Math.min(remainingMs - 120, decisionSupportCapMs));
+  if (remainingMs < 600 || timeoutMs < 1600) {
+    trace.errors.push(
+      `Budget nearly exhausted before decision-support stage (${remainingMs}ms remaining, cap ${timeoutMs}ms)`
+    );
+    return null;
+  }
+
+  const { provider, model: modelName } = getProviderForStance(input.debate_config.personas[0] || "PROPONENT");
+
+  if (provider.name === "stub") {
+    const crux = synthesisCruxIdsForDecisionSupport(synthesis);
+    const stubRaw = {
+      version: "decision_support.v1" as const,
+      computed_at: computedAt,
+      options: positions.map((p, i) => {
+        const claimIds = (p.steelman?.key_claims ?? []).map((c) => c.claim_id).filter(Boolean);
+        const evIds = [...new Set((p.steelman?.key_claims ?? []).flatMap((c) => c.supported_by ?? []))];
+        const pre = (p.steelman?.key_claims ?? []).flatMap((c) => c.assumptions ?? []).slice(0, 2);
+        const kill = (p.vulnerabilities?.best_counterarguments ?? []).slice(0, 2);
+        return {
+          id: `opt_${p.stance_id}`,
+          title: String(p.stance ?? "stance")
+            .toLowerCase()
+            .split("_")
+            .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+            .join(" "),
+          recommended: i === 0,
+          expected_upside: {
+            text: `Stub path: upside narrative tied to this stance’s thesis: ${p.thesis.slice(0, 160)}`,
+            score_0_100: 58
+          },
+          expected_downside: {
+            text: "Stub path: downside if vulnerabilities or counterarguments in this stance dominate.",
+            score_0_100: 42
+          },
+          time_to_impact: "medium" as const,
+          reversibility: "medium" as const,
+          cost_level: "medium" as const,
+          confidence_band: "mid" as const,
+          confidence_interval: { low: 0.52, high: 0.78 },
+          preconditions: pre.length > 0 ? pre : ["Stub: verify top assumptions from key claims."],
+          kill_criteria: kill.length > 0 ? kill : ["Stub: watch for disconfirming evidence on the thesis."],
+          safe_next_step: "Stub: gather one targeted measurement tied to the top synthesis crux.",
+          links: {
+            claim_ids: claimIds,
+            crux_ids: crux,
+            evidence_ids: evIds
+          }
+        };
+      })
+    };
+    const v = validateDecisionSupportSchema(stubRaw, dsCtx);
+    return v.valid && v.decision_support ? v.decision_support : null;
+  }
+
+  const compact = compactForPrompt(input);
+  const stancesForDs = positions.map((p) => ({
+    stance_id: p.stance_id,
+    stance: p.stance,
+    thesis: p.thesis,
+    key_claims: p.steelman.key_claims.slice(0, 6).map((c) => ({
+      claim_id: c.claim_id,
+      text: c.text,
+      type: c.type,
+      strength: c.strength,
+      supported_by: c.supported_by,
+      assumptions: c.assumptions.slice(0, 4)
+    })),
+    best_counterarguments: p.vulnerabilities.best_counterarguments.slice(0, 5),
+    disconfirming_evidence_needed: p.vulnerabilities.disconfirming_evidence_needed.slice(0, 4)
+  }));
+
+  const optionIdsLine = positions.map((p) => `"opt_${p.stance_id}"`).join(", ");
+  const promptTemplate = getPrompt("DECISION_SUPPORT");
+  const synthesisJson = JSON.stringify(synthesis);
+  const stancesJson = JSON.stringify(stancesForDs);
+
+  const userPrompt =
+    provider.name === "prime_intellect"
+      ? [
+          `User question: ${input.user_query}`,
+          `Clarifications: ${JSON.stringify(compact.clarifications).slice(0, 900)}`,
+          `Scorecard (scores/notes): ${JSON.stringify(scorecard).slice(0, 3500)}`,
+          ...(tournament ? [`Tournament: ${JSON.stringify(tournament).slice(0, 2500)}`] : []),
+          `Stances: ${stancesJson.slice(0, 12_000)}`,
+          `Synthesis: ${synthesisJson.slice(0, 10_000)}`,
+          `Required option ids: [ ${optionIdsLine} ]`,
+          "Return JSON only: version decision_support.v1, computed_at ISO-8601 string, options[] with all required fields per schema."
+        ].join("\n")
+      : promptTemplate
+          .replace("{{USER_QUERY}}", input.user_query)
+          .replace("{{CLARIFICATIONS_JSON}}", JSON.stringify(input.clarifications))
+          .replace("{{STANCES_JSON}}", stancesJson)
+          .replace("{{SYNTHESIS_JSON}}", synthesisJson)
+          .replace("{{OPTION_IDS_LINE}}", optionIdsLine);
+
+  const systemPrompt =
+    "You are Socratic Trident's decision-support stage. Output valid JSON only matching decision_support.v1.";
+
+  const lockTemp = input.debate_config.model_run_lock?.temperature ?? 0.7;
+  const jsonTemperature = provider.name === "prime_intellect" ? 0.25 : lockTemp;
+  const envDsTok = Number(process.env.PRIME_INTELLECT_DECISION_SUPPORT_MAX_TOKENS ?? "");
+  const primeDsMaxTokens =
+    provider.name === "prime_intellect"
+      ? Number.isFinite(envDsTok) && envDsTok >= 512
+        ? Math.min(Math.floor(envDsTok), 24_000)
+        : 4096
+      : undefined;
+
+  const maxRepair = effectiveMaxRepairAttempts(getRemainingBudgetMs());
+
+  const runDsJson = async (
+    prompt: string,
+    callTimeoutMs: number,
+    temperature: number,
+    maxTokens?: number
+  ): Promise<NonNullable<DebateOutput["decision_support"]> | null> => {
+    const usePrimeJsonObject =
+      provider.name === "prime_intellect" &&
+      (process.env.PRIME_INTELLECT_DECISION_SUPPORT_USE_JSON_SCHEMA ?? "").trim().toLowerCase() !== "true";
+    const response = await provider.generateJSON({
+      system: systemPrompt,
+      user: prompt,
+      schema: decisionSupportSchema as Record<string, unknown>,
+      model: modelName,
+      temperature,
+      ...(maxTokens !== undefined ? { max_tokens: maxTokens } : {}),
+      timeout_ms: callTimeoutMs,
+      ...(usePrimeJsonObject ? { json_object_only: true as const } : {})
+    });
+
+    const validation = await validateAndRepairDecisionSupport(
+      response.json,
+      {
+        provider: provider.name,
+        model: modelName,
+        systemPrompt,
+        userPrompt: prompt,
+        modelProvider: provider,
+        repairTimeoutMs: Math.min(120_000, Math.max(12_000, callTimeoutMs + 12_000)),
+        debugLabel: "decision_support",
+        decisionSupportCtx: dsCtx
+      },
+      maxRepair
+    );
+
+    if (validation.success && validation.result) {
+      return validation.result;
+    }
+    trace.errors.push(`Decision support validation failed: ${validation.errors.join(", ")}`);
+    return null;
+  };
+
+  const runDsText = async (
+    prompt: string,
+    callTimeoutMs: number,
+    temperature: number
+  ): Promise<NonNullable<DebateOutput["decision_support"]> | null> => {
+    const textOpts: {
+      system: string;
+      user: string;
+      model: string;
+      temperature: number;
+      timeout_ms: number;
+      max_tokens?: number;
+      json_mode?: boolean;
+    } = {
+      system: systemPrompt,
+      user: prompt,
+      model: modelName,
+      temperature,
+      timeout_ms: callTimeoutMs
+    };
+    if (provider.name === "prime_intellect") {
+      const tTok = Number(process.env.PRIME_INTELLECT_DECISION_SUPPORT_TEXT_MAX_TOKENS ?? "");
+      textOpts.max_tokens =
+        Number.isFinite(tTok) && tTok >= 512 ? Math.min(Math.floor(tTok), 12_000) : 4096;
+      textOpts.json_mode = true;
+    }
+    const response = await provider.generateText(textOpts);
+    let parsed: unknown;
+    try {
+      parsed = parseJsonFromTextResponse(response.text || "");
+    } catch (parseErr) {
+      trace.errors.push(
+        `Decision support text parse failed: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`
+      );
+      return null;
+    }
+    const repairResult = await validateAndRepairDecisionSupport(parsed, {
+      provider: provider.name,
+      model: modelName,
+      systemPrompt,
+      userPrompt: prompt,
+      modelProvider: provider,
+      repairTimeoutMs: Math.min(120_000, Math.max(12_000, callTimeoutMs + 12_000)),
+      debugLabel: "decision_support",
+      decisionSupportCtx: dsCtx
+    }, maxRepair);
+    if (repairResult.success && repairResult.result) {
+      return repairResult.result;
+    }
+    trace.errors.push(`Decision support generation failed: ${repairResult.errors.join(", ")}`);
+    return null;
+  };
+
+  try {
+    if (provider.supportsStructuredOutputs) {
+      const maxTok = primeDsMaxTokens;
+      let result = await runDsJson(userPrompt, timeoutMs, jsonTemperature, maxTok);
+      if (result) {
+        return result;
+      }
+
+      if (provider.name === "prime_intellect") {
+        const extra = Math.min(60_000, Math.max(8000, getRemainingBudgetMs() - 300));
+        const compactTimeout = Math.min(timeoutMs + extra, getRemainingBudgetMs() - 150);
+        if (compactTimeout >= 3500) {
+          const tinyStances = positions.map((p) => ({
+            stance_id: p.stance_id,
+            stance: p.stance,
+            thesis: p.thesis.slice(0, 200),
+            key_claims: p.steelman.key_claims.slice(0, 3).map((c) => ({
+              claim_id: c.claim_id,
+              text: c.text.slice(0, 120)
+            }))
+          }));
+          const compactPrompt = [
+            `Query: ${input.user_query.slice(0, 420)}`,
+            `Stances: ${JSON.stringify(tinyStances).slice(0, 4000)}`,
+            `Synthesis: ${JSON.stringify(synthesis).slice(0, 3500)}`,
+            `Option ids: [ ${optionIdsLine} ]`,
+            "JSON only: decision_support.v1 with version, computed_at, options[]."
+          ].join("\n");
+          trace.errors.push("Decision support: retrying with compact prompt after structured attempt failed");
+          const compactMax =
+            provider.name === "prime_intellect"
+              ? Math.min(6144, primeDsMaxTokens ?? 4096)
+              : 2000;
+          result = await runDsJson(compactPrompt, compactTimeout, 0.2, compactMax);
+          if (result) {
+            return result;
+          }
+          trace.errors.push("Decision support: retrying with text generation after JSON attempts failed");
+          const textResult = await runDsText(
+            compactPrompt,
+            Math.min(compactTimeout + 8000, getRemainingBudgetMs() - 150),
+            0.2
+          );
+          if (textResult) {
+            return textResult;
+          }
+        }
+      }
+
+      return null;
+    }
+
+    const response = await provider.generateText({
+      system: systemPrompt,
+      user: userPrompt,
+      model: modelName,
+      temperature: lockTemp,
+      timeout_ms: timeoutMs
+    });
+    let parsed: unknown;
+    try {
+      parsed = parseJsonFromTextResponse(response.text || "");
+    } catch (parseErr) {
+      trace.errors.push(
+        `Decision support text parse failed: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`
+      );
+      return null;
+    }
+    const repairResult = await validateAndRepairDecisionSupport(parsed, {
+      provider: provider.name,
+      model: modelName,
+      systemPrompt,
+      userPrompt,
+      modelProvider: provider,
+      repairTimeoutMs: Math.min(120_000, Math.max(12_000, timeoutMs + 12_000)),
+      debugLabel: "decision_support",
+      decisionSupportCtx: dsCtx
+    }, maxRepair);
+    if (repairResult.success && repairResult.result) {
+      return repairResult.result;
+    }
+    trace.errors.push(`Decision support generation failed: ${repairResult.errors.join(", ")}`);
+    return null;
+  } catch (error) {
+    trace.errors.push(
+      `Decision support model call failed: ${error instanceof Error ? error.message : String(error)}`
+    );
     return null;
   }
 }

@@ -1,6 +1,8 @@
 # Stage Smoke Test
 
-The stage smoke test validates a deployed pilot stack end-to-end to ensure it's working correctly. It runs contract tests, E2E tests, and receipt verification against a live deployment.
+The stage smoke test validates a deployed evaluation stack end-to-end to ensure it is working correctly. It runs contract tests, E2E tests, and receipt verification against a live deployment.
+
+**See also:** [Documentation index](README.md), [RUNBOOK.md](RUNBOOK.md), [TESTING.md](TESTING.md).
 
 ## Overview
 
@@ -227,4 +229,4 @@ stage_smoke:
 - [Contract Tests](../packages/spec/README.md) - Contract and specification overview
 - [E2E Tests](../apps/ui/e2e) - E2E test suite location
 - [Verifier Package](../packages/verifier) - Receipt verification implementation
-- [Pilot Deployment](./DEPLOY_PILOT.md) - Pilot deployment guide
+- [Docker Compose evaluation deployment](./DEPLOY_PILOT.md)

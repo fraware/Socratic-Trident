@@ -23,6 +23,7 @@ export {
 export {
   validateAndRepairPosition,
   validateAndRepairSynthesis,
+  validateAndRepairDecisionSupport,
   type RepairResult,
   type RepairModelOptions
 } from "./repair.js";

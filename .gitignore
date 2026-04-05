@@ -1,3 +1,6 @@
+# Never vendor upstream OpenSSL sources in this repo (use system/container openssl)
+openssl-*/
+
 node_modules
 dist
 .turbo
@@ -6,7 +9,20 @@ dist
 .env.local
 .env.*.local
 .DS_Store
+Thumbs.db
 .pnpm-store
+
+# IDEs and local tooling
+.idea/
+.eslintcache
+
+# Logs (repo root and scripts)
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Vercel CLI link output (see docs/DEPLOY_UI.md — Vercel section)
+.vercel
 
 # Secrets and keys (NEVER COMMIT)
 *.secrets
@@ -20,6 +36,7 @@ infra/compose/.env
 *.backup-*
 playwright-report/
 test-results/
+coverage/
 
 # Database
 *.db
@@ -31,7 +48,21 @@ packages/db/prisma/migrations/*
 !packages/db/prisma/migrations/.gitkeep
 packages/db/src/generated
 
-# Generated reporting artifacts (local only)
-docs/reports/*.md
+# Ledger runtime append-only log (local / deployment state)
+apps/ledger/data/*.jsonl
 
+# TypeScript incremental build caches
+*.tsbuildinfo
+
+# Compiled test sources (only *.ts belongs in Git)
+packages/canonical/test/*.js.map
+packages/canonical/test/*.d.ts
+packages/canonical/test/*.d.ts.map
+packages/common/test/*.js.map
+packages/common/test/*.d.ts
+packages/common/test/*.d.ts.map
+packages/db/prisma/seed.js
+packages/db/prisma/seed.js.map
+packages/db/prisma/seed.d.ts
+packages/db/prisma/seed.d.ts.map
 

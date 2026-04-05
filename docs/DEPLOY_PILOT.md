@@ -1,17 +1,17 @@
-# Pilot Deployment Guide
+# Docker Compose evaluation deployment
 
-This guide covers deploying Socratic Trident to a single VM using Docker Compose with an Nginx reverse proxy.
+This guide covers deploying Socratic Trident to a single VM using Docker Compose with an Nginx reverse proxy. File and path names may still contain `pilot` (for example `docker-compose.pilot.yml`); that label refers to this documented stack, not a separate product edition.
 
 ## Architecture Overview
 
-The pilot deployment uses:
+This deployment uses:
 
 - **Single VM**: All services run on one machine
 - **Docker Compose**: Orchestrates API, Ledger, UI, and PostgreSQL services
 - **Nginx**: TLS-terminating reverse proxy
 - **Persistent PostgreSQL volume**: Database data survives container restarts
 
-See [docs/RUNBOOK.md](RUNBOOK.md) and [DATABASE_SETUP.md](../DATABASE_SETUP.md) for architecture and operational details.
+See [docs/RUNBOOK.md](RUNBOOK.md) and [DATABASE_SETUP.md](DATABASE_SETUP.md) for architecture and operational details.
 
 ## Prerequisites
 
@@ -465,9 +465,10 @@ openssl s_client -connect api.yourdomain.com:443 -servername api.yourdomain.com
 - **Backup Strategy**: Set up automated database backups
 - **Scaling**: Consider multi-VM deployment for high availability
 
-## Additional Resources
+## Additional resources
 
-- Infrastructure overview: `infra/compose/docker-compose.pilot.yml` and `infra/nginx/nginx.conf`
+- Infrastructure overview: [infra/compose/docker-compose.pilot.yml](../infra/compose/docker-compose.pilot.yml) and [infra/nginx/nginx.conf](../infra/nginx/nginx.conf)
 - Environment variables: [infra/compose/.env.pilot.example](../infra/compose/.env.pilot.example)
-- Operational runbook: [docs/RUNBOOK.md](RUNBOOK.md)
-- Security documentation: [docs/SECURITY.md](SECURITY.md)
+- Operational runbook: [RUNBOOK.md](RUNBOOK.md)
+- Security documentation: [SECURITY.md](SECURITY.md)
+- Documentation index: [README.md](README.md)

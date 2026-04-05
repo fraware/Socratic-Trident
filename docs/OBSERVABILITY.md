@@ -1,6 +1,8 @@
-# Observability and Analytics
+# Observability and analytics
 
-This document describes the privacy-safe observability system for the Socratic Trident UI. The system is designed to be **safe-by-default** and cannot accidentally leak PII or debate content.
+This document covers **privacy-safe UI analytics** in `apps/ui` and **API logs, metrics, and health** for `@trident/api`. For day-to-day commands and release checks, see [RUNBOOK.md](RUNBOOK.md).
+
+The UI system is **safe-by-default** and is designed not to leak PII or debate content.
 
 ## Overview
 
@@ -392,3 +394,82 @@ Potential future enhancements:
 - Additional correlation IDs
 
 All enhancements will maintain the safe-by-default principle and strict privacy protections.
+
+## API observability
+
+The `@trident/api` service emits **JSON-friendly structured logs** (Fastify/pino), exposes **`GET /metrics`** (Prometheus text by default, `?format=json` for snapshots), and may log **`ops.alert.candidate`** when in-process thresholds are crossed in a sliding window.
+
+### Structured log fields
+
+- **All requests:** `requestId`, `method`, `url`, `statusCode`, `durationMs` (see `apps/api/src/logging.ts`).
+- **Debate pipeline** (`debate.run.stage.*`, `debateOpsLog`): `session_id`, `model_provider`, `model_name`, `stage`, `duration_ms`, `request_id`, `event`.
+- **Inquiry:** `inquiry.questions.start` / `inquiry.questions.end` with `session_id`, `duration_ms`, `question_count`, model fields.
+
+Search logs for: `event`, `ops.alert.candidate`, `debate.run.stage.error`, `readiness check failed`.
+
+### Metrics endpoint
+
+| Series (examples) | Meaning |
+|-------------------|--------|
+| `trident_debate_run_duration_ms_p95` / `_p99` | Successful `debate/run` latency |
+| `trident_inquiry_questions_duration_ms_p95` / `_p99` | Inquiry handler time |
+| `trident_http_responses_total{route,status_class}` | Counts by route and `2xx`/`4xx`/`5xx` |
+| `trident_api_semantic_errors_total{code}` | App codes (`EVIDENCE_STRICT_FAIL`, …) |
+| `trident_prime_intellect_*` | Provider HTTP, retries, timeouts |
+| `trident_db_query_duration_ms_p95`, `trident_db_p1001_total` | DB latency and unreachable errors |
+
+Pool saturation is best monitored at Postgres or the pooler, not only from the API.
+
+### Readiness
+
+- **`GET /health`** — process up (no DB check).
+- **`GET /health/ready`** — `SELECT 1` via Prisma; **503** if the database is unreachable.
+
+### In-process alert logs (`ops.alert.candidate`)
+
+When thresholds are exceeded inside a **5-minute sliding window**, the API logs **one line per alert type** (5-minute cooldown per type) with `event: "ops.alert.candidate"`:
+
+| `alert_id` | Default threshold env | Meaning |
+|------------|----------------------|--------|
+| `sustained_5xx` | `OBS_ALERT_5XX_WINDOW_COUNT` (8) | Many server errors |
+| `db_unreachable_p1001` | `OBS_ALERT_DB_P1001_WINDOW_COUNT` (3) | Repeated Prisma P1001 |
+| `prime_timeout_spike` | `OBS_ALERT_PRIME_TIMEOUT_WINDOW_COUNT` (6) | Many Prime client timeouts |
+
+Wire your log platform to page on `event="ops.alert.candidate"` and `severity="critical"` as policy allows. For Prometheus-only stacks, scrape `/metrics` and use **Alertmanager** rules.
+
+#### Example Prometheus alert rules (sketch)
+
+```yaml
+groups:
+  - name: trident-api
+    rules:
+      - alert: TridentHigh5xxRate
+        expr: |
+          sum(rate(trident_http_responses_total{status_class="5xx"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Elevated 5xx rate on Trident API
+
+      - alert: TridentPrimeTimeouts
+        expr: increase(trident_prime_intellect_timeout_total[10m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+
+      - alert: TridentDatabaseUnreachable
+        expr: increase(trident_db_p1001_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+```
+
+Tune windows to your traffic; low-traffic environments may need longer `for:` durations to avoid noise.
+
+## Related documentation
+
+- [Documentation index](README.md)
+- [RUNBOOK.md](RUNBOOK.md) — Operational workflows
+- [SECURITY.md](SECURITY.md) — Application security hardening
+- [DEPLOY_PILOT.md](DEPLOY_PILOT.md) — Docker Compose evaluation stack

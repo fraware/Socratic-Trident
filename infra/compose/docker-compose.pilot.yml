@@ -1,5 +1,5 @@
-# Socratic Trident Pilot Deployment
-# Canonical Docker Compose stack for pilot deployments
+# Socratic Trident — Docker Compose evaluation stack
+# Reference Docker Compose stack for evaluation / self-hosted deployments
 #
 # Architecture:
 #   - PostgreSQL: Database (internal, volume-persisted)

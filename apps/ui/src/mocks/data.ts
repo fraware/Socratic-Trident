@@ -204,8 +204,8 @@ export function createMockDecisionSupport(): DecisionSupport {
         confidence_interval: { low: 0.58, high: 0.84 },
         preconditions: ["Replication holds in target context"],
         kill_criteria: ["Replication fails in pre-registered follow-up"],
-        safe_next_step: "Run a reversible pilot with strict measurement.",
-        earliest_disconfirming_signal: "No effect in first pilot cohort.",
+        safe_next_step: "Run a reversible trial with strict measurement.",
+        earliest_disconfirming_signal: "No effect in the first trial cohort.",
         links: {
           claim_ids: ["claim_pro_1", "claim_pro_2"],
           crux_ids: ["crux_heterogeneity"],

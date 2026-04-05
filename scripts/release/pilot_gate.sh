@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pilot Gate Script
-# Validates pilot deployment readiness by:
+# Deployment readiness gate (Docker Compose evaluation stack)
+# Validates evaluation deployment readiness by:
 # 1. Running local build/test gates
 # 2. Building Docker images for api/ledger/ui
 # 3. Starting compose stack
@@ -100,7 +100,7 @@ cleanup() {
 
 trap cleanup EXIT
 
-echo -e "${GREEN}=== Pilot Gate Validation ===${NC}\n"
+echo -e "${GREEN}=== Deployment readiness validation ===${NC}\n"
 echo "Repository root: $REPO_ROOT"
 echo "Compose file: $COMPOSE_FILE"
 echo ""
@@ -302,8 +302,8 @@ fi
 # Create test .env file if it doesn't exist
 if [ ! -f "$ENV_FILE" ]; then
   warn ".env file not found. Creating test .env from example..."
-  if [ -f ".env.pilot.example" ]; then
-    cp .env.pilot.example "$ENV_FILE"
+  if [ -f "$COMPOSE_DIR/.env.pilot.example" ]; then
+    cp "$COMPOSE_DIR/.env.pilot.example" "$ENV_FILE"
     
     # Set test-friendly defaults
     # Extract postgres credentials from example or use defaults
@@ -313,7 +313,7 @@ if [ ! -f "$ENV_FILE" ]; then
     
     cat >> "$ENV_FILE" <<EOF
 
-# Test overrides for pilot gate
+# Test overrides for deployment gate
 NODE_ENV=production
 POSTGRES_USER=$POSTGRES_USER
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
@@ -337,7 +337,7 @@ EOF
     
     warn "Test .env file created. Review and update if needed: $ENV_FILE"
   else
-    error ".env file not found and no .env.pilot.example available"
+    error ".env file not found and no $COMPOSE_DIR/.env.pilot.example available"
   fi
 fi
 
@@ -411,7 +411,7 @@ if [ "${SKIP_COMPOSE_UP:-false}" != "true" ]; then
         strict_or_warn "Compose stack startup skipped (environment configuration issue)"
         warn "To fix:"
         warn "  1. Ensure .env file exists: $ENV_FILE"
-        warn "  2. Set required environment variables (see .env.pilot.example)"
+        warn "  2. Set required environment variables (see $COMPOSE_DIR/.env.pilot.example)"
         warn "  3. Run: $COMPOSE_CMD -f $COMPOSE_FILE --env-file $ENV_FILE up -d"
         info "Compose stack startup skipped (environment issue - non-blocking)"
       fi
@@ -479,7 +479,7 @@ if [ "${SKIP_COMPOSE_UP:-false}" != "true" ]; then
         strict_or_warn "Compose stack startup skipped (environment configuration issue)"
         warn "To fix:"
         warn "  1. Ensure .env file exists: $ENV_FILE"
-        warn "  2. Set required environment variables (see .env.pilot.example)"
+        warn "  2. Set required environment variables (see $COMPOSE_DIR/.env.pilot.example)"
         warn "  3. Run: $COMPOSE_CMD -f $COMPOSE_FILE --env-file $ENV_FILE up -d"
         info "Compose stack startup skipped (environment issue - non-blocking)"
         SKIP_COMPOSE_UP="true"  # Skip remaining compose steps
@@ -585,7 +585,7 @@ fi
 # Disable cleanup on success (we want to leave stack running for verification)
 trap - EXIT
 
-echo -e "\n${GREEN}=== Pilot Gate Validation PASSED ===${NC}"
+echo -e "\n${GREEN}=== Deployment readiness validation passed ===${NC}"
 echo ""
 echo "All gates passed:"
 if [ "${SKIP_LOCAL_BUILD:-false}" != "true" ]; then
@@ -605,7 +605,7 @@ elif [ "${SKIP_COMPOSE_UP:-false}" = "true" ]; then
   echo "  ⚠ End-to-end smoke test skipped (compose stack not available)"
 fi
 echo ""
-echo "Pilot deployment is ready for release."
+echo "Docker Compose evaluation deployment passed release checks."
 echo ""
 echo "Next steps:"
 echo "  1. Review compose stack: $COMPOSE_CMD -f $COMPOSE_FILE ps"

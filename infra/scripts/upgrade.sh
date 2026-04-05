@@ -160,7 +160,7 @@ cd "$COMPOSE_DIR"
 
 # Check if .env file exists
 if [ ! -f "$ENV_FILE" ]; then
-  error ".env file not found at $ENV_FILE. Create it from .env.pilot.example before upgrading."
+  error ".env file not found at $ENV_FILE. Copy .env.pilot.example to .env in this directory, then edit, before upgrading."
 fi
 
 # Stop services gracefully
