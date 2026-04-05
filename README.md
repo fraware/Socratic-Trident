@@ -1,8 +1,4 @@
-# Socratic Trident
-
-<p align="center">
-  <img src="apps/ui/src/assets/Trident-Logo.png" alt="Socratic Trident logo" width="120" />
-</p>
+<h1 align="center">Socratic Trident</h1>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node.js-%3E%3D20-339933.svg)](https://nodejs.org/)
@@ -11,6 +7,10 @@
 
 > **Ask before answering. Surface dissent by default. Commit to a transparency log.**  
 > A transparency-first system for verifiable, source-backed reasoning: structured debate outputs you can audit, hash, and verify independently.
+
+<p align="center">
+  <img src="apps/ui/src/assets/Trident-Logo.png" alt="Socratic Trident logo" width="120" />
+</p>
 
 ---
 
