@@ -214,7 +214,7 @@ class MetricsStore {
       debate_stage_ms: stages,
       http_by_route: http,
       semantic_errors: semanticErrors,
-      debate_position_fail_by_class: debatePositionFails,
+      debate_position_fail_by_class: Object.fromEntries(this.debatePositionFailByClass),
       prime_intellect: {
         http_by_status: primeHttp,
         retry_scheduled_total: this.primeRetryScheduled,

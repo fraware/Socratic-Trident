@@ -1,3 +1,4 @@
+/* global console, process, setTimeout */
 /**
  * Run `prisma generate` with Windows-friendly handling for EPERM on the query engine DLL.
  *

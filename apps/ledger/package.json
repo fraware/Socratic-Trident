@@ -17,7 +17,7 @@
     "@trident/canonical": "workspace:*",
     "@trident/common": "workspace:*",
     "@trident/verifier": "workspace:*",
-    "fastify": "^5.0.0",
+    "fastify": "^5.8.3",
     "jszip": "^3.10.1"
   },
   "devDependencies": {

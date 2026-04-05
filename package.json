@@ -10,6 +10,15 @@
         "apps/*",
         "packages/*"
     ],
+    "pnpm": {
+        "overrides": {
+            "lodash": "4.18.1",
+            "picomatch": "4.0.4",
+            "minimatch": "9.0.9",
+            "brace-expansion": "2.0.3",
+            "flatted": "3.4.2"
+        }
+    },
     "scripts": {
         "build": "turbo run build",
         "build:with-env": "node scripts/run-build-with-env.js",

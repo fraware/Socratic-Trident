@@ -22,9 +22,9 @@ function summarizePositionFailuresFromTrace(
 ): Array<{ class: string; stage: string; stance?: string; message_key: string }> {
   const rows = trace.position_failures ?? [];
   return rows.slice(-max).map((e) => ({
-    class: e.class,
+    class: String(e.class),
     stage: e.stage,
-    stance: e.stance,
+    ...(e.stance !== undefined ? { stance: String(e.stance) } : {}),
     message_key: e.message_key
   }));
 }
