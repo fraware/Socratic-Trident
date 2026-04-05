@@ -1399,12 +1399,14 @@ export async function start() {
       const onVerifyLocalPort = dbUrl.includes(":55432");
       // eslint-disable-next-line no-console -- startup diagnostics before logger is fully useful
       console.error(
-        "[API] Cannot reach PostgreSQL (Prisma P1001). Start a database that matches DATABASE_URL.\n" +
+        "[API] Cannot reach PostgreSQL (Prisma P1001). Start Postgres that matches DATABASE_URL (see docs/DATABASE_SETUP.md).\n" +
           (onVerifyLocalPort
-            ? "  - Your URL uses port 55432: run `docker start trident-local-postgres` or `pnpm dev:up` (see docs/DATABASE_SETUP.md).\n"
-            : "  - Port 55432 + user trident (verify:local / dev:up): `docker start trident-local-postgres` or `pnpm dev:up`.\n") +
-          "  - Root docker-compose.yml postgres (host port 5433): `docker compose up postgres -d` and " +
-          "`DATABASE_URL=postgresql://trident:trident_dev@127.0.0.1:5433/trident`."
+            ? "  - Port 55432 (pnpm verify:local / dev:up; password trident_prod): `docker start trident-local-postgres` or `pnpm dev:up` from repo root.\n" +
+              "  - Or use compose on 5433 instead: `docker compose up postgres -d` and set\n" +
+              "    DATABASE_URL=postgresql://trident:trident_dev@127.0.0.1:5433/trident\n"
+            : "  - Root docker-compose.yml (host port 5433): `docker compose up postgres -d` and\n" +
+              "    DATABASE_URL=postgresql://trident:trident_dev@127.0.0.1:5433/trident\n" +
+              "  - Or verify:local stack (port 55432): `pnpm dev:up` or `docker start trident-local-postgres` with the matching URL.\n")
       );
     }
     fastify.log.error(err);

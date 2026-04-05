@@ -49,8 +49,11 @@ pnpm --filter @trident/ui test:e2e:install
 ### Development
 
 ```bash
-# Start development server
+# Default: if 127.0.0.1:4000 is closed → MSW mock API; if open → proxy /v1 to API
 pnpm --filter @trident/ui dev
+
+# Always MSW: pnpm dev:ui-mock (repo root) or pnpm dev:mock (from apps/ui)
+# Always Vite proxy (real API): pnpm --filter @trident/ui dev:live
 
 # UI runs on http://localhost:8080 (or PORT environment variable)
 ```
@@ -65,7 +68,13 @@ The UI automatically connects to:
 For offline development without a backend:
 
 ```bash
-# Enable mock API mode
+# From monorepo root (recommended)
+pnpm dev:ui-mock
+
+# Or inside this package
+pnpm dev:mock
+
+# Or set env yourself (Unix-style)
 VITE_TRIDENT_MOCK_API=true pnpm --filter @trident/ui dev
 ```
 

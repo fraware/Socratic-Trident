@@ -2,6 +2,22 @@
 
 **Related:** [Runbook](RUNBOOK.md), [Local development](LOCAL_DEVELOPMENT.md), [Testing](TESTING.md), [Documentation index](README.md).
 
+## Dev server 502 / `SERVICE_UNAVAILABLE` / `API_PROXY_ERROR`
+
+### Problem
+
+The UI shows a JSON error mentioning `http://localhost:4000`, `ECONNREFUSED`, or “nothing listening on port 4000”.
+
+### Cause
+
+The Vite dev server is proxying `/v1` to the real API, but nothing is listening on **127.0.0.1:4000** (and MSW mock mode is off).
+
+### Fix
+
+1. **Stop and restart** `pnpm --filter @trident/ui dev`. The default dev script probes port 4000 on startup: if it is closed, it turns on **MSW** so the UI works without the API.
+2. Or run **`pnpm dev:ui-mock`** from the repo root (always mock).
+3. Or start the API on :4000, then restart the UI. If you explicitly set `VITE_TRIDENT_MOCK_API=false`, use **`pnpm --filter @trident/ui dev:live`** so the proxy stays on.
+
 ## Network Error: "Connection failed - Failed to fetch"
 
 ### Problem

@@ -126,6 +126,8 @@ pnpm --filter=@trident/api dev
 pnpm --filter=@trident/ui dev
 ```
 
+**UI without API or Postgres:** `pnpm --filter @trident/ui dev` (and the repo `turbo dev` UI task) **probes port 4000** first. If nothing is listening, it enables **MSW** automatically so you avoid `SERVICE_UNAVAILABLE` / `API_PROXY_ERROR`. To force mock always: `pnpm dev:ui-mock`. To force the Vite proxy even when the API is down: `pnpm --filter @trident/ui dev:live` or set `VITE_TRIDENT_MOCK_API=false` in `apps/ui/.env.development.local`.
+
 ### 5. Model Mode Defaults
 
 By default, the API now uses real model providers (`USE_REAL_MODELS=true`) unless explicitly set to `false`.

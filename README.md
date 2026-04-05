@@ -109,7 +109,9 @@ bash scripts/migrate-docker.sh   # or: set DATABASE_URL and pnpm db:migrate — 
 pnpm --filter @trident/ledger dev    # http://localhost:4001
 export DATABASE_URL="postgresql://trident:trident_dev@127.0.0.1:5433/trident"
 pnpm --filter @trident/api dev       # http://localhost:4000
-pnpm --filter @trident/ui dev        # http://localhost:8080
+pnpm --filter @trident/ui dev        # http://localhost:8080 — MSW if :4000 is free, else proxies to API
+# Force mock API: pnpm dev:ui-mock   # Always MSW
+# Force live proxy only: pnpm --filter @trident/ui dev:live
 ```
 
 Always **build before running services**; packages such as `@trident/prompts` ship compiled `dist/` consumed at runtime.

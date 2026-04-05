@@ -40,6 +40,12 @@ export function bootstrapEnvFromDotenv(): void {
     process.env.NODE_ENV = "development";
   }
 
+  // Local dev default: root docker-compose.yml maps Postgres to host 5433 (trident_dev).
+  // Skip in production so missing DATABASE_URL fails loudly.
+  if (!process.env.DATABASE_URL && process.env.NODE_ENV !== "production") {
+    process.env.DATABASE_URL = "postgresql://trident:trident_dev@127.0.0.1:5433/trident";
+  }
+
   const liveFastMode = process.env.TRIDENT_LIVE_FAST_MODE === "1" || process.env.TRIDENT_LIVE_FAST_MODE === "true";
   if (liveFastMode) {
     const integrationModel = process.env.INTEGRATION_PRIME_MODEL?.trim();

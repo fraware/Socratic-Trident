@@ -31,5 +31,6 @@ RULES:
 13. links.claim_ids: subset of claim_id values from the stance’s key_claims that this option most depends on (can be all key claims).
 14. links.crux_ids: subset of hinge_id or crux_id values from synthesis cruxes that matter for this option (can be empty only if synthesis had no crux ids).
 15. links.evidence_ids: evidence_id values referenced by those claims when present; otherwise [].
+16. Each option MUST be distinct: never copy-paste the same expected_upside or expected_downside text across stances. Tie upside/downside prose to THAT stance’s thesis, claims, and counterarguments (the other stance should read differently).
 
 Output JSON only, no markdown.

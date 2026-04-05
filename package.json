@@ -23,6 +23,7 @@
         "build": "turbo run build",
         "build:with-env": "node scripts/run-build-with-env.js",
         "dev": "turbo run dev --parallel",
+        "dev:ui-mock": "pnpm --filter @trident/ui dev:mock",
         "lint": "turbo run lint",
         "format": "prettier --write .",
         "format:check": "prettier --check .",

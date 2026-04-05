@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { existsSync } from "fs";
@@ -40,7 +40,15 @@ const resolveWorkspacePackages = () => {
 };
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, path.resolve(__dirname), "VITE_");
+  const mockApi =
+    env.VITE_TRIDENT_MOCK_API === "true" ||
+    process.env.VITE_TRIDENT_MOCK_API === "true";
+  // MSW handles /v1 in the browser; proxying to a dead :4000 only produces confusing 502s.
+  const useApiProxy = mode === "development" && !mockApi;
+
+  return {
   // Base path for deployment (supports subdirectory deployments)
   // Can be overridden via --base flag: vite build --base=/app/
   base: process.env.BASE_PATH || "/",
@@ -56,8 +64,7 @@ export default defineConfig(({ mode }) => ({
     // Ensure server starts even if there are initial errors
     open: false, // Don't open browser automatically
     // Same-origin /v1 → API in dev (see TRIDENT_API_BASE_URL default in config.ts)
-    proxy:
-      mode === "development"
+    proxy: useApiProxy
         ? {
             "/v1": {
               target: "http://localhost:4000",
@@ -77,7 +84,7 @@ export default defineConfig(({ mode }) => ({
                       : err.name || String(err));
                   const body = JSON.stringify({
                     error: "API_PROXY_ERROR",
-                    message: `Dev server could not reach the API at http://localhost:4000 (${code}: ${reason}). Start the API (e.g. pnpm --filter @trident/api dev) or run pnpm verify:local with Docker.`,
+                    message: `Dev server could not reach the API at http://localhost:4000 (${code}: ${reason}). Start the API (e.g. pnpm --filter @trident/api dev), use UI mock mode (pnpm dev:ui-mock from repo root, or VITE_TRIDENT_MOCK_API=true), or run pnpm verify:local with Docker.`,
                     details: reason,
                   });
                   r.writeHead(502, {
@@ -131,4 +138,5 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-}));
+};
+});

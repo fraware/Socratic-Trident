@@ -38,7 +38,7 @@ export function DecisionSupportPanel({ decisionSupport }: DecisionSupportPanelPr
     <DebateResultsSection
       id="results-decision-support"
       title="Decision support"
-      description="Deterministic trade-off view: each stance is scored for upside and downside on 0–100 scales, then blended into a single utility score for ranking. This is advisory—use it with the positions and synthesis above."
+      description="Built from this debate: upside and downside are 0–100 judgments per stance (model when available, otherwise engine fallbacks), then blended into a utility score for ranking. Narratives below should reflect each stance’s thesis and risks—if you still see parallel boilerplate, expand the positions above. Advisory only."
     >
       <div className="space-y-8">
         <section

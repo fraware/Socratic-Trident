@@ -7,6 +7,7 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import {
   dualDebatePositionsSchema,
+  validateDecisionSupportSchema,
   validatePositionSchema,
   validatePositionSchemaAndSubstance,
   validateSynthesisSchema
@@ -725,6 +726,192 @@ describe("validation", () => {
       if (!validate(envelope)) {
         throw new Error(`dual schema: ${JSON.stringify(validate.errors, null, 2)}`);
       }
+    });
+  });
+
+  describe("decision support coercion", () => {
+    const minimalPosition = (
+      stance: "PROPONENT" | "DEVILS_ADVOCATE",
+      stance_id: string,
+      thesis: string
+    ): Position => ({
+      stance_id,
+      stance,
+      model_ref: { provider: "t", model: "m" },
+      thesis,
+      steelman: {
+        argument_md: "Argument markdown with enough substance for downstream checks.",
+        key_claims: [
+          {
+            claim_id: `${stance_id}_c1`,
+            text: "Claim text long enough for validation.",
+            type: "factual",
+            strength: "medium",
+            supported_by: [],
+            attacked_by: [],
+            assumptions: [`Assumption for ${stance}`]
+          }
+        ],
+        best_supporting_evidence: []
+      },
+      vulnerabilities: {
+        best_counterarguments: [`Counter A for ${stance}`, `Counter B for ${stance}`],
+        disconfirming_evidence_needed: [`Disconfirm ${stance}`],
+        known_failure_modes: []
+      },
+      evidence: [],
+      confidence: { overall: 3, calibration_note: "n" },
+      safety: { policy_flags: [] }
+    });
+
+    const minimalSynthesis = (): Synthesis => ({
+      common_ground: [],
+      cruxes: [],
+      recommended_next_questions: [],
+      decision_surface: { if_assumption_A_then: "a", if_assumption_not_A_then: "b" },
+      minimal_answer: "m"
+    });
+
+    function optionShell(
+      id: string,
+      upside: string,
+      downside: string
+    ): Record<string, unknown> {
+      return {
+        id,
+        title: "T",
+        recommended: false,
+        expected_upside: { text: upside, score_0_100: 50 },
+        expected_downside: { text: downside, score_0_100: 40 },
+        time_to_impact: "medium",
+        reversibility: "medium",
+        cost_level: "medium",
+        confidence_band: "mid",
+        confidence_interval: { low: 0.5, high: 0.7 },
+        preconditions: ["p"],
+        kill_criteria: ["k"],
+        safe_next_step: "step",
+        links: { claim_ids: [], crux_ids: [], evidence_ids: [] }
+      };
+    }
+
+    it("maps one model row per stance when duplicate wrong ids would confuse find()", () => {
+      const positions = [
+        minimalPosition("PROPONENT", "proponent_position", "Alpha thesis about solar deployment."),
+        minimalPosition("DEVILS_ADVOCATE", "devils_advocate_position", "Beta thesis challenging solar ROI.")
+      ];
+      const raw = {
+        version: "decision_support.v1",
+        computed_at: "2026-01-01T00:00:00.000Z",
+        options: [
+          optionShell("opt_devils_advocate_position", "Row0 upside only here.", "Row0 down."),
+          {
+            ...optionShell("opt_devils_advocate_position", "Row1 upside distinct.", "Row1 down distinct."),
+            recommended: true
+          }
+        ]
+      };
+      const v = validateDecisionSupportSchema(raw, {
+        positions,
+        synthesis: minimalSynthesis(),
+        computedAt: "2026-01-01T00:00:00.000Z"
+      });
+      expect(v.valid).toBe(true);
+      const opts = v.decision_support!.options;
+      expect(opts[0].expected_upside.text).toContain("Row0 upside");
+      expect(opts[1].expected_upside.text).toContain("Row1 upside");
+    });
+
+    it("splits identical confidence intervals across stances (same rule as uniform scores)", () => {
+      const positions = [
+        minimalPosition("PROPONENT", "proponent_position", "First thesis on the topic."),
+        minimalPosition("DEVILS_ADVOCATE", "devils_advocate_position", "Opposing thesis on the topic.")
+      ];
+      const sameCi = { low: 0.5, high: 0.75 };
+      const raw = {
+        version: "decision_support.v1",
+        computed_at: "2026-01-01T00:00:00.000Z",
+        options: [
+          { ...optionShell("opt_proponent_position", "A", "B"), confidence_interval: sameCi },
+          {
+            ...optionShell("opt_devils_advocate_position", "C", "D"),
+            confidence_interval: sameCi,
+            recommended: true
+          }
+        ]
+      };
+      const v = validateDecisionSupportSchema(raw, {
+        positions,
+        synthesis: minimalSynthesis(),
+        computedAt: "2026-01-01T00:00:00.000Z"
+      });
+      expect(v.valid).toBe(true);
+      const opts = v.decision_support!.options;
+      const k0 = `${opts[0].confidence_interval.low},${opts[0].confidence_interval.high}`;
+      const k1 = `${opts[1].confidence_interval.low},${opts[1].confidence_interval.high}`;
+      expect(k0).not.toBe(k1);
+      expect(opts[0].confidence_interval.high).toBeGreaterThan(opts[0].confidence_interval.low);
+      expect(opts[1].confidence_interval.high).toBeGreaterThan(opts[1].confidence_interval.low);
+    });
+
+    it("replaces parallel boilerplate (only stance name differs) with thesis- and vulnerability-grounded text", () => {
+      const positions = [
+        minimalPosition("PROPONENT", "proponent_position", "Solar beats coal on levelized cost in most grids."),
+        minimalPosition("DEVILS_ADVOCATE", "devils_advocate_position", "Grid integration and storage costs cancel LCOE advantages.")
+      ];
+      const boiler = (id: string, stanceLabel: string) => ({
+        ...optionShell(
+          id,
+          `Upside case for ${stanceLabel}, grounded in this debate's generated stance and claims.`,
+          `Downside for ${stanceLabel} if core assumptions, evidence, or counterarguments in this debate materialize.`
+        )
+      });
+      const raw = {
+        version: "decision_support.v1",
+        computed_at: "2026-01-01T00:00:00.000Z",
+        options: [
+          boiler("opt_proponent_position", "Proponent"),
+          { ...boiler("opt_devils_advocate_position", "Devils Advocate"), recommended: true }
+        ]
+      };
+      const v = validateDecisionSupportSchema(raw, {
+        positions,
+        synthesis: minimalSynthesis(),
+        computedAt: "2026-01-01T00:00:00.000Z"
+      });
+      expect(v.valid).toBe(true);
+      const opts = v.decision_support!.options;
+      expect(opts[0].expected_upside.text.toLowerCase()).toMatch(/solar|levelized|grids/);
+      expect(opts[1].expected_upside.text.toLowerCase()).toMatch(/grid|integration|storage|lcoe/);
+      expect(opts[0].expected_upside.text).not.toBe(opts[1].expected_upside.text);
+      expect(opts[0].expected_upside.score_0_100).not.toBe(opts[1].expected_upside.score_0_100);
+    });
+
+    it("splits duplicate copy-pasted upside/downside using each stance thesis and vulnerabilities", () => {
+      const positions = [
+        minimalPosition("PROPONENT", "proponent_position", "Alpha thesis about solar deployment."),
+        minimalPosition("DEVILS_ADVOCATE", "devils_advocate_position", "Beta thesis challenging solar ROI.")
+      ];
+      const dup = "Identical upside paragraph from a lazy model.";
+      const dupDown = "Identical downside paragraph.";
+      const raw = {
+        version: "decision_support.v1",
+        computed_at: "2026-01-01T00:00:00.000Z",
+        options: [
+          optionShell("opt_proponent_position", dup, dupDown),
+          { ...optionShell("opt_devils_advocate_position", dup, dupDown), recommended: true }
+        ]
+      };
+      const v = validateDecisionSupportSchema(raw, {
+        positions,
+        synthesis: minimalSynthesis(),
+        computedAt: "2026-01-01T00:00:00.000Z"
+      });
+      expect(v.valid).toBe(true);
+      const opts = v.decision_support!.options;
+      expect(opts[0].expected_upside.text).toContain("Alpha thesis");
+      expect(opts[1].expected_upside.text).toContain("Beta thesis");
+      expect(opts[0].expected_upside.text).not.toBe(opts[1].expected_upside.text);
     });
   });
 });

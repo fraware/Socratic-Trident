@@ -504,6 +504,245 @@ function synthesisCruxIdList(synthesis: Synthesis): string[] {
   return [...new Set(out)];
 }
 
+function normalizeDecisionSupportProseKey(s: string): string {
+  return s.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function stanceTitleFromPosition(p: Position, fallbackIndex: number): string {
+  if (typeof p.stance === "string" && p.stance.trim()) {
+    return p.stance
+      .toLowerCase()
+      .split("_")
+      .map((x) => x.charAt(0).toUpperCase() + x.slice(1))
+      .join(" ");
+  }
+  return `Option ${fallbackIndex + 1}`;
+}
+
+function thesisSnippetForDecisionSupport(p: Position, maxLen: number): string {
+  const t = typeof p.thesis === "string" ? p.thesis.trim() : "";
+  if (!t) return "";
+  return t.length > maxLen ? `${t.slice(0, maxLen)}…` : t;
+}
+
+/** Model/coercion copy that only swaps the stance label — treat as missing substance. */
+function isGenericDecisionSupportUpsideText(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 1) return true;
+  const n = normalizeDecisionSupportProseKey(t);
+  return (
+    n.startsWith("upside case for ") &&
+    n.includes("grounded in this debate") &&
+    n.includes("generated stance")
+  );
+}
+
+function isGenericDecisionSupportDownsideText(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 1) return true;
+  const n = normalizeDecisionSupportProseKey(t);
+  return (
+    n.startsWith("downside for ") &&
+    n.includes("core assumptions") &&
+    n.includes("counterarguments") &&
+    n.includes("materialize")
+  );
+}
+
+function stanceGroundedUpsideText(p: Position, stanceTitle: string): string {
+  const snip = thesisSnippetForDecisionSupport(p, 240);
+  if (snip) {
+    return `Upside for ${stanceTitle} if this stance’s line holds: ${snip}`;
+  }
+  const kc = (p.steelman?.key_claims ?? []).find((c) => typeof c?.text === "string" && c.text.trim().length > 20);
+  if (kc?.text) {
+    const ct = kc.text.trim();
+    const clip = ct.length > 160 ? `${ct.slice(0, 160)}…` : ct;
+    return `Upside for ${stanceTitle} centers on: ${clip}`;
+  }
+  return `Upside for ${stanceTitle} follows from the claims and evidence attached to this stance in the debate.`;
+}
+
+function stanceGroundedDownsideText(p: Position, stanceTitle: string): string {
+  const vulnBits = [
+    ...(p.vulnerabilities?.best_counterarguments ?? []).slice(0, 2),
+    ...(p.vulnerabilities?.disconfirming_evidence_needed ?? []).slice(0, 2)
+  ]
+    .map((x) => String(x).trim())
+    .filter(Boolean);
+  if (vulnBits.length > 0) {
+    return `Downside for ${stanceTitle} if: ${vulnBits.join(" · ")}`;
+  }
+  const snip = thesisSnippetForDecisionSupport(p, 120);
+  if (snip) {
+    return `Downside for ${stanceTitle} if that thesis fails or key assumptions break: ${snip}`;
+  }
+  return `Downside for ${stanceTitle} if this stance’s assumptions or cited evidence do not hold up.`;
+}
+
+function defaultUpsideScore0100(p: Position, slotIndex: number, slotCount: number): number {
+  const conf = typeof p.confidence?.overall === "number" ? p.confidence.overall : 3;
+  const claimN = (p.steelman?.key_claims ?? []).length;
+  const center = 52 + conf * 2 + Math.min(6, claimN);
+  const spread = slotCount > 1 ? (slotIndex === 0 ? 4 : -4) : 0;
+  return clamp0100(center + spread);
+}
+
+function defaultDownsideScore0100(p: Position, slotIndex: number, slotCount: number): number {
+  const conf = typeof p.confidence?.overall === "number" ? p.confidence.overall : 3;
+  const center = 46 - Math.floor(conf / 2);
+  const spread = slotCount > 1 ? (slotIndex === 0 ? -3 : 3) : 0;
+  return clamp0100(center + spread);
+}
+
+function diversifyUniformDecisionSupportScores(
+  built: unknown[],
+  positions: Position[]
+): void {
+  if (built.length < 2) return;
+  const ups: number[] = [];
+  const downs: number[] = [];
+  for (const b of built) {
+    const op = b as Record<string, unknown>;
+    const eu = op.expected_upside as Record<string, unknown>;
+    const ed = op.expected_downside as Record<string, unknown>;
+    ups.push(typeof eu.score_0_100 === "number" ? eu.score_0_100 : -1);
+    downs.push(typeof ed.score_0_100 === "number" ? ed.score_0_100 : -1);
+  }
+  const allSameUp = ups.every((u) => u === ups[0] && u >= 0);
+  const allSameDown = downs.every((d) => d === downs[0] && d >= 0);
+  if (!(allSameUp && allSameDown)) return;
+  for (let i = 0; i < built.length; i++) {
+    const op = built[i] as Record<string, unknown>;
+    const p = positions[i]!;
+    const eu = op.expected_upside as Record<string, unknown>;
+    const ed = op.expected_downside as Record<string, unknown>;
+    eu.score_0_100 = defaultUpsideScore0100(p, i, built.length);
+    ed.score_0_100 = defaultDownsideScore0100(p, i, built.length);
+  }
+}
+
+/** Fingerprint [0,1] pairs so float noise does not break equality checks. */
+function confidenceIntervalKey(low: number, high: number): string {
+  return `${low.toFixed(4)},${high.toFixed(4)}`;
+}
+
+/**
+ * When every option shares the same confidence_interval (common model default), derive
+ * per-stance bands from `confidence.overall`, evidence shape, and slot spread — mirrors score diversification.
+ */
+function defaultConfidenceInterval01(
+  p: Position,
+  slotIndex: number,
+  slotCount: number
+): { low: number; high: number } {
+  const conf = typeof p.confidence?.overall === "number" ? p.confidence.overall : 3;
+  const claimN = (p.steelman?.key_claims ?? []).length;
+  let mid = clamp01(0.42 + conf * 0.08 + Math.min(0.06, claimN * 0.01));
+  const halfSpan = clamp01(0.09 + (5 - conf) * 0.018);
+  const slotShift = slotCount > 1 ? (slotIndex - (slotCount - 1) / 2) * 0.024 : 0;
+  mid = clamp01(mid + slotShift);
+  let low = clamp01(mid - halfSpan * 0.58);
+  let high = clamp01(mid + halfSpan * 0.42);
+  if (high <= low) {
+    high = clamp01(low + 0.04);
+  }
+  if (high > 0.98) {
+    high = 0.98;
+    low = clamp01(high - halfSpan);
+  }
+  if (low < 0.02) {
+    low = 0.02;
+    high = Math.max(high, clamp01(low + 0.06));
+  }
+  return { low, high };
+}
+
+function diversifyUniformDecisionSupportConfidenceIntervals(
+  built: unknown[],
+  positions: Position[]
+): void {
+  if (built.length < 2) return;
+  const keys: string[] = [];
+  for (const b of built) {
+    const op = b as Record<string, unknown>;
+    const ci = op.confidence_interval as Record<string, unknown> | undefined;
+    const low = typeof ci?.low === "number" ? ci.low : NaN;
+    const high = typeof ci?.high === "number" ? ci.high : NaN;
+    if (!Number.isFinite(low) || !Number.isFinite(high)) {
+      return;
+    }
+    keys.push(confidenceIntervalKey(low, high));
+  }
+  const allSameCi = keys.every((k) => k === keys[0]);
+  if (!allSameCi) return;
+  for (let i = 0; i < built.length; i++) {
+    const op = built[i] as Record<string, unknown>;
+    const p = positions[i]!;
+    op.confidence_interval = defaultConfidenceInterval01(p, i, built.length);
+  }
+}
+
+function diversifyUniformDecisionSupportScoresAndIntervals(
+  built: unknown[],
+  positions: Position[]
+): void {
+  diversifyUniformDecisionSupportScores(built, positions);
+  diversifyUniformDecisionSupportConfidenceIntervals(built, positions);
+}
+
+function cloneModelOptionRow(x: unknown): Record<string, unknown> | undefined {
+  if (x && typeof x === "object" && !Array.isArray(x)) {
+    return { ...(x as Record<string, unknown>) };
+  }
+  return undefined;
+}
+
+/**
+ * Pick one model option row per stance without reusing the same array element twice.
+ * `Array.prototype.find(id)` breaks when several rows share the wrong id — every stance can inherit the first row.
+ */
+function takeDecisionSupportModelRow(
+  optionsIn: unknown[],
+  usedIndices: Set<number>,
+  slotIndex: number,
+  wantId: string,
+  positionCount: number
+): Record<string, unknown> {
+  for (let j = 0; j < optionsIn.length; j++) {
+    if (usedIndices.has(j)) continue;
+    const row = optionsIn[j];
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const id = (row as Record<string, unknown>).id;
+    if (id === wantId) {
+      const c = cloneModelOptionRow(row);
+      if (c) {
+        usedIndices.add(j);
+        return c;
+      }
+    }
+  }
+
+  if (optionsIn.length === positionCount && slotIndex < optionsIn.length && !usedIndices.has(slotIndex)) {
+    const c = cloneModelOptionRow(optionsIn[slotIndex]);
+    if (c) {
+      usedIndices.add(slotIndex);
+      return c;
+    }
+  }
+
+  for (let j = 0; j < optionsIn.length; j++) {
+    if (usedIndices.has(j)) continue;
+    const c = cloneModelOptionRow(optionsIn[j]);
+    if (c) {
+      usedIndices.add(j);
+      return c;
+    }
+  }
+
+  return {};
+}
+
 /**
  * Align model-produced decision_support with debate artifacts: stable option ids, clamped scores,
  * and trace links merged with stance/synthesis (model links kept when they reference real ids).
@@ -526,16 +765,18 @@ export function coerceDecisionSupportPayload(
   const globalCrux = synthesisCruxIdList(ctx.synthesis);
   const optionsIn = Array.isArray(src.options) ? [...src.options] : [];
   const built: unknown[] = [];
+  const usedModelOptionIndices = new Set<number>();
 
   for (let i = 0; i < ctx.positions.length; i++) {
     const p = ctx.positions[i]!;
     const wantId = `opt_${p.stance_id}`;
-    let opt = optionsIn.find(
-      (x) => x && typeof x === "object" && !Array.isArray(x) && (x as Record<string, unknown>).id === wantId
-    ) as Record<string, unknown> | undefined;
-    if (!opt && optionsIn[i] && typeof optionsIn[i] === "object" && !Array.isArray(optionsIn[i])) {
-      opt = { ...(optionsIn[i] as Record<string, unknown>) };
-    }
+    let opt = takeDecisionSupportModelRow(
+      optionsIn,
+      usedModelOptionIndices,
+      i,
+      wantId,
+      ctx.positions.length
+    );
     opt = opt ? { ...opt } : {};
 
     opt.id = wantId;
@@ -559,11 +800,18 @@ export function coerceDecisionSupportPayload(
         ? { ...(opt.expected_upside as Record<string, unknown>) }
         : {};
     if (typeof eu.text !== "string" || !String(eu.text).trim()) {
-      eu.text = `Upside case for ${stanceTitle}, grounded in this debate’s generated stance and claims.`;
+      eu.text = stanceGroundedUpsideText(p, stanceTitle);
     } else {
       eu.text = String(eu.text).trim();
     }
-    eu.score_0_100 = clamp0100(typeof eu.score_0_100 === "number" ? eu.score_0_100 : 55);
+    if (isGenericDecisionSupportUpsideText(String(eu.text ?? ""))) {
+      eu.text = stanceGroundedUpsideText(p, stanceTitle);
+    }
+    eu.score_0_100 = clamp0100(
+      typeof eu.score_0_100 === "number"
+        ? eu.score_0_100
+        : defaultUpsideScore0100(p, i, ctx.positions.length)
+    );
     opt.expected_upside = eu;
 
     const ed =
@@ -573,11 +821,18 @@ export function coerceDecisionSupportPayload(
         ? { ...(opt.expected_downside as Record<string, unknown>) }
         : {};
     if (typeof ed.text !== "string" || !String(ed.text).trim()) {
-      ed.text = `Downside for ${stanceTitle} if core assumptions, evidence, or counterarguments in this debate materialize.`;
+      ed.text = stanceGroundedDownsideText(p, stanceTitle);
     } else {
       ed.text = String(ed.text).trim();
     }
-    ed.score_0_100 = clamp0100(typeof ed.score_0_100 === "number" ? ed.score_0_100 : 45);
+    if (isGenericDecisionSupportDownsideText(String(ed.text ?? ""))) {
+      ed.text = stanceGroundedDownsideText(p, stanceTitle);
+    }
+    ed.score_0_100 = clamp0100(
+      typeof ed.score_0_100 === "number"
+        ? ed.score_0_100
+        : defaultDownsideScore0100(p, i, ctx.positions.length)
+    );
     opt.expected_downside = ed;
 
     const ti = opt.time_to_impact;
@@ -654,6 +909,75 @@ export function coerceDecisionSupportPayload(
     opt.recommended = opt.recommended === true;
     built.push(opt);
   }
+
+  diversifyUniformDecisionSupportScoresAndIntervals(built, ctx.positions);
+
+  function rewriteDecisionOptionFromStance(
+    op: Record<string, unknown>,
+    p: Position,
+    slotIndex: number
+  ): void {
+    const title = stanceTitleFromPosition(p, slotIndex);
+    const snip = thesisSnippetForDecisionSupport(p, 220);
+    const eu = op.expected_upside as Record<string, unknown>;
+    const ed = op.expected_downside as Record<string, unknown>;
+    eu.text = snip
+      ? `Upside for ${title}: ${snip}`
+      : `Upside for ${title}, grounded in this stance’s claims and evidence in the debate (must differ from the other option).`;
+    const vulnBits = [
+      ...(p.vulnerabilities?.best_counterarguments ?? []).slice(0, 2),
+      ...(p.vulnerabilities?.disconfirming_evidence_needed ?? []).slice(0, 2)
+    ]
+      .map((x) => String(x).trim())
+      .filter(Boolean);
+    ed.text = vulnBits.length
+      ? `Downside for ${title} if: ${vulnBits.join(" · ")}`
+      : `Downside for ${title} if this stance’s assumptions or evidence fail.`;
+  }
+
+  function dedupeDecisionSupportGroups(
+    keyFn: (op: Record<string, unknown>) => string,
+    rewriteBothSides: boolean
+  ): void {
+    const groups = new Map<string, number[]>();
+    for (let i = 0; i < built.length; i++) {
+      const op = built[i] as Record<string, unknown>;
+      const k = keyFn(op);
+      const arr = groups.get(k) ?? [];
+      arr.push(i);
+      groups.set(k, arr);
+    }
+    for (const idxs of groups.values()) {
+      if (idxs.length < 2) continue;
+      for (const i of idxs) {
+        const p = ctx.positions[i]!;
+        if (rewriteBothSides) {
+          rewriteDecisionOptionFromStance(built[i] as Record<string, unknown>, p, i);
+        } else {
+          const op = built[i] as Record<string, unknown>;
+          const eu = op.expected_upside as Record<string, unknown>;
+          const title = stanceTitleFromPosition(p, i);
+          const snip = thesisSnippetForDecisionSupport(p, 220);
+          eu.text = snip
+            ? `Upside for ${title}: ${snip}`
+            : `Upside for ${title}, grounded in this stance’s claims in the debate.`;
+        }
+      }
+    }
+  }
+
+  dedupeDecisionSupportGroups((op) => {
+    const eu = op.expected_upside as Record<string, unknown>;
+    const ed = op.expected_downside as Record<string, unknown>;
+    const u = normalizeDecisionSupportProseKey(String(eu.text ?? ""));
+    const d = normalizeDecisionSupportProseKey(String(ed.text ?? ""));
+    return `${u}||${d}`;
+  }, true);
+
+  dedupeDecisionSupportGroups((op) => {
+    const eu = op.expected_upside as Record<string, unknown>;
+    return normalizeDecisionSupportProseKey(String(eu.text ?? ""));
+  }, false);
 
   let bestI = 0;
   let bestU = -1;
