@@ -76,7 +76,7 @@
     "tailwindcss-animate": "^1.0.7",
     "vaul": "^0.9.9",
     "zod": "^3.25.76",
-    "zustand": "^5.0.10",
+    "zustand": "^5.0.12",
     "@trident/verifier": "workspace:*",
     "@trident/spec": "workspace:*",
     "buffer": "^6.0.3"
