@@ -4,7 +4,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node.js-%3E%3D20-339933.svg" alt="Node.js" /></a>
   <a href="https://pnpm.io/"><img src="https://img.shields.io/badge/pnpm-9.15-9B59B6.svg" alt="pnpm" /></a>
-  <a href="https://github.com/fraware/Socratic-Trident/actions/workflows/ci.yml"><img src="https://github.com/fraware/Socratic-Trident/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
 > **Ask before answering. Surface dissent by default. Commit to a transparency log.**  
